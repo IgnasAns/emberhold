@@ -157,6 +157,14 @@ main { display: flex; flex: 1; min-height: 0; }
 
 .hidden { display: none !important; }
 
+/* soft cinematic vignette over the scene */
+#stage::after {
+  content: '';
+  position: absolute; inset: 10px;
+  border-radius: 12px; pointer-events: none;
+  background: radial-gradient(ellipse at center, transparent 55%, rgba(6, 12, 26, 0.45) 100%);
+}
+
 @media (max-width: 900px) {
   #sidepanel { display: none; }
 }

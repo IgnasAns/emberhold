@@ -68,6 +68,7 @@ tiles[6 * GRID + 6].b = { type: 'clinic', level: 1, workers: 1 };
 const S = {
   tiles, furnaceOn: true, dayT: 0,
   storm: { active: false }, crate: null,
+  pop: 8, sick: 0,
 };
 let radius = 2;
 

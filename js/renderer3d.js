@@ -19,12 +19,12 @@ function create(api) {
 
   let renderer, scene, cam;
   let hemi, sun, fireLight;
-  let glowDisc, snowPts, crateGrp, ghost, selMark;
+  let glowDisc, snowPts, stars, crateGrp, ghost, selMark;
   let flameTex, smokeTex, speeds;
   const tileMeshes = [];
   const buildGrps = new Map();   // tileIdx -> { sig, grp }
   const pineGrps = new Map();    // tileIdx -> grp
-  const flames = [], smokes = [];
+  const flames = [], smokes = [], walkers = [];
   let lastW = 0, lastH = 0, crateKey = '';
 
   const wx = x => (x - OFF) * TS;
@@ -79,6 +79,9 @@ function create(api) {
       const t = cone(.42, .55, 4, 0xb08968, 0, .275, 0);
       t.rotation.y = Math.PI / 4; g.add(t);
       g.add(bx(.15, .20, .03, 0x6b4a2f, 0, .10, .27));                  // door
+      const cap = cone(.24, .18, 4, 0xeef4fb, 0, .53, 0);               // snow cap
+      cap.rotation.y = Math.PI / 4; g.add(cap);
+      g.add(bx(.08, .08, .03, 0x2a2016, .18, .22, .22, 0xffb45e));      // warm window
       return g;
     },
     sawmill() {
@@ -86,6 +89,9 @@ function create(api) {
       g.add(bx(.60, .30, .55, 0x7a5c3e, 0, .15, 0));
       const r = cone(.50, .30, 4, 0x5d4f40, 0, .45, 0);
       r.rotation.y = Math.PI / 4; g.add(r);
+      const cap = cone(.40, .16, 4, 0xeef4fb, 0, .55, 0);               // snow cap
+      cap.rotation.y = Math.PI / 4; g.add(cap);
+      g.add(bx(.09, .09, .03, 0x2a2016, -.16, .16, .28, 0xffb45e));     // warm window
       const l1 = cyl(.06, .06, .50, 6, 0x8a6a48, .12, .07, .30); l1.rotation.z = Math.PI / 2; g.add(l1);
       const l2 = cyl(.06, .06, .50, 6, 0x96754e, .12, .19, .30); l2.rotation.z = Math.PI / 2; g.add(l2);
       return g;
@@ -94,6 +100,7 @@ function create(api) {
       const g = new T.Group();
       g.add(bx(.55, .30, .50, 0x4a4a55, 0, .15, 0));
       g.add(bx(.22, .20, .04, 0x0c0c12, 0, .10, .26));                  // entrance
+      g.add(bx(.50, .07, .44, 0xeef4fb, 0, .33, 0));                    // snow roof
       g.add(dod(.09, 0x23232c, .22, .07, .30));
       g.add(dod(.07, 0x2b2b36, -.14, .05, .32));
       return g;
@@ -103,8 +110,11 @@ function create(api) {
       g.add(bx(.50, .30, .50, 0x6e5a41, 0, .15, 0));
       const r = cone(.42, .26, 4, 0x54452f, 0, .43, 0);
       r.rotation.y = Math.PI / 4; g.add(r);
-      const a1 = cyl(.025, .025, .50, 5, 0x8a6a48, 0, .56, 0); a1.rotation.z = Math.PI / 2; g.add(a1);
-      const a2 = cyl(.025, .025, .50, 5, 0x8a6a48, 0, .56, 0); a2.rotation.x = Math.PI / 2; g.add(a2);
+      const cap = cone(.32, .14, 4, 0xeef4fb, 0, .51, 0);               // snow cap
+      cap.rotation.y = Math.PI / 4; g.add(cap);
+      g.add(bx(.09, .09, .03, 0x2a2016, .14, .14, .26, 0xffb45e));      // warm window
+      const a1 = cyl(.025, .025, .50, 5, 0x8a6a48, 0, .60, 0); a1.rotation.z = Math.PI / 2; g.add(a1);
+      const a2 = cyl(.025, .025, .50, 5, 0x8a6a48, 0, .60, 0); a2.rotation.x = Math.PI / 2; g.add(a2);
       return g;
     },
     clinic() {
@@ -114,6 +124,8 @@ function create(api) {
       r.rotation.y = Math.PI / 4; g.add(r);
       g.add(bx(.20, .06, .04, 0xd64545, 0, .20, .28));                  // cross
       g.add(bx(.06, .20, .04, 0xd64545, 0, .20, .28));
+      const cap = cone(.34, .15, 4, 0xffffff, 0, .55, 0);               // snow cap
+      cap.rotation.y = Math.PI / 4; g.add(cap);
       return g;
     },
     watchtower() {
@@ -123,24 +135,38 @@ function create(api) {
       g.add(bx(.50, .07, .50, 0x7a6a55, 0, .58, 0));
       const r = cone(.40, .28, 4, 0x54452f, 0, .76, 0);
       r.rotation.y = Math.PI / 4; g.add(r);
+      const cap = cone(.26, .14, 4, 0xeef4fb, 0, .86, 0);               // snow cap
+      cap.rotation.y = Math.PI / 4; g.add(cap);
       return g;
     },
   };
 
-  // snow-capped pines scattered on frozen tiles
-  function pineWanted(x, y) {
-    const s = Math.sin(x * 374761 + y * 668265) * 43758.5453;
-    return (s - Math.floor(s)) >= 0.5;
+  // frozen-landscape dressing: snow-capped pines + soft snowdrifts
+  function seedf(x, y, k) {
+    const s = Math.sin(x * 374761 + y * 668265 + k * 974711) * 43758.5453;
+    return s - Math.floor(s);
   }
-  function makePine(x, y) {
-    const s = Math.sin(x * 127.1 + y * 311.7) * 43758.5453;
-    const f = s - Math.floor(s);
-    const ox = (f - .5) * .5, oz = (((f * 7) % 1) - .5) * .5;
+  function makeDecor(x, y) {
     const g = new T.Group();
-    g.add(cyl(.04, .05, .18, 5, 0x6b4a2f, ox, .09, oz));
-    g.add(cone(.22, .36, 6, 0x2e5d46, ox, .34, oz));
-    g.add(cone(.16, .28, 6, 0x386e54, ox, .52, oz));
-    g.add(cone(.09, .13, 6, 0xeef4fb, ox, .66, oz));
+    if (seedf(x, y, 0) >= 0.45) {                          // pine on ~55% of frozen tiles
+      const ox = (seedf(x, y, 1) - .5) * .5, oz = (seedf(x, y, 2) - .5) * .5;
+      g.add(cyl(.04, .05, .18, 5, 0x6b4a2f, ox, .09, oz));
+      g.add(cone(.22, .36, 6, 0x2e5d46, ox, .34, oz));
+      g.add(cone(.16, .28, 6, 0x386e54, ox, .52, oz));
+      g.add(cone(.09, .13, 6, 0xeef4fb, ox, .66, oz));
+    }
+    if (seedf(x, y, 3) >= 0.4) {                           // snowdrifts on ~60%
+      const mounds = 1 + Math.floor(seedf(x, y, 4) * 2);
+      for (let i = 0; i < mounds; i++) {
+        const mx = (seedf(x, y, 5 + i * 2) - .5) * .7, mz = (seedf(x, y, 6 + i * 2) - .5) * .7;
+        const r = .12 + seedf(x, y, 9 + i) * .16;
+        const m = new T.Mesh(new T.SphereGeometry(r, 8, 6), lam(0xeef4fb));
+        m.position.set(mx, r * .25, mz);
+        m.scale.y = .45;
+        m.receiveShadow = true;
+        g.add(m);
+      }
+    }
     return g;
   }
 
@@ -166,11 +192,11 @@ function create(api) {
 
     scene = new T.Scene();
     scene.background = new T.Color(0x9fc3e8);
-    scene.fog = new T.Fog(0x9fc3e8, 16, 42);
+    scene.fog = new T.Fog(0x9fc3e8, 26, 60);   // subtle depth haze, keeps town crisp
 
-    cam = new T.OrthographicCamera(-1, 1, 1, -1, 0.1, 100);
-    cam.position.set(20, 18, 20);          // classic isometric angle
-    cam.lookAt(0, 0, 0);
+    cam = new T.PerspectiveCamera(36, 1, 0.1, 100);
+    cam.position.set(14, 15, 14);          // low cinematic ~35° mobile-style view
+    cam.lookAt(0, 0.5, 0);
 
     hemi = new T.HemisphereLight(0xbcd6ff, 0x4a4238, 0.8);
     scene.add(hemi);
@@ -227,6 +253,19 @@ function create(api) {
     snowPts = new T.Points(sg, new T.PointsMaterial({ color: 0xffffff, size: 0.07, transparent: true, opacity: 0.75 }));
     scene.add(snowPts);
 
+    // night stars
+    const starPos = new Float32Array(200 * 3);
+    for (let i = 0; i < 200; i++) {
+      const a = Math.random() * Math.PI * 2, r = 18 + Math.random() * 15;
+      starPos[i * 3]     = Math.cos(a) * r;
+      starPos[i * 3 + 1] = 8 + Math.random() * 14;
+      starPos[i * 3 + 2] = Math.sin(a) * r;
+    }
+    const stg = new T.BufferGeometry();
+    stg.setAttribute('position', new T.BufferAttribute(starPos, 3));
+    stars = new T.Points(stg, new T.PointsMaterial({ color: 0xcfe0ff, size: 0.14, transparent: true, opacity: 0 }));
+    scene.add(stars);
+
     // furnace flame + smoke sprites
     flameTex = makeSpriteTexture('255,150,50');
     smokeTex = makeSpriteTexture('120,120,130');
@@ -258,9 +297,9 @@ function create(api) {
   function tileTarget(ud) {
     const rad = api.heatRadius();
     const d = api.cheby(ud.x, ud.y);
-    if (d <= rad) return (ud.x + ud.y) % 2 ? 0x5d4f40 : 0x655648;   // melted earth
-    if (d === rad + 1) return 0xcdddf0;                             // thawing edge
-    return (ud.x + ud.y) % 2 ? 0xdfe9f5 : 0xe8f0fa;                 // snow
+    if (d <= rad) return (ud.x + ud.y) % 2 ? 0x655647 : 0x6d5c4b;   // melted earth
+    if (d === rad + 1) return 0xd3e2f2;                             // thawing edge
+    return (ud.x + ud.y) % 2 ? 0xdde7f3 : 0xe6edf7;                 // snow
   }
   function updateTiles(dt) {
     for (const m of tileMeshes) {
@@ -301,14 +340,67 @@ function create(api) {
     for (const t of S.tiles) {
       const i = t.y * GRID + t.x;
       const has = pineGrps.get(i);
-      const want = !t.b && api.cheby(t.x, t.y) > rad && pineWanted(t.x, t.y);
+      const want = !t.b && api.cheby(t.x, t.y) > rad;
       if (want && !has) {
-        const p = makePine(t.x, t.y);
+        const p = makeDecor(t.x, t.y);
         p.position.set(wx(t.x), 0, wz(t.y));
         scene.add(p); pineGrps.set(i, p);
       } else if (!want && has) {
         scene.remove(has); pineGrps.delete(i);
       }
+    }
+  }
+
+  // ---------- wandering survivors (parka-clad, walk between warm tiles) ----------
+  const PARKAS = [0xc94f4f, 0x4f79c9, 0x4fc98a, 0xc9a44f, 0x9a4fc9, 0x4fb8c9];
+  function makeWalker(i) {
+    const c = PARKAS[i % PARKAS.length];
+    const g = new T.Group();
+    const body = new T.Mesh(new T.CapsuleGeometry(.09, .14, 4, 8), lam(c));
+    body.position.y = .22; sh(body); g.add(body);
+    const head = new T.Mesh(new T.SphereGeometry(.075, 8, 8), lam(0xe8c49a));
+    head.position.y = .40; sh(head); g.add(head);
+    const hood = new T.Mesh(new T.SphereGeometry(.088, 8, 6, 0, Math.PI * 2, 0, Math.PI * .6), lam(c));
+    hood.position.y = .415; sh(hood); g.add(hood);
+    g.userData = { tx: 0, tz: 0, pause: 0, speed: .45 + Math.random() * .3, phase: Math.random() * 6 };
+    return g;
+  }
+  function randomMelted() {
+    const S = api.state();
+    const rad = api.heatRadius();
+    const opts = S.tiles.filter(t => api.cheby(t.x, t.y) <= rad);
+    const t = opts[(Math.random() * opts.length) | 0] || S.tiles[OFF * GRID + OFF];
+    return { x: wx(t.x) + (Math.random() - .5) * .6, z: wz(t.y) + (Math.random() - .5) * .6 };
+  }
+  function updateWalkers(now, dt) {
+    const S = api.state();
+    const want = Math.min(Math.max(0, S.pop - Math.ceil(S.sick)), 12);
+    while (walkers.length < want) {
+      const w = makeWalker(walkers.length);
+      const p = randomMelted();
+      w.position.set(p.x, 0, p.z);
+      const t = randomMelted();
+      w.userData.tx = t.x; w.userData.tz = t.z;
+      scene.add(w); walkers.push(w);
+    }
+    while (walkers.length > want) scene.remove(walkers.pop());
+    for (const w of walkers) {
+      const ud = w.userData;
+      if (ud.pause > 0) { ud.pause -= dt; }
+      else {
+        const dx = ud.tx - w.position.x, dz = ud.tz - w.position.z;
+        const dist = Math.hypot(dx, dz);
+        if (dist < .06) {
+          const t = randomMelted();
+          ud.tx = t.x; ud.tz = t.z;
+          ud.pause = 1 + Math.random() * 2.5;
+        } else {
+          w.position.x += (dx / dist) * ud.speed * dt;
+          w.position.z += (dz / dist) * ud.speed * dt;
+          w.rotation.y = Math.atan2(dx, dz);
+        }
+      }
+      w.position.y = Math.abs(Math.sin(now / 120 + ud.phase)) * .03;   // walk bob
     }
   }
 
@@ -394,6 +486,8 @@ function create(api) {
     hemi.intensity = 0.8 - 0.45 * dk;
     sun.intensity = 0.95 - 0.8 * dk;
     sun.color.copy(daySun).lerp(nightSun, dk);
+    stars.material.opacity = dk * 0.9;
+    stars.visible = dk > 0.05;
   }
 
   function updateMarkers(now, dt) {
@@ -427,10 +521,7 @@ function create(api) {
     if (w === lastW && h === lastH) return;
     lastW = w; lastH = h;
     renderer.setSize(w, h, false);
-    const aspect = w / h;
-    const vs = GRID * TS * 0.62;
-    cam.left = -vs * aspect; cam.right = vs * aspect;
-    cam.top = vs; cam.bottom = -vs;
+    cam.aspect = w / h;
     cam.updateProjectionMatrix();
   }
 
@@ -439,6 +530,7 @@ function create(api) {
     updateTiles(dt);
     syncBuildings();
     syncPines();
+    updateWalkers(now, dt);
     updateFire(now, dt);
     updateSnow(now, dt);
     updateDayNight();
