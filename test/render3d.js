@@ -50,6 +50,7 @@ global.document = {
     width: 0, height: 0, fillStyle: null,
     getContext: () => ({
       createRadialGradient: () => ({ addColorStop() {} }),
+      createLinearGradient: () => ({ addColorStop() {} }),
       fillRect() {},
     }),
   }),

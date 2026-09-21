@@ -19,12 +19,12 @@ function create(api) {
 
   let renderer, scene, cam;
   let hemi, sun, fireLight;
-  let glowDisc, snowPts, stars, crateGrp, ghost, selMark;
+  let glowDisc, snowPts, stars, skyDome, groundDisc, crateGrp, ghost, selMark;
   let flameTex, smokeTex, speeds;
   const tileMeshes = [];
   const buildGrps = new Map();   // tileIdx -> { sig, grp }
   const pineGrps = new Map();    // tileIdx -> grp
-  const flames = [], smokes = [], walkers = [];
+  const flames = [], smokes = [], walkers = [], clouds = [];
   let lastW = 0, lastH = 0, crateKey = '';
 
   const wx = x => (x - OFF) * TS;
@@ -61,41 +61,61 @@ function create(api) {
     return m;
   }
 
+  // gabled roof from two slabs (+ridge); fat white snow roofs are the signature look
+  function gable(w, h, d, color) {
+    const g = new T.Group();
+    const a = Math.atan2(h, w / 2), L = Math.hypot(w / 2, h) + 0.05;
+    const l = bx(L, .08, d, color); l.position.set(-w / 4, h / 2, 0); l.rotation.z = a - Math.PI;
+    const r = bx(L, .08, d, color); r.position.set(w / 4, h / 2, 0); r.rotation.z = -a;
+    g.add(l); g.add(r);
+    g.add(bx(.09, .09, d * 1.02, color, 0, h, 0));   // ridge beam
+    return g;
+  }
+
+  // log cabin, sample-style: log courses, corner logs, fat snow roof, warm windows
+  function cabin(w, h, d, wallC) {
+    const g = new T.Group();
+    for (let i = 0; i < 3; i++) g.add(bx(w, h / 3, d, wallC, 0, h / 6 + (h / 3) * i, 0));
+    const cs = Math.min(w, d) * 0.14;
+    [[-1, -1], [1, -1], [-1, 1], [1, 1]].forEach(([sx, sz]) =>
+      g.add(bx(cs, h + .04, cs, 0x6b4a2f, sx * w / 2, h / 2, sz * d / 2)));
+    const roof = gable(w * 1.3, h * 0.85, d * 1.35, 0xf0f5fc);
+    roof.position.y = h; g.add(roof);
+    g.add(bx(.09, .26, .09, 0x5d5248, w * .28, h + h * .55, -d * .18));          // chimney
+    g.add(bx(.13, .08, .13, 0xf0f5fc, w * .28, h + h * .55 + .15, -d * .18));    // chimney snow
+    g.add(bx(w * .18, h * .55, .03, 0xd86a28, 0, h * .28, d / 2 + .01));         // orange door
+    g.add(bx(w * .30, .05, .12, 0x9aa3b5, 0, .025, d / 2 + .07));                // stone step
+    for (const sx of [-1, 1]) {                                                  // white-framed windows
+      g.add(bx(.14, .14, .03, 0xf0f5fc, sx * w * .3, h * .58, d / 2 + .005));
+      g.add(bx(.11, .11, .04, 0x3f7fd0, sx * w * .3, h * .58, d / 2 + .008, 0x9fc8ff));
+    }
+    return g;
+  }
+
   // ---------- building factories (original procedural models) ----------
   const FACTORIES = {
     furnace(b, on) {
       const g = new T.Group();
-      g.add(cyl(.40, .46, .30, 10, 0x3a3f4a, 0, .15, 0));
-      g.add(bx(.20, .50, .20, 0x4a4f5a, 0, .50, -.14));                 // chimney
-      g.add(cyl(.52, .56, .10, 12, 0x2f333d, 0, .05, 0));               // stone foundation
-      g.add(cyl(.47, .47, .05, 10, 0x8a93a5, 0, .24, 0));               // iron band
-      const core = bx(.34, .24, .34, 0x14100c, 0, .32, .04, on ? 0xff7b2f : 0x000000);
-      g.add(core);
-      if (b.level >= 3) g.add(cyl(.47, .47, .07, 10, 0x555b66, 0, .34, 0));
-      if (b.level >= 5) g.add(cyl(.05, .12, .30, 6, 0x8a93a5, 0, .85, -.14));
+      g.add(cyl(.54, .60, .22, 12, 0x3a3f4a, 0, .11, 0));                          // stone base
+      g.add(bx(.16, .16, .04, 0x1a120c, 0, .13, .54, on ? 0xffc93c : 0x000000));   // firebox
+      g.add(cyl(.34, .41, .72, 12, 0xe8622a, 0, .57, 0));                          // orange tower
+      g.add(cyl(.38, .38, .08, 12, 0x3a3f4a, 0, .34, 0));                          // iron band low
+      g.add(cyl(.36, .36, .08, 12, 0x3a3f4a, 0, .76, 0));                          // iron band high
+      g.add(cyl(.39, .34, .10, 12, 0x2f333d, 0, .98, 0));                          // rim
+      const core = cyl(.30, .30, .06, 12, 0x14100c, 0, 1.03, 0, on ? 0xffc93c : 0x000000);
+      g.add(core);                                                                 // glowing mouth
+      if (b.level >= 3) g.add(cyl(.44, .44, .06, 12, 0x555b66, 0, .55, 0));        // extra band
+      if (b.level >= 5) g.add(cyl(.05, .12, .30, 6, 0x8a93a5, 0, 1.2, -.2));       // exhaust spike
       g.userData.core = core;
       return g;
     },
     tent() {
-      const g = new T.Group();
-      const t = cone(.42, .55, 4, 0xb08968, 0, .275, 0);
-      t.rotation.y = Math.PI / 4; g.add(t);
-      g.add(bx(.15, .20, .03, 0x6b4a2f, 0, .10, .27));                  // door
-      const cap = cone(.24, .18, 4, 0xeef4fb, 0, .53, 0);               // snow cap
-      cap.rotation.y = Math.PI / 4; g.add(cap);
-      g.add(bx(.08, .08, .03, 0x2a2016, .18, .22, .22, 0xffb45e));      // warm window
-      return g;
+      return cabin(0.55, 0.34, 0.50, 0x8a6242);
     },
     sawmill() {
-      const g = new T.Group();
-      g.add(bx(.60, .30, .55, 0x7a5c3e, 0, .15, 0));
-      const r = cone(.50, .30, 4, 0x5d4f40, 0, .45, 0);
-      r.rotation.y = Math.PI / 4; g.add(r);
-      const cap = cone(.40, .16, 4, 0xeef4fb, 0, .55, 0);               // snow cap
-      cap.rotation.y = Math.PI / 4; g.add(cap);
-      g.add(bx(.09, .09, .03, 0x2a2016, -.16, .16, .28, 0xffb45e));     // warm window
-      const l1 = cyl(.06, .06, .50, 6, 0x8a6a48, .12, .07, .30); l1.rotation.z = Math.PI / 2; g.add(l1);
-      const l2 = cyl(.06, .06, .50, 6, 0x96754e, .12, .19, .30); l2.rotation.z = Math.PI / 2; g.add(l2);
+      const g = cabin(0.62, 0.36, 0.55, 0x7a5c3e);
+      const l1 = cyl(.06, .06, .50, 6, 0x8a6a48, .12, .07, .38); l1.rotation.z = Math.PI / 2; g.add(l1);
+      const l2 = cyl(.06, .06, .50, 6, 0x96754e, .12, .19, .38); l2.rotation.z = Math.PI / 2; g.add(l2);
       return g;
     },
     coalmine() {
@@ -108,26 +128,15 @@ function create(api) {
       return g;
     },
     hunter() {
-      const g = new T.Group();
-      g.add(bx(.50, .30, .50, 0x6e5a41, 0, .15, 0));
-      const r = cone(.42, .26, 4, 0x54452f, 0, .43, 0);
-      r.rotation.y = Math.PI / 4; g.add(r);
-      const cap = cone(.32, .14, 4, 0xeef4fb, 0, .51, 0);               // snow cap
-      cap.rotation.y = Math.PI / 4; g.add(cap);
-      g.add(bx(.09, .09, .03, 0x2a2016, .14, .14, .26, 0xffb45e));      // warm window
-      const a1 = cyl(.025, .025, .50, 5, 0x8a6a48, 0, .60, 0); a1.rotation.z = Math.PI / 2; g.add(a1);
-      const a2 = cyl(.025, .025, .50, 5, 0x8a6a48, 0, .60, 0); a2.rotation.x = Math.PI / 2; g.add(a2);
+      const g = cabin(0.55, 0.32, 0.50, 0x6e5a41);
+      const a1 = cyl(.025, .025, .50, 5, 0x8a6a48, 0, .72, -.15); a1.rotation.z = Math.PI / 2; g.add(a1);
+      const a2 = cyl(.025, .025, .50, 5, 0x8a6a48, 0, .72, -.15); a2.rotation.x = Math.PI / 2; g.add(a2);
       return g;
     },
     clinic() {
-      const g = new T.Group();
-      g.add(bx(.55, .32, .55, 0xe8e8f0, 0, .16, 0));
-      const r = cone(.46, .28, 4, 0xb9c4d4, 0, .46, 0);
-      r.rotation.y = Math.PI / 4; g.add(r);
-      g.add(bx(.20, .06, .04, 0xd64545, 0, .20, .28));                  // cross
-      g.add(bx(.06, .20, .04, 0xd64545, 0, .20, .28));
-      const cap = cone(.34, .15, 4, 0xffffff, 0, .55, 0);               // snow cap
-      cap.rotation.y = Math.PI / 4; g.add(cap);
+      const g = cabin(0.58, 0.34, 0.52, 0xcfd6e4);
+      g.add(bx(.16, .05, .04, 0xd64545, 0, .42, .28));                   // red cross
+      g.add(bx(.05, .16, .04, 0xd64545, 0, .42, .28));
       return g;
     },
     watchtower() {
@@ -157,15 +166,9 @@ function create(api) {
       return g;
     },
     workshop() {
-      const g = new T.Group();
-      g.add(bx(.55, .30, .50, 0x7a6a55, 0, .15, 0));
-      const r = cone(.45, .28, 4, 0x5d4f40, 0, .44, 0);
-      r.rotation.y = Math.PI / 4; g.add(r);
-      const cap = cone(.32, .14, 4, 0xeef4fb, 0, .53, 0);
-      cap.rotation.y = Math.PI / 4; g.add(cap);
+      const g = cabin(0.58, 0.32, 0.50, 0x7a6a55);
       const gear = new T.Mesh(new T.TorusGeometry(.09, .03, 6, 10), lam(0x8a93a5));
-      gear.position.set(0, .20, .27); sh(gear); g.add(gear);
-      g.add(bx(.09, .09, .03, 0x2a2016, -.15, .15, .26, 0xffb45e));     // warm window
+      gear.position.set(0, .20, .30); sh(gear); g.add(gear);
       return g;
     },
     barracks() {
@@ -181,6 +184,13 @@ function create(api) {
       const s2 = cyl(.02, .02, .40, 5, 0x8a93a5, -.20, .30, .26); s2.rotation.z = -.7; g.add(s2);
       return g;
     },
+    fishery() {
+      const g = cabin(0.50, 0.30, 0.45, 0x6e7a8a);
+      const hole = new T.Mesh(new T.CircleGeometry(.10, 10), lam(0x1d3a5c));
+      hole.rotation.x = -Math.PI / 2; hole.position.set(.30, .005, .32); g.add(hole);
+      const rod = cyl(.012, .012, .32, 4, 0x6b4a2f, .30, .16, .32); rod.rotation.z = .5; g.add(rod);
+      return g;
+    },
   });
 
   // frozen-landscape dressing: snow-capped pines + soft snowdrifts
@@ -194,8 +204,9 @@ function create(api) {
       const ox = (seedf(x, y, 1) - .5) * .5, oz = (seedf(x, y, 2) - .5) * .5;
       g.add(cyl(.04, .05, .18, 5, 0x6b4a2f, ox, .09, oz));
       g.add(cone(.22, .36, 6, 0x2e5d46, ox, .34, oz));
-      g.add(cone(.16, .28, 6, 0x386e54, ox, .52, oz));
-      g.add(cone(.09, .13, 6, 0xeef4fb, ox, .66, oz));
+      g.add(cone(.17, .10, 6, 0xeef4fb, ox, .45, oz));      // snow band
+      g.add(cone(.13, .24, 6, 0x386e54, ox, .55, oz));
+      g.add(cone(.07, .12, 6, 0xeef4fb, ox, .68, oz));      // snowy tip
     }
     if (seedf(x, y, 3) >= 0.4) {                           // snowdrifts on ~60%
       const mounds = 1 + Math.floor(seedf(x, y, 4) * 2);
@@ -308,9 +319,63 @@ function create(api) {
     stars = new T.Points(stg, new T.PointsMaterial({ color: 0xcfe0ff, size: 0.14, transparent: true, opacity: 0 }));
     scene.add(stars);
 
+    // ---- environment: sky dome, snowfield, plateau, mountains, clouds ----
+    const skyCv = document.createElement('canvas');
+    skyCv.width = 4; skyCv.height = 256;
+    const scx = skyCv.getContext('2d');
+    const sgr = scx.createLinearGradient(0, 0, 0, 256);
+    sgr.addColorStop(0, '#3f8fe0');
+    sgr.addColorStop(0.6, '#7fb8ef');
+    sgr.addColorStop(1, '#dcecfb');
+    scx.fillStyle = sgr; scx.fillRect(0, 0, 4, 256);
+    skyDome = new T.Mesh(
+      new T.SphereGeometry(55, 16, 12),
+      new T.MeshBasicMaterial({ map: new T.CanvasTexture(skyCv), side: T.BackSide, fog: false }));
+    scene.add(skyDome);
+
+    groundDisc = new T.Mesh(new T.CircleGeometry(50, 40), lam(0xe9f0f9));   // endless snowfield
+    groundDisc.rotation.x = -Math.PI / 2;
+    groundDisc.position.y = -0.24;
+    scene.add(groundDisc);
+
+    const plateau = new T.Mesh(new T.CylinderGeometry(10.8, 11.6, 1.7, 48), lam(0xdfe9f6));
+    plateau.position.y = -1.06;                                            // top just under tiles
+    scene.add(plateau);
+
+    // ring of snow-capped mountains
+    for (let i = 0; i < 9; i++) {
+      const a = (i / 9) * Math.PI * 2 + 0.35;
+      const r = 17 + (i % 3) * 2.5;
+      const h = 3.5 + ((i * 37) % 40) / 10;
+      const mx = Math.cos(a) * r, mz = Math.sin(a) * r;
+      const mtn = new T.Group();
+      mtn.add(cone(2.2 + h * 0.22, h, 5, 0x7a9fd0, 0, h / 2 - 0.2, 0));
+      mtn.add(cone(0.9 + h * 0.09, h * 0.38, 5, 0xf0f5fc, 0, h - h * 0.19 - 0.2, 0));
+      mtn.position.set(mx, 0, mz);
+      mtn.rotation.y = a;
+      scene.add(mtn);
+    }
+
+    // drifting clouds (flattened sphere clusters)
+    for (let i = 0; i < 5; i++) {
+      const cl = new T.Group();
+      const base = 0.7 + (i % 3) * 0.25;
+      [[0, 0, 0, 1], [.8, .1, .2, .75], [-.75, .05, -.1, .7]].forEach(([ox, oy, oz, s]) => {
+        const puff = new T.Mesh(new T.SphereGeometry(base * s, 8, 6),
+          new T.MeshBasicMaterial({ color: 0xffffff, fog: false }));
+        puff.scale.y = 0.6;
+        puff.position.set(ox * base, oy, oz * base);
+        cl.add(puff);
+      });
+      cl.position.set((i - 2) * 9, 9 + (i % 3) * 1.6, -6 + (i % 4) * 4);
+      cl.userData.speed = 0.25 + i * 0.06;
+      scene.add(cl);
+      clouds.push(cl);
+    }
+
     // furnace flame + smoke sprites
     flameTex = makeSpriteTexture('255,150,50');
-    smokeTex = makeSpriteTexture('120,120,130');
+    smokeTex = makeSpriteTexture('235,240,248');
     for (let i = 0; i < 14; i++) {
       const sp = new T.Sprite(new T.SpriteMaterial({ map: flameTex, transparent: true, depthWrite: false }));
       sp.userData = { t: Math.random() * 0.8, life: 0.5 + Math.random() * 0.4 };
