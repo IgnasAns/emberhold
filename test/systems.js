@@ -105,7 +105,38 @@ F.click(7, 5);                 // melted, empty tile (cheby = 2)
 const placed = S.tiles[5 * 15 + 7].b;
 if (!placed || placed.type !== 'watchtower') throw new Error('watchtower placement failed');
 
+// --- research: build workshop, run a project to completion ---
+S.res.wood = 300; S.res.coal = 100; S.res.steel = 50;
+F.act('build', { type: 'workshop' });
+F.click(8, 8);
+if (!S.tiles[8 * 15 + 8].b || S.tiles[8 * 15 + 8].b.type !== 'workshop') throw new Error('workshop placement failed');
+F.act('research', { id: 'burners' });
+if (!S.research.id) throw new Error('research did not start');
+run(500);                                       // 50s > 45s project time
+if (!S.techs.burners) throw new Error('research never completed');
+
+// --- steelworks gated behind Furnace Lv.2 ---
+F.act('build', { type: 'steelworks' });
+F.click(9, 7);
+if (S.tiles[7 * 15 + 9].b) throw new Error('steelworks placed without Furnace Lv.2!');
+S.tiles[7 * 15 + 7].b.level = 2;                // upgrade furnace directly
+F.click(9, 7);                                  // build mode still armed
+const sw = S.tiles[7 * 15 + 9].b;
+if (!sw || sw.type !== 'steelworks') throw new Error('steelworks placement failed at Furnace Lv.2');
+
+// --- furnace overdrive ---
+F.act('overdrive', {});
+if (!S.overdrive) throw new Error('overdrive did not engage');
+F.act('overdrive', {});
+if (S.overdrive) throw new Error('overdrive did not disengage');
+
+// --- quests auto-complete ---
+run(20);
+if (!S.quests.q1) throw new Error('quest q1 (Furnace Lv.2) did not auto-complete');
+if (!S.quests.q4) throw new Error('quest q4 (Steelworks) did not auto-complete');
+
 // --- defense pill visible in env bar ---
+F.click(0, 0);   // deselect -> default panel
 run(10);
 if (!els.envbar.innerHTML.includes('🛡️')) throw new Error('envbar missing defense pill');
 if (!els['panel-body'].innerHTML.includes('Frostfang')) throw new Error('panel missing raid section');

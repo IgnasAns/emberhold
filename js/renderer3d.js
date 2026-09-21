@@ -67,6 +67,8 @@ function create(api) {
       const g = new T.Group();
       g.add(cyl(.40, .46, .30, 10, 0x3a3f4a, 0, .15, 0));
       g.add(bx(.20, .50, .20, 0x4a4f5a, 0, .50, -.14));                 // chimney
+      g.add(cyl(.52, .56, .10, 12, 0x2f333d, 0, .05, 0));               // stone foundation
+      g.add(cyl(.47, .47, .05, 10, 0x8a93a5, 0, .24, 0));               // iron band
       const core = bx(.34, .24, .34, 0x14100c, 0, .32, .04, on ? 0xff7b2f : 0x000000);
       g.add(core);
       if (b.level >= 3) g.add(cyl(.47, .47, .07, 10, 0x555b66, 0, .34, 0));
@@ -140,6 +142,33 @@ function create(api) {
       return g;
     },
   };
+
+  // industrial-age buildings
+  Object.assign(FACTORIES, {
+    steelworks() {
+      const g = new T.Group();
+      g.add(bx(.62, .34, .55, 0x5a4a44, 0, .17, 0));
+      g.add(bx(.16, .55, .16, 0x6e5a50, -.18, .55, -.12));              // chimney
+      g.add(bx(.20, .06, .20, 0x4a3e38, -.18, .84, -.12));              // chimney cap
+      g.add(bx(.24, .16, .04, 0x1a120c, .12, .12, .28, 0xff6a1f));      // furnace mouth
+      g.add(bx(.30, .05, .14, 0x8a93a5, .05, .37, .18));                // steel stock
+      g.add(bx(.26, .05, .12, 0x9aa3b5, .05, .43, .18));
+      g.add(bx(.58, .06, .50, 0xeef4fb, 0, .37, 0));                    // snow roof
+      return g;
+    },
+    workshop() {
+      const g = new T.Group();
+      g.add(bx(.55, .30, .50, 0x7a6a55, 0, .15, 0));
+      const r = cone(.45, .28, 4, 0x5d4f40, 0, .44, 0);
+      r.rotation.y = Math.PI / 4; g.add(r);
+      const cap = cone(.32, .14, 4, 0xeef4fb, 0, .53, 0);
+      cap.rotation.y = Math.PI / 4; g.add(cap);
+      const gear = new T.Mesh(new T.TorusGeometry(.09, .03, 6, 10), lam(0x8a93a5));
+      gear.position.set(0, .20, .27); sh(gear); g.add(gear);
+      g.add(bx(.09, .09, .03, 0x2a2016, -.15, .15, .26, 0xffb45e));     // warm window
+      return g;
+    },
+  });
 
   // frozen-landscape dressing: snow-capped pines + soft snowdrifts
   function seedf(x, y, k) {
@@ -290,6 +319,16 @@ function create(api) {
     crateGrp.add(bx(.32, .07, .32, 0xb9862f, 0, .32, 0));
     crateGrp.visible = false;
     scene.add(crateGrp);
+
+    // four glowing braziers ringing the furnace
+    for (const [px, pz] of [[-1.6, 0], [1.6, 0], [0, -1.6], [0, 1.6]]) {
+      const g = new T.Group();
+      g.add(cyl(.03, .04, .30, 5, 0x4a4f5a, 0, .15, 0));
+      g.add(cyl(.09, .05, .08, 6, 0x2f333d, 0, .33, 0));
+      g.add(bx(.07, .05, .07, 0x1a120c, 0, .38, 0, 0xff8c3a));          // ember bowl
+      g.position.set(px, 0, pz);
+      scene.add(g);
+    }
   }
 
   // ---------- per-frame updates ----------
@@ -297,7 +336,16 @@ function create(api) {
   function tileTarget(ud) {
     const rad = api.heatRadius();
     const d = api.cheby(ud.x, ud.y);
-    if (d <= rad) return (ud.x + ud.y) % 2 ? 0x655647 : 0x6d5c4b;   // melted earth
+    if (d <= rad) {
+      // trampled paths appear beside buildings
+      const tiles = api.state().tiles;
+      const near = [[1, 0], [-1, 0], [0, 1], [0, -1]].some(([dx, dy]) => {
+        const n = tiles[(ud.y + dy) * GRID + (ud.x + dx)];
+        return n && n.b;
+      });
+      if (near && d > 0) return 0x574a3c;
+      return (ud.x + ud.y) % 2 ? 0x655647 : 0x6d5c4b;
+    }
     if (d === rad + 1) return 0xd3e2f2;                             // thawing edge
     return (ud.x + ud.y) % 2 ? 0xdde7f3 : 0xe6edf7;                 // snow
   }
@@ -325,12 +373,22 @@ function create(api) {
         const grp = FACTORIES[b.type](b, S.furnaceOn);
         grp.position.set(wx(t.x), 0, wz(t.y));
         grp.scale.y = 1 + 0.15 * (b.level - 1);
+        grp.userData.born = performance.now();
+        grp.userData.baseY = grp.scale.y;
         if (frozen) grp.traverse(o => {
           if (o.isMesh) { o.material.emissive = new T.Color(0x14304a); o.material.emissiveIntensity = 0.7; }
         });
         scene.add(grp);
         buildGrps.set(i, { sig, grp });
       }
+    }
+    // construction pop-in animation (ease-out cubic over 400ms)
+    const tnow = performance.now();
+    for (const e of buildGrps.values()) {
+      const k = Math.min(1, (tnow - (e.grp.userData.born || 0)) / 400);
+      const s = 0.25 + 0.75 * (1 - Math.pow(1 - k, 3));
+      e.grp.scale.x = s; e.grp.scale.z = s;
+      e.grp.scale.y = (e.grp.userData.baseY || 1) * s;
     }
   }
 

@@ -65,6 +65,8 @@ tiles[8 * GRID + 6].b = { type: 'hunter', level: 1, workers: 2 };
 tiles[9 * GRID + 9].b = { type: 'watchtower', level: 1, workers: 1 };
 tiles[10 * GRID + 10].b = { type: 'coalmine', level: 1, workers: 3 };   // frozen (outside radius)
 tiles[6 * GRID + 6].b = { type: 'clinic', level: 1, workers: 1 };
+tiles[5 * GRID + 9].b = { type: 'workshop', level: 1, workers: 0 };
+tiles[9 * GRID + 5].b = { type: 'steelworks', level: 1, workers: 2 };
 const S = {
   tiles, furnaceOn: true, dayT: 0,
   storm: { active: false }, crate: null,

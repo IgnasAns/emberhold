@@ -19,6 +19,8 @@ const BUILDINGS = {
   coalmine: { name:'Coal Mine',    icon:'⛏️', cost:{wood:25}, slots:3, prod:{coal:0.40}, desc:'Dig coal to feed the ever-hungry Furnace.' },
   hunter:   { name:"Hunter's Hut", icon:'🏹', cost:{wood:25}, slots:3, prod:{food:0.35}, desc:'Hunt and trap to keep everyone fed.' },
   clinic:   { name:'Clinic',       icon:'🏥', cost:{wood:40}, slots:2, desc:'Workers here nurse the sick back to health.' },
+  steelworks:{ name:'Steelworks',  icon:'🏭', cost:{wood:60, coal:20}, slots:2, prod:{steel:0.12}, reqFurnace:2, desc:'Smelt steel for high-tier upgrades and research. Requires Furnace Lv.2.' },
+  workshop: { name:'Workshop',     icon:'🔧', cost:{wood:50, coal:10}, desc:'Unlocks the Research panel.' },
   watchtower:{ name:'Watchtower',  icon:'🗼', cost:{wood:45}, slots:2, defense:3, desc:'Garrison lookouts. +3 defense per worker against Frostfang raids.' },
 };
 
@@ -37,6 +39,27 @@ const EVENTS = {
 };
 
 const heroTrainCost = () => ({ wood: 20 * S.heroLvl, food: 30 * S.heroLvl });
+
+// Timed research (needs a Workshop). One project at a time.
+const TECHS = {
+  burners:  { name:'Efficient Burners',   icon:'🔥', cost:{wood:40, coal:20},   dur:45, desc:'Furnace burns 20% less coal.' },
+  tools:    { name:'Advanced Tools',      icon:'⚒️', cost:{wood:60, steel:10},  dur:45, desc:'+20% production everywhere.' },
+  walls:    { name:'Insulated Walls',     icon:'🧱', cost:{wood:50, steel:5},   dur:45, desc:'Cold & hunger sickness −30%.' },
+  medicine: { name:'Field Medicine',      icon:'💊', cost:{food:40, steel:5},   dur:45, desc:'Clinics heal 40% faster.' },
+  steeldef: { name:'Steel Reinforcement', icon:'🛡️', cost:{wood:40, steel:15},  dur:45, desc:'+25% defense against raids.' },
+};
+
+// Chapter quests — auto-complete, grant rewards, guide progression.
+const QUESTS = [
+  { id:'q1', name:'Fire Keeper',    desc:'Reach Furnace Lv.2',     check:() => furnaceLevel() >= 2,                               reward:{wood:30} },
+  { id:'q2', name:'Full Bellies',   desc:'Stockpile 100 food',     check:() => S.res.food >= 100,                                 reward:{coal:30} },
+  { id:'q3', name:'Growing Town',   desc:'Reach 14 survivors',     check:() => S.pop >= 14,                                       reward:{wood:40, food:20} },
+  { id:'q4', name:'Industrial Age', desc:'Build a Steelworks',     check:() => hasBuilding('steelworks'),                         reward:{steel:10} },
+  { id:'q5', name:'Fortified',      desc:'Repel a Frostfang raid', check:() => (S.raid.won || 0) > 0,                             reward:{wood:50, steel:10} },
+  { id:'q6', name:'Scholars',       desc:'Complete 2 researches',  check:() => Object.values(S.techs).filter(Boolean).length >= 2, reward:{food:60} },
+  { id:'q7', name:'Trailblazers',   desc:'Finish 3 expeditions',   check:() => S.expedDone >= 3,                                  reward:{coal:40, steel:15} },
+  { id:'q8', name:'The Ember Age',  desc:'Reach Furnace Lv.5',     check:() => furnaceLevel() >= 5,                               reward:{wood:100, coal:100, food:100, steel:50} },
+];
 const FURNACE = {
   name:'The Furnace', icon:'🔥', maxLevel:5,
   baseBurn:0.22, burnPerLevel:0.10,          // coal per second
@@ -48,9 +71,10 @@ const HEROES = {
   nyra: { name:'Nyra the Medic',    icon:'💉', desc:'Clinic heals 50% faster. (Unlock: 3+ sick at once)' },
 };
 const RES_META = {
-  wood: { icon:'🪵', name:'Wood' },
-  coal: { icon:'🪨', name:'Coal' },
-  food: { icon:'🍖', name:'Food' },
+  wood:  { icon:'🪵', name:'Wood' },
+  coal:  { icon:'🪨', name:'Coal' },
+  food:  { icon:'🍖', name:'Food' },
+  steel: { icon:'🔩', name:'Steel' },
 };
 
 // ================= STATE =================
@@ -65,7 +89,7 @@ function freshState() {
   tiles[6 * GRID + 8].b = { type:'sawmill', level:1, workers:2 };
   tiles[8 * GRID + 6].b = { type:'hunter',  level:1, workers:2 };
   return {
-    res: { wood:60, coal:40, food:50 },
+    res: { wood:60, coal:40, food:50, steel:0 },
     pop: 8, sick: 0,
     tiles,
     furnaceOn: true,
@@ -79,6 +103,11 @@ function freshState() {
     raid:  { count:0, next:240 },
     event: { type:null, t:0, next:150 },
     crate: null,
+    techs: {},
+    research: { id:null, ends:0 },
+    quests: {},
+    expedDone: 0,
+    overdrive: false,
     savedAt: Date.now(),
   };
 }
@@ -104,7 +133,7 @@ const tile  = (x, y) => (x < 0 || y < 0 || x >= GRID || y >= GRID) ? null : S.ti
 const cheby = (x, y) => Math.max(Math.abs(x - CENTER), Math.abs(y - CENTER));
 const furnaceTile  = () => S.tiles[idx(CENTER, CENTER)].b;
 const furnaceLevel = () => (furnaceTile() ? furnaceTile().level : 1);
-const heatRadius   = () => (S.furnaceOn ? 1 + furnaceLevel() : 0);
+const heatRadius   = () => (S.furnaceOn ? 1 + furnaceLevel() + (S.overdrive ? 1 : 0) : 0);
 const isMelted     = (x, y) => cheby(x, y) <= heatRadius();
 const isNight      = () => (S.dayT % DAY_LEN) > 55;
 
@@ -128,6 +157,7 @@ function assignedTotal() {
 const healthy = () => Math.max(0, S.pop - Math.ceil(S.sick));
 const buffScale = () => 1 + 0.15 * (S.heroLvl - 1);   // shared hero level boosts all buffs
 const heroHome  = h => S.heroes[h] && !S.exped[h];    // away on expedition = buff paused
+const hasBuilding = type => S.tiles.some(t => t.b && t.b.type === type);
 function workerScale() {
   const a = assignedTotal();
   return a > 0 ? Math.min(1, healthy() / a) : 0;
@@ -137,6 +167,7 @@ function upgradeCost(b) {
   const mul = b.type === 'furnace' ? 1 : Math.pow(1.6, b.level - 1);
   const out = {};
   for (const k in base) out[k] = Math.ceil(base[k] * mul);
+  if (b.level >= 3) out.steel = (out.steel || 0) + 10 * (b.level - 2);   // high tiers need steel
   return out;
 }
 const canAfford = cost => Object.keys(cost).every(k => S.res[k] >= cost[k]);
@@ -147,7 +178,7 @@ const costStr = cost => Object.keys(cost).map(k => `${RES_META[k].icon}${cost[k]
 // ================= ECONOMY =================
 // Net per-second rates for every resource (production + consumption).
 function computeRates() {
-  const r = { wood:0, coal:0, food:0 };
+  const r = { wood:0, coal:0, food:0, steel:0 };
   const ws = workerScale();
   const stormMul = S.storm.active ? 0.7 : 1;
   const emberMul = S.emberAge ? 1.25 : 1;
@@ -164,6 +195,7 @@ function computeRates() {
     for (const k in def.prod) {
       let v = def.prod[k] * eff * lvlMul * stormMul * emberMul * goldenMul;
       if (k === 'wood' && heroHome('bram')) v *= 1 + 0.15 * buffScale();
+      if (S.techs.tools) v *= 1.2;
       r[k] += v;
     }
   }
@@ -171,6 +203,8 @@ function computeRates() {
     let burn = (FURNACE.baseBurn + FURNACE.burnPerLevel * (furnaceLevel() - 1)) * (S.storm.active ? 1.5 : 1);
     if (heroHome('asha')) burn *= 1 - 0.15 * buffScale();
     if (S.event.type === 'aurora') burn *= 0.5;
+    if (S.techs.burners) burn *= 0.8;
+    if (S.overdrive) burn *= 2;
     r.coal -= burn;
   }
   r.food -= S.pop * 0.06;                               // everyone eats
@@ -187,6 +221,7 @@ function healRate() {
     }
   }
   if (heroHome('nyra')) h *= 1 + 0.5 * buffScale();
+  if (S.techs.medicine) h *= 1.4;
   return h;
 }
 
@@ -201,6 +236,7 @@ function defense() {
     }
   }
   for (const h in S.heroes) if (heroHome(h)) d += 3 + S.heroLvl;
+  if (S.techs.steeldef) d *= 1.25;
   return d;
 }
 const raidStrength = () => 8 + 4 * S.raid.count;
@@ -239,6 +275,7 @@ function tick(dt) {
   let pressure = 0;
   if (S.res.food <= 0) pressure += 0.05 * S.pop;
   if (!S.furnaceOn)    pressure += 0.04 * S.pop * (1 + (isNight() ? 1 : 0) + (S.storm.active ? 2 : 0));
+  if (S.techs.walls) pressure *= 0.7;
   S.sick = Math.min(S.pop - 1, Math.max(0, S.sick + (pressure - healRate()) * dt));
 
   if (!S.heroes.nyra && S.sick >= 3) {
@@ -274,6 +311,7 @@ function tick(dt) {
         S.res[k] += amt;
         parts.push(`+${amt}${RES_META[k].icon}`);
       }
+      S.expedDone++;
       S.exped[h] = null;
       toast(`${HEROES[h].icon} ${HEROES[h].name.split(' ')[0]} returned from ${m.name}: ${parts.join(' ')}`);
     }
@@ -286,6 +324,7 @@ function tick(dt) {
     S.raid.count++;
     S.raid.next = 180 + Math.random() * 60;
     if (def >= str) {
+      S.raid.won = (S.raid.won || 0) + 1;
       const w = 15 + 5 * S.raid.count, c = 8 + 3 * S.raid.count;
       S.res.wood += w; S.res.coal += c;
       toast(`⚔️ Frostfang raiders <b>repelled!</b> (🛡️${def.toFixed(0)} vs ${str}) Spoils: +${w}🪵 +${c}🪨`);
@@ -315,6 +354,29 @@ function tick(dt) {
   if (S.crate) {
     S.crate.t -= dt;
     if (S.crate.t <= 0) { S.crate = null; toast('📦 The supply crate sank into the snow…'); }
+  }
+
+  // --- research completion ---
+  if (S.research.id && S.playT >= S.research.ends) {
+    const t = TECHS[S.research.id];
+    S.techs[S.research.id] = true;
+    S.research.id = null;
+    toast(`🔬 Research complete: <b>${t.name}</b> — ${t.desc}`);
+  }
+
+  // --- overdrive safety cut-off ---
+  if (S.overdrive && (S.res.coal < 5 || !S.furnaceOn)) {
+    S.overdrive = false;
+    toast('⚠️ Overdrive cut out — coal reserves too low.', 'warn');
+  }
+
+  // --- chapter quests (auto-complete) ---
+  for (const q of QUESTS) {
+    if (!S.quests[q.id] && q.check()) {
+      S.quests[q.id] = true;
+      for (const k in q.reward) S.res[k] = (S.res[k] || 0) + q.reward[k];
+      toast(`📜 Quest complete: <b>${q.name}</b> — ${costStr(q.reward)}`);
+    }
   }
 
   saveT += dt;
@@ -573,6 +635,7 @@ function renderTopbar() {
     `<div class="env-pill">${isNight() ? '🌙 Night' : '☀️ Day'}</div>` +
     `<div class="env-pill">${FURNACE.icon} Lv.${furnaceLevel()} · radius ${heatRadius()}</div>` +
     (S.storm.active ? `<div class="env-pill storm">🌨️ BLIZZARD ${Math.ceil(S.storm.t)}s</div>` : '') +
+    (!S.storm.active && S.storm.next < 60 ? `<div class="env-pill">🌨️ in ${Math.ceil(S.storm.next)}s</div>` : '') +
     (S.event.type ? `<div class="env-pill storm">${EVENTS[S.event.type].icon} ${EVENTS[S.event.type].name} ${Math.ceil(S.event.t)}s</div>` : '') +
     `<div class="env-pill" title="Frostfang raid ETA / your defense">🗡️ ${Math.max(0, Math.ceil(S.raid.next))}s · 🛡️ ${defense().toFixed(0)}</div>` +
     (S.emberAge ? `<div class="env-pill">💠 Ember Age</div>` : '');
@@ -593,13 +656,20 @@ function renderBuildbar() {
 
 function canPlace(x, y) {
   const t = tile(x, y);
-  return t && !t.b && isMelted(x, y) && buildMode && canAfford(BUILDINGS[buildMode].cost);
+  if (!(t && !t.b && isMelted(x, y) && buildMode && canAfford(BUILDINGS[buildMode].cost))) return false;
+  const req = BUILDINGS[buildMode].reqFurnace;
+  return !req || furnaceLevel() >= req;
 }
 
 function tryPlace(x, y) {
   if (!canPlace(x, y)) {
     const t = tile(x, y);
-    if (t && !t.b && !isMelted(x, y)) toast('❄️ Too cold! Build inside the Furnace\'s warmth.', 'warn');
+    const req = buildMode && BUILDINGS[buildMode].reqFurnace;
+    if (t && !t.b && isMelted(x, y) && req && furnaceLevel() < req) {
+      toast(`🏭 ${BUILDINGS[buildMode].name} requires Furnace Lv.${req}!`, 'warn');
+    } else if (t && !t.b && !isMelted(x, y)) {
+      toast('❄️ Too cold! Build inside the Furnace\'s warmth.', 'warn');
+    }
     return;
   }
   const def = BUILDINGS[buildMode];
@@ -633,7 +703,8 @@ function renderPanel() {
       <div class="stat-row"><span class="k">Status</span><span class="v ${S.furnaceOn ? 'good' : 'bad'}">${S.furnaceOn ? '🔥 Burning' : '🧊 OUT'}</span></div>
       <div class="stat-row"><span class="k">Heat radius</span><span class="v">${heatRadius()} tiles</span></div>
       <div class="stat-row"><span class="k">Coal burn</span><span class="v bad">-${burn.toFixed(2)}/s</span></div>
-      <button class="btn secondary" data-action="toggle-furnace">${S.furnaceOn ? 'Douse (save coal)' : 'Relight (needs 1+ coal)'}</button>`;
+      <button class="btn secondary" data-action="toggle-furnace">${S.furnaceOn ? 'Douse (save coal)' : 'Relight (needs 1+ coal)'}</button>
+      <button class="btn ${S.overdrive ? 'danger' : 'secondary'}" data-action="overdrive">${S.overdrive ? '🛑 Overdrive ON (+1 radius, 2× coal) — tap to stop' : '🔥 Overdrive: +1 heat radius, 2× coal burn'}</button>`;
   } else {
     html += `<p>${def.desc}</p>
       <div class="stat-row"><span class="k">Status</span><span class="v ${frozen ? 'bad' : 'good'}">${frozen ? '❄️ Frozen (no heat)' : '✅ Warm'}</span></div>`;
@@ -674,6 +745,8 @@ function renderDefaultPanel() {
        ② Click a building to assign workers or upgrade it.<br>
        ③ Watch your <span style="color:var(--bad)">coal</span> — if the Furnace dies, people get sick.<br>
        ④ Upgrade the Furnace to grow your warm zone. Reach <b>Lv.5</b> to awaken the Ember Age.</p>
+    <h3>📜 Quests</h3>
+    ${QUESTS.map(q => `<div class="stat-row"><span class="k">${S.quests[q.id] ? '✅' : '⬜'} ${q.name}</span><span class="v">${q.desc}</span></div>`).join('')}
     <h3>Heroes · shared Lv.${S.heroLvl}</h3>
     <div class="stat-row"><span class="k">One level empowers all heroes</span>
       <button class="btn small" data-action="train" ${S.heroLvl < 10 && canAfford(heroTrainCost()) ? '' : 'disabled'}>Train (${costStr(heroTrainCost())})</button></div>
@@ -697,6 +770,14 @@ function renderDefaultPanel() {
     <div class="stat-row"><span class="k">Next raid in</span><span class="v ${S.raid.next < 30 ? 'bad' : ''}">${Math.max(0, Math.ceil(S.raid.next))}s</span></div>
     <div class="stat-row"><span class="k">Defense vs strength</span><span class="v ${defense() >= raidStrength() ? 'good' : 'bad'}">🛡️ ${defense().toFixed(0)} vs ${raidStrength()}</span></div>
     <div class="stat-row"><span class="k">Raids faced</span><span class="v">${S.raid.count}</span></div>
+    <h3>🔬 Research</h3>
+    ${hasBuilding('workshop') ? `
+      ${S.research.id ? `<div class="stat-row"><span class="k">⏳ ${TECHS[S.research.id].name}</span><span class="v">${Math.max(0, Math.ceil(S.research.ends - S.playT))}s left</span></div>` : ''}
+      ${Object.keys(TECHS).map(k => {
+        const t = TECHS[k], done = S.techs[k], busy = !!S.research.id;
+        return `<div class="stat-row"><span class="k" title="${t.desc}">${t.icon} ${t.name}${done ? ' ✅' : ''}</span>
+          ${done ? '' : `<button class="btn small" data-action="research" data-id="${k}" ${!busy && canAfford(t.cost) ? '' : 'disabled'}>${costStr(t.cost)} · ${t.dur}s</button>`}</div>`;
+      }).join('')}` : '<p>Build a 🔧 Workshop to unlock research projects.</p>'}
     <div class="stat-row"><span class="k">Survived</span><span class="v">${mins} min</span></div>
     <button class="btn danger" data-action="reset">🗑️ New Game (wipe save)</button>`;
 }
@@ -724,6 +805,23 @@ function handleAction(action, ds = {}) {
       toast(`${HEROES[h].icon} ${HEROES[h].name.split(' ')[0]} departed: ${m.name} (${m.dur}s) — buff paused while away.`);
       renderPanel();
     }
+    return;
+  }
+  if (action === 'research') {
+    const t = TECHS[ds.id];
+    if (t && hasBuilding('workshop') && !S.techs[ds.id] && !S.research.id && canAfford(t.cost)) {
+      pay(t.cost);
+      S.research = { id: ds.id, ends: S.playT + t.dur };
+      toast(`🔬 Researching <b>${t.name}</b>… (${t.dur}s)`);
+      renderPanel();
+    }
+    return;
+  }
+  if (action === 'overdrive') {
+    if (S.overdrive) { S.overdrive = false; }
+    else if (S.res.coal >= 10) { S.overdrive = true; toast('🔥 <b>OVERDRIVE!</b> The Furnace blazes — heat radius +1, coal burning 2×!'); }
+    else toast('Need 10+ 🪨 to overdrive!', 'warn');
+    renderPanel();
     return;
   }
   if (action === 'reset') {
@@ -814,7 +912,7 @@ function applyOfflineProgress() {
   const dt = Math.min(away, 2 * 3600);           // cap at 2 hours
   const r = computeRates();
   const gained = {};
-  for (const k of ['wood', 'coal', 'food']) {
+  for (const k of ['wood', 'coal', 'food', 'steel']) {
     const net = r[k] * dt * 0.5;                  // 50% efficiency while away
     gained[k] = net;
     S.res[k] = Math.max(0, S.res[k] + net);

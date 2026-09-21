@@ -23,6 +23,17 @@ to your browser and you earn resources while away (50% rate, capped at 2 h).
 6. **Upgrade the Furnace** to expand the heat radius. Reach **Lv. 5** to
    awaken the **Ember Age** (+25% to everything).
 
+## 🏭 Progression: steel, research, quests
+
+- **Steelworks** (requires Furnace Lv.2) smelts 🔩 Steel — needed for Lv.3+
+  upgrades and research.
+- **Workshop** unlocks 5 timed **research** projects: coal efficiency,
+  production, insulation, medicine, raid defense.
+- **Quests** auto-complete and pay rewards — from "Fire Keeper" all the way
+  to "The Ember Age".
+- **Overdrive** (furnace panel): burn 2× coal for +1 heat radius when a
+  blizzard is bearing down. Top bar shows a **blizzard forecast**.
+
 ## 🦸 Heroes (shared level + expeditions)
 
 All heroes share **one Hero Level** — train it with wood+food and *every*
