@@ -1,0 +1,59 @@
+# ❄️ Emberhold — Survive the White
+
+An **original** winter-survival city builder for the browser, inspired by the
+core loop of games like *Whiteout Survival* (furnace heat radius, frozen
+frontier, survivor management) — with 100% original code, art, names, and text.
+
+## ▶️ Play
+
+Double-click `index.html` (no server or install needed). Progress auto-saves
+to your browser and you earn resources while away (50% rate, capped at 2 h).
+
+## 🔥 The Loop
+
+1. **The Furnace** in the center burns coal and radiates heat. Only *melted*
+   tiles inside its radius can host buildings — frozen buildings stop working.
+2. **Feed it coal.** Build a Coal Mine fast — your starting stock runs out in
+   ~3 minutes. If the Furnace dies, survivors fall sick, especially at night.
+3. **Balance the economy:** Sawmills (wood) → build/upgrade; Hunter's Huts
+   (food) → more mouths need more hunters; Tents → population capacity.
+4. **Assign workers** by clicking any building (sick survivors can't work;
+   build a Clinic to heal them).
+5. **Survive blizzards** — coal burns 50% faster and production drops 30%.
+6. **Upgrade the Furnace** to expand the heat radius. Reach **Lv. 5** to
+   awaken the **Ember Age** (+25% to everything).
+
+## 🦸 Heroes (shared level + expeditions)
+
+All heroes share **one Hero Level** — train it with wood+food and *every*
+hero's buff grows. Send heroes on timed **expeditions** (🌲60s / 🛷90s /
+🧊150s) for loot — but their buff pauses while they're away, so time it well.
+
+| Hero | Effect | Unlock |
+|---|---|---|
+| 🕯️ Asha the Keeper | Furnace burns 15% less coal | Start |
+| 🌲 Bram the Forester | +15% wood | 12 survivors |
+| 💉 Nyra the Medic | +50% healing | 3+ sick at once |
+
+## ⚔️ Frostfang Clan raids
+
+A rival clan raids on a timer (countdown in the top bar), growing stronger
+each attack. Your **defense** = garrisoned Watchtowers (+3 per worker) plus
+every hero at home. Win and you plunder *them*; lose and they take 20% of
+your stockpiles and leave sickness behind.
+
+## 🌟 Timed events
+
+Every few minutes: **Golden Hour** (2× production), **Aurora Blessing**
+(½ coal burn), or a **Supply Drop** — click the crate before it sinks!
+
+## 🛠️ Tech
+
+Plain HTML/CSS/JS. **3D renderer:** Three.js r149 (vendored in `js/vendor/`) —
+isometric low-poly town, animated furnace fire + smoke sprites, real-time
+lighting with soft shadows, day/night cycle, snowfall particle field. All
+geometry is generated in code; no external art assets. Falls back to canvas
+2D automatically if WebGL is unavailable. `localStorage` saves, no build step.
+
+Tests: `node test/smoke.js` (300 s simulation), `node test/systems.js`
+(heroes, expeditions, raids, events), `node test/render3d.js` (3D renderer).

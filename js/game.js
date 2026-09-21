@@ -1,0 +1,887 @@
+'use strict';
+/* =====================================================================
+   EMBERHOLD — an original winter-survival city builder.
+   Keep the Furnace burning. Melt the snow. Survive the white.
+   ===================================================================== */
+(() => {
+
+// ================= CONFIG =================
+const GRID = 15;                       // 15x15 tile map
+const TILE = 48;                       // px per tile on canvas
+const CENTER = (GRID - 1) / 2;         // furnace sits here
+const DAY_LEN = 100;                   // seconds per full day/night cycle
+const SAVE_KEY = 'emberhold-save-v1';
+const MAX_LVL = 4;                     // regular buildings
+
+const BUILDINGS = {
+  tent:     { name:'Tent',         icon:'⛺', cost:{wood:20}, desc:'+4 shelter capacity per level. Survivors need homes.' },
+  sawmill:  { name:'Sawmill',      icon:'🪓', cost:{wood:30}, slots:3, prod:{wood:0.50}, desc:'Workers cut timber from the frozen treeline.' },
+  coalmine: { name:'Coal Mine',    icon:'⛏️', cost:{wood:25}, slots:3, prod:{coal:0.40}, desc:'Dig coal to feed the ever-hungry Furnace.' },
+  hunter:   { name:"Hunter's Hut", icon:'🏹', cost:{wood:25}, slots:3, prod:{food:0.35}, desc:'Hunt and trap to keep everyone fed.' },
+  clinic:   { name:'Clinic',       icon:'🏥', cost:{wood:40}, slots:2, desc:'Workers here nurse the sick back to health.' },
+  watchtower:{ name:'Watchtower',  icon:'🗼', cost:{wood:45}, slots:2, defense:3, desc:'Garrison lookouts. +3 defense per worker against Frostfang raids.' },
+};
+
+// Expedition missions — send a hero out, collect loot when they return.
+const MISSIONS = [
+  { id:'scout',  name:'Scout the Treeline', icon:'🌲', dur:60,  loot:{wood:40} },
+  { id:'convoy', name:'Abandoned Convoy',   icon:'🛷', dur:90,  loot:{coal:25, food:15} },
+  { id:'cache',  name:'Frozen Lake Cache',  icon:'🧊', dur:150, loot:{wood:20, coal:20, food:30} },
+];
+
+// Timed events
+const EVENTS = {
+  golden: { name:'Golden Hour',     icon:'🌟', dur:45, desc:'All production doubled!' },
+  aurora: { name:'Aurora Blessing', icon:'🌌', dur:60, desc:'The Furnace burns half as much coal.' },
+  crate:  { name:'Supply Drop',     icon:'📦', dur:30, desc:'A crate dropped in town — click it before it sinks!' },
+};
+
+const heroTrainCost = () => ({ wood: 20 * S.heroLvl, food: 30 * S.heroLvl });
+const FURNACE = {
+  name:'The Furnace', icon:'🔥', maxLevel:5,
+  baseBurn:0.22, burnPerLevel:0.10,          // coal per second
+  cost: lvl => ({ wood: 30*lvl, coal: 15*lvl }),
+};
+const HEROES = {
+  asha: { name:'Asha the Keeper',   icon:'🕯️', desc:'Furnace burns 15% less coal.' },
+  bram: { name:'Bram the Forester', icon:'🌲', desc:'+15% Wood production. (Unlock: 12 survivors)' },
+  nyra: { name:'Nyra the Medic',    icon:'💉', desc:'Clinic heals 50% faster. (Unlock: 3+ sick at once)' },
+};
+const RES_META = {
+  wood: { icon:'🪵', name:'Wood' },
+  coal: { icon:'🪨', name:'Coal' },
+  food: { icon:'🍖', name:'Food' },
+};
+
+// ================= STATE =================
+let S = null;
+let saveT = 0;
+
+function freshState() {
+  const tiles = Array.from({ length: GRID*GRID }, (_, i) => ({ x: i % GRID, y: (i / GRID) | 0, b: null }));
+  tiles[CENTER * GRID + CENTER].b = { type:'furnace', level:1, workers:0 };
+  // starter settlement so the first minutes aren't empty
+  tiles[7 * GRID + 6].b = { type:'tent',    level:1, workers:0 };
+  tiles[6 * GRID + 8].b = { type:'sawmill', level:1, workers:2 };
+  tiles[8 * GRID + 6].b = { type:'hunter',  level:1, workers:2 };
+  return {
+    res: { wood:60, coal:40, food:50 },
+    pop: 8, sick: 0,
+    tiles,
+    furnaceOn: true,
+    dayT: 20, playT: 0,
+    storm: { active:false, t:0, next:140 },
+    heroes: { asha:true, bram:false, nyra:false },
+    emberAge: false,
+    arrivalT: 25,
+    heroLvl: 1,
+    exped: { asha:null, bram:null, nyra:null },
+    raid:  { count:0, next:240 },
+    event: { type:null, t:0, next:150 },
+    crate: null,
+    savedAt: Date.now(),
+  };
+}
+
+function save() {
+  S.savedAt = Date.now();
+  try { localStorage.setItem(SAVE_KEY, JSON.stringify(S)); } catch (e) { /* storage unavailable */ }
+}
+function load() {
+  try {
+    const raw = localStorage.getItem(SAVE_KEY);
+    if (!raw) return false;
+    const d = JSON.parse(raw);
+    if (!d || !Array.isArray(d.tiles) || d.tiles.length !== GRID * GRID) return false;
+    S = Object.assign(freshState(), d);
+    return true;
+  } catch (e) { return false; }
+}
+
+// ================= HELPERS =================
+const idx   = (x, y) => y * GRID + x;
+const tile  = (x, y) => (x < 0 || y < 0 || x >= GRID || y >= GRID) ? null : S.tiles[idx(x, y)];
+const cheby = (x, y) => Math.max(Math.abs(x - CENTER), Math.abs(y - CENTER));
+const furnaceTile  = () => S.tiles[idx(CENTER, CENTER)].b;
+const furnaceLevel = () => (furnaceTile() ? furnaceTile().level : 1);
+const heatRadius   = () => (S.furnaceOn ? 1 + furnaceLevel() : 0);
+const isMelted     = (x, y) => cheby(x, y) <= heatRadius();
+const isNight      = () => (S.dayT % DAY_LEN) > 55;
+
+function temperature() {
+  let t = -18 + 6 * Math.sin(((S.dayT % DAY_LEN) / DAY_LEN) * Math.PI * 2);
+  if (isNight()) t -= 5;
+  if (S.storm.active) t -= 14;
+  return Math.round(t);
+}
+
+function popCap() {
+  let c = 8;
+  for (const t of S.tiles) if (t.b && t.b.type === 'tent') c += 3 + t.b.level;
+  return c;
+}
+function assignedTotal() {
+  let n = 0;
+  for (const t of S.tiles) if (t.b) n += t.b.workers || 0;
+  return n;
+}
+const healthy = () => Math.max(0, S.pop - Math.ceil(S.sick));
+const buffScale = () => 1 + 0.15 * (S.heroLvl - 1);   // shared hero level boosts all buffs
+const heroHome  = h => S.heroes[h] && !S.exped[h];    // away on expedition = buff paused
+function workerScale() {
+  const a = assignedTotal();
+  return a > 0 ? Math.min(1, healthy() / a) : 0;
+}
+function upgradeCost(b) {
+  const base = b.type === 'furnace' ? FURNACE.cost(b.level) : BUILDINGS[b.type].cost;
+  const mul = b.type === 'furnace' ? 1 : Math.pow(1.6, b.level - 1);
+  const out = {};
+  for (const k in base) out[k] = Math.ceil(base[k] * mul);
+  return out;
+}
+const canAfford = cost => Object.keys(cost).every(k => S.res[k] >= cost[k]);
+function pay(cost) { for (const k in cost) S.res[k] -= cost[k]; }
+const fmt = n => n >= 1000 ? (n / 1000).toFixed(1) + 'k' : Math.floor(n).toString();
+const costStr = cost => Object.keys(cost).map(k => `${RES_META[k].icon}${cost[k]}`).join(' ');
+
+// ================= ECONOMY =================
+// Net per-second rates for every resource (production + consumption).
+function computeRates() {
+  const r = { wood:0, coal:0, food:0 };
+  const ws = workerScale();
+  const stormMul = S.storm.active ? 0.7 : 1;
+  const emberMul = S.emberAge ? 1.25 : 1;
+  const goldenMul = S.event.type === 'golden' ? 2 : 1;
+
+  for (const t of S.tiles) {
+    const b = t.b;
+    if (!b || b.type === 'furnace') continue;
+    const def = BUILDINGS[b.type];
+    if (!def.prod) continue;
+    if (cheby(t.x, t.y) > heatRadius()) continue;      // frozen buildings don't produce
+    const eff = (b.workers || 0) * ws;
+    const lvlMul = 1 + 0.35 * (b.level - 1);
+    for (const k in def.prod) {
+      let v = def.prod[k] * eff * lvlMul * stormMul * emberMul * goldenMul;
+      if (k === 'wood' && heroHome('bram')) v *= 1 + 0.15 * buffScale();
+      r[k] += v;
+    }
+  }
+  if (S.furnaceOn) {
+    let burn = (FURNACE.baseBurn + FURNACE.burnPerLevel * (furnaceLevel() - 1)) * (S.storm.active ? 1.5 : 1);
+    if (heroHome('asha')) burn *= 1 - 0.15 * buffScale();
+    if (S.event.type === 'aurora') burn *= 0.5;
+    r.coal -= burn;
+  }
+  r.food -= S.pop * 0.06;                               // everyone eats
+  return r;
+}
+
+function healRate() {
+  const ws = workerScale();
+  let h = 0;
+  for (const t of S.tiles) {
+    const b = t.b;
+    if (b && b.type === 'clinic' && cheby(t.x, t.y) <= heatRadius()) {
+      h += (b.workers || 0) * ws * 0.05 * (1 + 0.35 * (b.level - 1));
+    }
+  }
+  if (heroHome('nyra')) h *= 1 + 0.5 * buffScale();
+  return h;
+}
+
+// Defense against Frostfang raids: watchtower garrisons + heroes at home.
+function defense() {
+  const ws = workerScale();
+  let d = 0;
+  for (const t of S.tiles) {
+    const b = t.b;
+    if (b && b.type === 'watchtower' && cheby(t.x, t.y) <= heatRadius()) {
+      d += (b.workers || 0) * ws * BUILDINGS.watchtower.defense * (1 + 0.35 * (b.level - 1));
+    }
+  }
+  for (const h in S.heroes) if (heroHome(h)) d += 3 + S.heroLvl;
+  return d;
+}
+const raidStrength = () => 8 + 4 * S.raid.count;
+
+// ================= TICK =================
+function tick(dt) {
+  S.playT += dt;
+  S.dayT  += dt;
+
+  // --- blizzards ---
+  const st = S.storm;
+  if (st.active) {
+    st.t -= dt;
+    if (st.t <= 0) { st.active = false; st.next = 150 + Math.random() * 120; toast('🌤️ The blizzard has passed.'); }
+  } else {
+    st.next -= dt;
+    if (st.next <= 0) { st.active = true; st.t = 25; toast('🌨️ BLIZZARD! Coal burns 50% faster, production slowed!', 'warn'); }
+  }
+
+  // --- resources ---
+  const r = computeRates();
+  S.res.wood = Math.max(0, S.res.wood + r.wood * dt);
+  S.res.coal = Math.max(0, S.res.coal + r.coal * dt);
+  S.res.food = Math.max(0, S.res.food + r.food * dt);
+
+  // --- furnace flameout / relight ---
+  if (S.furnaceOn && S.res.coal <= 0) {
+    S.furnaceOn = false;
+    toast('🥶 The Furnace has gone OUT! Gather coal immediately!', 'warn');
+  } else if (!S.furnaceOn && S.res.coal > 15) {
+    S.furnaceOn = true;
+    toast('🔥 The Furnace roars back to life!');
+  }
+
+  // --- sickness: starvation + cold exposure, clinic healing ---
+  let pressure = 0;
+  if (S.res.food <= 0) pressure += 0.05 * S.pop;
+  if (!S.furnaceOn)    pressure += 0.04 * S.pop * (1 + (isNight() ? 1 : 0) + (S.storm.active ? 2 : 0));
+  S.sick = Math.min(S.pop - 1, Math.max(0, S.sick + (pressure - healRate()) * dt));
+
+  if (!S.heroes.nyra && S.sick >= 3) {
+    S.heroes.nyra = true;
+    toast('💉 Hero unlocked: <b>Nyra the Medic</b> — clinic heals 50% faster!');
+  }
+
+  // --- new survivors arrive when life is good ---
+  if (S.pop < popCap() && S.res.food > 25 && S.sick < 1) {
+    S.arrivalT -= dt;
+    if (S.arrivalT <= 0) { S.pop++; S.arrivalT = 25; toast('🧑‍🤝‍🧑 A survivor joined Emberhold!'); }
+  }
+  if (!S.heroes.bram && S.pop >= 12) {
+    S.heroes.bram = true;
+    toast('🌲 Hero unlocked: <b>Bram the Forester</b> — +15% wood production!');
+  }
+
+  // --- endgame milestone ---
+  if (!S.emberAge && furnaceLevel() >= FURNACE.maxLevel) {
+    S.emberAge = true;
+    toast('💠 <b>THE EMBER AGE!</b> Ancient heat awakens — ALL production +25%!');
+  }
+
+  // --- expeditions returning ---
+  for (const h in S.exped) {
+    const ex = S.exped[h];
+    if (ex && S.playT >= ex.ends) {
+      const m = MISSIONS.find(mm => mm.id === ex.mission);
+      const mul = 1 + 0.2 * (S.heroLvl - 1);
+      const parts = [];
+      for (const k in m.loot) {
+        const amt = Math.round(m.loot[k] * mul);
+        S.res[k] += amt;
+        parts.push(`+${amt}${RES_META[k].icon}`);
+      }
+      S.exped[h] = null;
+      toast(`${HEROES[h].icon} ${HEROES[h].name.split(' ')[0]} returned from ${m.name}: ${parts.join(' ')}`);
+    }
+  }
+
+  // --- Frostfang raids ---
+  S.raid.next -= dt;
+  if (S.raid.next <= 0) {
+    const str = raidStrength(), def = defense();
+    S.raid.count++;
+    S.raid.next = 180 + Math.random() * 60;
+    if (def >= str) {
+      const w = 15 + 5 * S.raid.count, c = 8 + 3 * S.raid.count;
+      S.res.wood += w; S.res.coal += c;
+      toast(`⚔️ Frostfang raiders <b>repelled!</b> (🛡️${def.toFixed(0)} vs ${str}) Spoils: +${w}🪵 +${c}🪨`);
+    } else {
+      const lost = {};
+      for (const k of ['wood', 'coal', 'food']) { lost[k] = Math.floor(S.res[k] * 0.2); S.res[k] -= lost[k]; }
+      S.sick = Math.min(S.pop - 1, S.sick + 1.5);
+      toast(`⚔️ <b>Frostfang raid!</b> They plundered ${lost.wood}🪵 ${lost.coal}🪨 ${lost.food}🍖. Build Watchtowers!`, 'warn');
+    }
+  }
+
+  // --- timed events ---
+  const ev = S.event;
+  if (ev.type) {
+    ev.t -= dt;
+    if (ev.t <= 0) {
+      if (ev.type === 'crate') S.crate = null;
+      ev.type = null;
+      ev.next = 160 + Math.random() * 90;
+    }
+  } else {
+    ev.next -= dt;
+    if (ev.next <= 0) startEvent();
+  }
+
+  // --- crate expiry ---
+  if (S.crate) {
+    S.crate.t -= dt;
+    if (S.crate.t <= 0) { S.crate = null; toast('📦 The supply crate sank into the snow…'); }
+  }
+
+  saveT += dt;
+  if (saveT > 5) { saveT = 0; save(); }
+}
+
+// ---------- Timed events & crates ----------
+function startEvent() {
+  const keys = Object.keys(EVENTS);
+  const type = keys[(Math.random() * keys.length) | 0];
+  const e = EVENTS[type];
+  S.event.type = type;
+  S.event.t = e.dur;
+  if (type === 'crate') {
+    const empties = S.tiles.filter(t => !t.b && isMelted(t.x, t.y));
+    if (empties.length) {
+      const t = empties[(Math.random() * empties.length) | 0];
+      S.crate = { x: t.x, y: t.y, t: 30 };
+    } else {
+      S.event.t = 5;   // nowhere to drop — fizzle out quickly
+    }
+  }
+  toast(`${e.icon} <b>${e.name}</b> — ${e.desc}`);
+}
+
+function collectCrate() {
+  const mul = 1 + S.pop * 0.1;
+  const loot = { wood: Math.round(30 * mul), coal: Math.round(20 * mul), food: Math.round(20 * mul) };
+  for (const k in loot) S.res[k] += loot[k];
+  S.crate = null;
+  S.event.type = null;
+  S.event.next = 160 + Math.random() * 90;
+  toast(`📦 Supplies claimed: +${loot.wood}🪵 +${loot.coal}🪨 +${loot.food}🍖`);
+}
+
+// ================= RENDERING =================
+const canvas = document.getElementById('game');
+let ctx = null;        // acquired lazily — only when the 2D renderer is active
+let R3 = null;         // active Three.js renderer (null = canvas 2D fallback)
+let hoverTile = null;
+
+// deterministic per-tile snow speckle
+function speckle(x, y, i) {
+  const s = Math.sin(x * 374761 + y * 668265 + i * 974711) * 43758.5453;
+  return s - Math.floor(s);
+}
+
+// snow particles
+const flakes = Array.from({ length: 380 }, () => ({
+  x: Math.random() * 720, y: Math.random() * 720,
+  v: 20 + Math.random() * 45, s: 1 + Math.random() * 2.2,
+  drift: Math.random() * Math.PI * 2,
+}));
+
+function roundRect(x, y, w, h, r) {
+  ctx.beginPath();
+  ctx.moveTo(x + r, y);
+  ctx.arcTo(x + w, y, x + w, y + h, r);
+  ctx.arcTo(x + w, y + h, x, y + h, r);
+  ctx.arcTo(x, y + h, x, y, r);
+  ctx.arcTo(x, y, x + w, y, r);
+  ctx.closePath();
+}
+
+function drawTiles(rad) {
+  for (const t of S.tiles) {
+    const px = t.x * TILE, py = t.y * TILE;
+    const melted = cheby(t.x, t.y) <= rad;
+    if (melted) {
+      ctx.fillStyle = (t.x + t.y) % 2 ? '#5d4f40' : '#655648';
+    } else {
+      const edge = cheby(t.x, t.y) === rad + 1;   // thawing edge glows slightly
+      ctx.fillStyle = edge ? '#cdddf0' : ((t.x + t.y) % 2 ? '#dfe9f5' : '#e8f0fa');
+    }
+    ctx.fillRect(px, py, TILE, TILE);
+    if (!melted) {
+      ctx.fillStyle = 'rgba(255,255,255,0.7)';
+      for (let i = 0; i < 3; i++) {
+        const sx = px + 6 + speckle(t.x, t.y, i) * (TILE - 12);
+        const sy = py + 6 + speckle(t.y, t.x, i) * (TILE - 12);
+        ctx.fillRect(sx, sy, 2, 2);
+      }
+    }
+    ctx.strokeStyle = melted ? 'rgba(0,0,0,0.15)' : 'rgba(120,150,190,0.25)';
+    ctx.strokeRect(px + 0.5, py + 0.5, TILE - 1, TILE - 1);
+  }
+}
+
+function drawGlow(rad, flick) {
+  if (rad <= 0) return;
+  const cx = CENTER * TILE + TILE / 2, cy = CENTER * TILE + TILE / 2;
+  const R = rad * TILE + TILE * 0.8;
+  const g = ctx.createRadialGradient(cx, cy, TILE * 0.4, cx, cy, R * flick);
+  g.addColorStop(0, 'rgba(255,140,40,0.40)');
+  g.addColorStop(0.55, 'rgba(255,120,30,0.16)');
+  g.addColorStop(1, 'rgba(255,110,20,0)');
+  ctx.fillStyle = g;
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+}
+
+function drawBuildings(rad, flick) {
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  for (const t of S.tiles) {
+    const b = t.b;
+    if (!b) continue;
+    const px = t.x * TILE, py = t.y * TILE;
+    const frozen = b.type !== 'furnace' && cheby(t.x, t.y) > rad;
+
+    if (b.type === 'furnace') {
+      ctx.fillStyle = '#3a3f4a';
+      roundRect(px + 4, py + 4, TILE - 8, TILE - 8, 8); ctx.fill();
+      ctx.strokeStyle = '#ffb066'; ctx.lineWidth = 2;
+      roundRect(px + 4, py + 4, TILE - 8, TILE - 8, 8); ctx.stroke();
+      ctx.font = `${S.furnaceOn ? 26 * flick : 24}px serif`;
+      ctx.fillText(S.furnaceOn ? '🔥' : '🧊', px + TILE / 2, py + TILE / 2 + 1);
+    } else {
+      ctx.fillStyle = frozen ? '#4a5a70' : '#7a6a55';
+      roundRect(px + 5, py + 6, TILE - 10, TILE - 11, 6); ctx.fill();
+      ctx.strokeStyle = 'rgba(0,0,0,0.3)';
+      roundRect(px + 5, py + 6, TILE - 10, TILE - 11, 6); ctx.stroke();
+      ctx.font = '22px serif';
+      ctx.fillText(BUILDINGS[b.type].icon, px + TILE / 2, py + TILE / 2 + 1);
+      if (frozen) {
+        ctx.fillStyle = 'rgba(140,190,255,0.45)';
+        roundRect(px + 5, py + 6, TILE - 10, TILE - 11, 6); ctx.fill();
+        ctx.font = '13px serif';
+        ctx.fillText('❄️', px + TILE - 12, py + 13);
+      }
+      const def = BUILDINGS[b.type];
+      if (def.slots) {   // worker dots
+        for (let i = 0; i < def.slots; i++) {
+          ctx.fillStyle = i < Math.round((b.workers || 0) * workerScale()) ? '#7ee08a' : 'rgba(0,0,0,0.35)';
+          ctx.beginPath();
+          ctx.arc(px + 11 + i * 9, py + TILE - 8, 3, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      }
+    }
+    if (b.level > 1) {
+      ctx.fillStyle = '#ffc06a';
+      ctx.font = 'bold 10px sans-serif';
+      ctx.fillText('★'.repeat(Math.min(b.level, 5)), px + TILE / 2, py + TILE - 6);
+    }
+    if (selected && selected.x === t.x && selected.y === t.y) {
+      ctx.strokeStyle = '#ff9a3c'; ctx.lineWidth = 3;
+      ctx.strokeRect(px + 2, py + 2, TILE - 4, TILE - 4);
+    }
+  }
+}
+
+// 0 = full day, 1 = full night (shared by both renderers)
+function darkness() {
+  const phase = (S.dayT % DAY_LEN) / DAY_LEN;
+  return phase > 0.55 ? Math.min(1, (phase - 0.55) / 0.1) * (phase > 0.9 ? 1 - (phase - 0.9) / 0.1 : 1) : 0;
+}
+
+function drawEffects(now, dt) {
+  const W = canvas.width, H = canvas.height;
+  const dark = darkness();
+  if (dark > 0) {
+    ctx.fillStyle = `rgba(8,16,48,${0.38 * dark})`;
+    ctx.fillRect(0, 0, W, H);
+  }
+  const count = S.storm.active ? flakes.length : 130;
+  ctx.fillStyle = 'rgba(255,255,255,0.85)';
+  for (let i = 0; i < count; i++) {
+    const f = flakes[i];
+    f.y += f.v * dt * (S.storm.active ? 2.4 : 1);
+    f.x += Math.sin(now / 900 + f.drift) * (S.storm.active ? 2.2 : 0.6);
+    if (f.y > H) { f.y = -4; f.x = Math.random() * W; }
+    if (f.x > W) f.x -= W; else if (f.x < 0) f.x += W;
+    ctx.beginPath();
+    ctx.arc(f.x, f.y, f.s * (S.storm.active ? 0.8 : 1), 0, Math.PI * 2);
+    ctx.fill();
+  }
+  if (S.storm.active) {
+    const v = ctx.createRadialGradient(W/2, H/2, W*0.25, W/2, H/2, W*0.75);
+    v.addColorStop(0, 'rgba(220,235,255,0)');
+    v.addColorStop(1, 'rgba(220,235,255,0.35)');
+    ctx.fillStyle = v;
+    ctx.fillRect(0, 0, W, H);
+  }
+}
+
+function drawGhost() {
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  if (buildMode && hoverTile) {
+    const ok = canPlace(hoverTile.x, hoverTile.y);
+    ctx.fillStyle = ok ? 'rgba(126,224,138,0.35)' : 'rgba(255,107,107,0.35)';
+    ctx.fillRect(hoverTile.x * TILE, hoverTile.y * TILE, TILE, TILE);
+    ctx.font = '22px serif';
+    ctx.fillText(BUILDINGS[buildMode].icon, hoverTile.x * TILE + TILE / 2, hoverTile.y * TILE + TILE / 2);
+  } else if (hoverTile && !tile(hoverTile.x, hoverTile.y).b) {
+    ctx.strokeStyle = 'rgba(255,255,255,0.4)';
+    ctx.strokeRect(hoverTile.x * TILE + 1, hoverTile.y * TILE + 1, TILE - 2, TILE - 2);
+  }
+}
+
+function draw(now, dt) {
+  if (R3) { R3.draw(now, dt); return; }
+  const rad = heatRadius();
+  const flick = 0.92 + 0.08 * Math.sin(now / 90) + 0.04 * Math.sin(now / 31);
+  ctx.clearRect(0, 0, canvas.width, canvas.height);
+  drawTiles(rad);
+  drawGlow(rad, flick);
+  drawBuildings(rad, flick);
+  if (S.crate) {
+    const px = S.crate.x * TILE, py = S.crate.y * TILE;
+    const pulse = 1 + 0.15 * Math.sin(now / 120);
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.font = `${24 * pulse}px serif`;
+    ctx.fillText('📦', px + TILE / 2, py + TILE / 2);
+  }
+  drawGhost();
+  drawEffects(now, dt);
+}
+
+// ================= UI =================
+let selected = null;     // {x,y} of selected building tile
+let buildMode = null;    // building type being placed
+
+const resbar = document.getElementById('resbar');
+const envbar = document.getElementById('envbar');
+const buildbar = document.getElementById('buildbar');
+const panelBody = document.getElementById('panel-body');
+const toastsEl = document.getElementById('toasts');
+
+function toast(html, cls) {
+  const el = document.createElement('div');
+  el.className = 'toast' + (cls ? ' ' + cls : '');
+  el.innerHTML = html;
+  toastsEl.appendChild(el);
+  setTimeout(() => el.classList.add('fade'), 3800);
+  setTimeout(() => el.remove(), 4500);
+  while (toastsEl.children.length > 4) toastsEl.firstChild.remove();
+}
+
+function renderTopbar() {
+  const r = computeRates();
+  resbar.innerHTML = Object.keys(RES_META).map(k => {
+    const rate = r[k];
+    const cls = rate > 0.001 ? 'pos' : rate < -0.001 ? 'neg' : '';
+    const sign = rate > 0 ? '+' : '';
+    return `<div class="res-pill" title="${RES_META[k].name}">
+      <span>${RES_META[k].icon}</span><span class="val">${fmt(S.res[k])}</span>
+      <span class="rate ${cls}">${sign}${rate.toFixed(1)}/s</span></div>`;
+  }).join('') +
+  `<div class="res-pill" title="Survivors / Capacity (sick)">
+     <span>👥</span><span class="val">${S.pop}/${popCap()}</span>
+     <span class="rate ${S.sick >= 1 ? 'neg' : ''}">${S.sick >= 0.5 ? '🤒' + Math.ceil(S.sick) : 'healthy'}</span></div>`;
+
+  envbar.innerHTML =
+    `<div class="env-pill">🌡️ ${temperature()}°C</div>` +
+    `<div class="env-pill">${isNight() ? '🌙 Night' : '☀️ Day'}</div>` +
+    `<div class="env-pill">${FURNACE.icon} Lv.${furnaceLevel()} · radius ${heatRadius()}</div>` +
+    (S.storm.active ? `<div class="env-pill storm">🌨️ BLIZZARD ${Math.ceil(S.storm.t)}s</div>` : '') +
+    (S.event.type ? `<div class="env-pill storm">${EVENTS[S.event.type].icon} ${EVENTS[S.event.type].name} ${Math.ceil(S.event.t)}s</div>` : '') +
+    `<div class="env-pill" title="Frostfang raid ETA / your defense">🗡️ ${Math.max(0, Math.ceil(S.raid.next))}s · 🛡️ ${defense().toFixed(0)}</div>` +
+    (S.emberAge ? `<div class="env-pill">💠 Ember Age</div>` : '');
+}
+
+function renderBuildbar() {
+  buildbar.innerHTML = Object.keys(BUILDINGS).map(type => {
+    const def = BUILDINGS[type];
+    const afford = canAfford(def.cost);
+    return `<div class="build-card ${buildMode === type ? 'selected' : ''} ${afford ? '' : 'disabled'}"
+                 data-action="build" data-type="${type}" title="${def.desc}">
+      <div class="bicon">${def.icon}</div>
+      <div class="bname">${def.name}</div>
+      <div class="bcost">${costStr(def.cost)}</div>
+    </div>`;
+  }).join('');
+}
+
+function canPlace(x, y) {
+  const t = tile(x, y);
+  return t && !t.b && isMelted(x, y) && buildMode && canAfford(BUILDINGS[buildMode].cost);
+}
+
+function tryPlace(x, y) {
+  if (!canPlace(x, y)) {
+    const t = tile(x, y);
+    if (t && !t.b && !isMelted(x, y)) toast('❄️ Too cold! Build inside the Furnace\'s warmth.', 'warn');
+    return;
+  }
+  const def = BUILDINGS[buildMode];
+  pay(def.cost);
+  tile(x, y).b = { type: buildMode, level: 1, workers: 0 };
+  toast(`${def.icon} ${def.name} built!`);
+  selected = { x, y };
+  buildMode = null;
+  renderBuildbar();
+  renderPanel();
+}
+
+// ---------- Side panel ----------
+function renderPanel() {
+  if (!selected) { renderDefaultPanel(); return; }
+  const t = tile(selected.x, selected.y);
+  if (!t || !t.b) { selected = null; renderDefaultPanel(); return; }
+  const b = t.b;
+  const isFurnace = b.type === 'furnace';
+  const def = isFurnace ? FURNACE : BUILDINGS[b.type];
+  const maxLvl = isFurnace ? FURNACE.maxLevel : MAX_LVL;
+  const frozen = !isFurnace && cheby(t.x, t.y) > heatRadius();
+  const ws = workerScale();
+  const eff = ((b.workers || 0) * ws).toFixed(1);
+
+  let html = `<h2>${def.icon} ${def.name} <small style="color:var(--dim)">Lv.${b.level}</small></h2>`;
+
+  if (isFurnace) {
+    const burn = (FURNACE.baseBurn + FURNACE.burnPerLevel * (b.level - 1)) * (heroHome('asha') ? 1 - 0.15 * buffScale() : 1);
+    html += `<p>The heart of Emberhold. Its heat melts the snow — keep it fed with coal or your people freeze.</p>
+      <div class="stat-row"><span class="k">Status</span><span class="v ${S.furnaceOn ? 'good' : 'bad'}">${S.furnaceOn ? '🔥 Burning' : '🧊 OUT'}</span></div>
+      <div class="stat-row"><span class="k">Heat radius</span><span class="v">${heatRadius()} tiles</span></div>
+      <div class="stat-row"><span class="k">Coal burn</span><span class="v bad">-${burn.toFixed(2)}/s</span></div>
+      <button class="btn secondary" data-action="toggle-furnace">${S.furnaceOn ? 'Douse (save coal)' : 'Relight (needs 1+ coal)'}</button>`;
+  } else {
+    html += `<p>${def.desc}</p>
+      <div class="stat-row"><span class="k">Status</span><span class="v ${frozen ? 'bad' : 'good'}">${frozen ? '❄️ Frozen (no heat)' : '✅ Warm'}</span></div>`;
+    if (def.slots) {
+      html += `<div class="worker-row"><span>👷 Workers</span>
+        <span><button class="btn small secondary" data-action="worker-minus">−</button>
+        <b>${b.workers}</b> <small style="color:var(--dim)">(${eff} active)</small>
+        <button class="btn small secondary" data-action="worker-plus">+</button></span></div>`;
+    }
+    if (def.prod) {
+      const per = Object.keys(def.prod).map(k =>
+        `${RES_META[k].icon} ${(def.prod[k] * (1 + 0.35 * (b.level - 1))).toFixed(2)}/s per worker`).join('<br>');
+      html += `<div class="stat-row"><span class="k">Output</span><span class="v">${per}</span></div>`;
+    }
+    if (b.type === 'tent') html += `<div class="stat-row"><span class="k">Shelter</span><span class="v">+${3 + b.level} capacity</span></div>`;
+    if (b.type === 'clinic') html += `<div class="stat-row"><span class="k">Healing</span><span class="v good">${healRate().toFixed(2)}/s</span></div>`;
+    if (b.type === 'watchtower') html += `<div class="stat-row"><span class="k">Defense</span><span class="v good">🛡️ ${((b.workers || 0) * ws * BUILDINGS.watchtower.defense * (1 + 0.35 * (b.level - 1))).toFixed(1)}</span></div>`;
+  }
+
+  if (b.level < maxLvl) {
+    const c = upgradeCost(b);
+    html += `<button class="btn" data-action="upgrade" ${canAfford(c) ? '' : 'disabled'}>⬆️ Upgrade (${costStr(c)})</button>`;
+  } else {
+    html += `<div class="stat-row"><span class="k" style="color:var(--accent2)">★ MAX LEVEL ★</span></div>`;
+  }
+  if (!isFurnace) html += `<button class="btn danger" data-action="demolish">Demolish (50% refund)</button>`;
+  html += `<button class="btn secondary" data-action="close">Close</button>`;
+  panelBody.innerHTML = html;
+}
+
+function renderDefaultPanel() {
+  const mins = Math.floor(S.playT / 60);
+  panelBody.innerHTML = `
+    <h2>🏔️ Emberhold</h2>
+    <p>The blizzard reset the world. Your Furnace is the last spark of civilization — feed it coal, melt the snow, and rebuild.</p>
+    <h3>How to play</h3>
+    <p>① Pick a building below, then click a <b>melted</b> tile.<br>
+       ② Click a building to assign workers or upgrade it.<br>
+       ③ Watch your <span style="color:var(--bad)">coal</span> — if the Furnace dies, people get sick.<br>
+       ④ Upgrade the Furnace to grow your warm zone. Reach <b>Lv.5</b> to awaken the Ember Age.</p>
+    <h3>Heroes · shared Lv.${S.heroLvl}</h3>
+    <div class="stat-row"><span class="k">One level empowers all heroes</span>
+      <button class="btn small" data-action="train" ${S.heroLvl < 10 && canAfford(heroTrainCost()) ? '' : 'disabled'}>Train (${costStr(heroTrainCost())})</button></div>
+    ${Object.keys(HEROES).map(k => {
+      const h = HEROES[k], un = S.heroes[k], ex = S.exped[k];
+      let foot = '';
+      if (un && ex) {
+        const m = MISSIONS.find(mm => mm.id === ex.mission);
+        foot = `<div class="hdesc">⏳ ${m.icon} ${m.name} — back in ${Math.max(0, Math.ceil(ex.ends - S.playT))}s</div>`;
+      } else if (un) {
+        foot = MISSIONS.map(m =>
+          `<button class="btn small secondary" data-action="send" data-hero="${k}" data-mission="${m.id}" title="${m.name} — loot: ${costStr(m.loot)}">${m.icon}${m.dur}s</button>`
+        ).join('');
+      }
+      return `<div class="hero-card ${un ? '' : 'locked'}">
+        <div class="hicon">${h.icon}</div>
+        <div style="flex:1"><div class="hname">${h.name}</div><div class="hdesc">${h.desc}</div>${foot}</div>
+      </div>`;
+    }).join('')}
+    <h3>⚔️ Frostfang Clan</h3>
+    <div class="stat-row"><span class="k">Next raid in</span><span class="v ${S.raid.next < 30 ? 'bad' : ''}">${Math.max(0, Math.ceil(S.raid.next))}s</span></div>
+    <div class="stat-row"><span class="k">Defense vs strength</span><span class="v ${defense() >= raidStrength() ? 'good' : 'bad'}">🛡️ ${defense().toFixed(0)} vs ${raidStrength()}</span></div>
+    <div class="stat-row"><span class="k">Raids faced</span><span class="v">${S.raid.count}</span></div>
+    <div class="stat-row"><span class="k">Survived</span><span class="v">${mins} min</span></div>
+    <button class="btn danger" data-action="reset">🗑️ New Game (wipe save)</button>`;
+}
+
+// ---------- Panel + buildbar actions ----------
+function handleAction(action, ds = {}) {
+  if (action === 'build') {
+    buildMode = (buildMode === ds.type) ? null : ds.type;
+    renderBuildbar();
+    return;
+  }
+  if (action === 'train') {
+    const c = heroTrainCost();
+    if (S.heroLvl < 10 && canAfford(c)) {
+      pay(c); S.heroLvl++;
+      toast(`⭐ Heroes trained to shared Lv.${S.heroLvl}!`);
+      renderPanel();
+    }
+    return;
+  }
+  if (action === 'send') {
+    const h = ds.hero, m = MISSIONS.find(mm => mm.id === ds.mission);
+    if (S.heroes[h] && !S.exped[h] && m) {
+      S.exped[h] = { mission: m.id, ends: S.playT + m.dur };
+      toast(`${HEROES[h].icon} ${HEROES[h].name.split(' ')[0]} departed: ${m.name} (${m.dur}s) — buff paused while away.`);
+      renderPanel();
+    }
+    return;
+  }
+  if (action === 'reset') {
+    if (confirm('Wipe your settlement and start over?')) { localStorage.removeItem(SAVE_KEY); location.reload(); }
+    return;
+  }
+  if (!selected) return;
+  const t = tile(selected.x, selected.y);
+  if (!t || !t.b) return;
+  const b = t.b;
+  const def = b.type === 'furnace' ? FURNACE : BUILDINGS[b.type];
+
+  if (action === 'close') { selected = null; renderPanel(); }
+  else if (action === 'toggle-furnace') {
+    if (S.furnaceOn) S.furnaceOn = false;
+    else if (S.res.coal >= 1) S.furnaceOn = true;
+    else toast('Need at least 1 🪨 to relight!', 'warn');
+    renderPanel();
+  }
+  else if (action === 'worker-plus') {
+    if (b.workers < def.slots && assignedTotal() < healthy()) { b.workers++; }
+    else if (assignedTotal() >= healthy()) toast('No healthy survivors available!', 'warn');
+    renderPanel();
+  }
+  else if (action === 'worker-minus') { if (b.workers > 0) b.workers--; renderPanel(); }
+  else if (action === 'upgrade') {
+    const c = upgradeCost(b);
+    if (canAfford(c)) {
+      pay(c); b.level++;
+      toast(`⬆️ ${def.name} upgraded to Lv.${b.level}!`);
+      renderPanel(); renderBuildbar();
+    }
+  }
+  else if (action === 'demolish') {
+    const c = BUILDINGS[b.type].cost;
+    S.res.wood += Math.floor((c.wood || 0) / 2);
+    t.b = null; selected = null;
+    renderPanel(); renderBuildbar();
+  }
+}
+
+// ---------- Input ----------
+function canvasTile(e) {
+  if (R3) return R3.tileFromEvent(e);
+  const rect = canvas.getBoundingClientRect();
+  const scale = canvas.width / rect.width;
+  return {
+    x: Math.floor((e.clientX - rect.left) * scale / TILE),
+    y: Math.floor((e.clientY - rect.top) * scale / TILE),
+  };
+}
+
+function handleTileClick(x, y) {
+  const t = tile(x, y);
+  if (!t) return;
+  if (S.crate && S.crate.x === x && S.crate.y === y) { collectCrate(); return; }
+  if (buildMode) { tryPlace(x, y); return; }
+  selected = t.b ? { x, y } : null;
+  renderPanel();
+}
+canvas.addEventListener('click', e => {
+  const { x, y } = canvasTile(e);
+  handleTileClick(x, y);
+});
+canvas.addEventListener('mousemove', e => { hoverTile = canvasTile(e); });
+canvas.addEventListener('mouseleave', () => { hoverTile = null; });
+canvas.addEventListener('contextmenu', e => {
+  e.preventDefault();
+  buildMode = null; selected = null;
+  renderBuildbar(); renderPanel();
+});
+document.addEventListener('keydown', e => {
+  if (e.key === 'Escape') { buildMode = null; selected = null; renderBuildbar(); renderPanel(); }
+});
+buildbar.addEventListener('click', e => {
+  const el = e.target.closest('[data-action]');
+  if (el) handleAction(el.dataset.action, el.dataset);
+});
+panelBody.addEventListener('click', e => {
+  const el = e.target.closest('[data-action]');
+  if (el) handleAction(el.dataset.action, el.dataset);
+});
+
+// ---------- Offline (idle) earnings ----------
+function applyOfflineProgress() {
+  const away = (Date.now() - (S.savedAt || Date.now())) / 1000;
+  if (away < 60) return;
+  const dt = Math.min(away, 2 * 3600);           // cap at 2 hours
+  const r = computeRates();
+  const gained = {};
+  for (const k of ['wood', 'coal', 'food']) {
+    const net = r[k] * dt * 0.5;                  // 50% efficiency while away
+    gained[k] = net;
+    S.res[k] = Math.max(0, S.res[k] + net);
+  }
+  if (S.res.coal <= 0) S.furnaceOn = false;
+  const parts = Object.keys(gained)
+    .filter(k => Math.abs(gained[k]) >= 1)
+    .map(k => `${RES_META[k].icon} ${gained[k] > 0 ? '+' : ''}${fmt(gained[k])}`);
+  toast(`🕰️ While you were away (${Math.round(away / 60)} min): ${parts.join('  ')}`);
+}
+
+// ---------- Main loop ----------
+let last = performance.now();
+let uiT = 0;
+
+function frame(now) {
+  const dt = Math.min(0.1, (now - last) / 1000);
+  last = now;
+  tick(dt);
+  draw(now, dt);
+  uiT += dt;
+  if (uiT > 0.5) {          // refresh DOM UI at 2 Hz
+    uiT = 0;
+    renderTopbar();
+    renderBuildbar();
+    renderPanel();
+  }
+  requestAnimationFrame(frame);
+}
+
+// Test/debug hook (harmless in production).
+globalThis.__frost = { state: () => S, act: handleAction, click: handleTileClick, startEvent };
+
+// ---------- Init ----------
+(function init() {
+  const hadSave = load();
+  if (!hadSave) S = freshState();
+  // Prefer the Three.js 3D renderer when available; fall back to canvas 2D.
+  if (globalThis.FrostRenderer3D) {
+    try {
+      R3 = globalThis.FrostRenderer3D.create({
+        canvas,
+        state: () => S,
+        GRID, BUILDINGS, FURNACE,
+        cheby, heatRadius, darkness, workerScale,
+        canPlace: (x, y) => canPlace(x, y),
+        getBuildMode: () => buildMode,
+        getSelected: () => selected,
+        getHover: () => hoverTile,
+      });
+      R3.init();
+    } catch (err) {
+      console.warn('3D renderer unavailable, falling back to 2D:', err);
+      R3 = null;
+    }
+  }
+  if (!R3) ctx = canvas.getContext('2d');
+  renderTopbar();
+  renderBuildbar();
+  renderPanel();
+  if (hadSave) {
+    applyOfflineProgress();
+    toast('❄️ Welcome back to Emberhold, Chief.');
+  } else {
+    toast('🔥 Welcome to Emberhold! Build a <b>Coal Mine</b> before the Furnace eats your starting coal!');
+  }
+  requestAnimationFrame(frame);
+})();
+
+})();
