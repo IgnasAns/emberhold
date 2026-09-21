@@ -168,6 +168,19 @@ function create(api) {
       g.add(bx(.09, .09, .03, 0x2a2016, -.15, .15, .26, 0xffb45e));     // warm window
       return g;
     },
+    barracks() {
+      const g = new T.Group();
+      g.add(bx(.60, .30, .55, 0x5d5248, 0, .15, 0));
+      const r = cone(.48, .28, 4, 0x4a4238, 0, .44, 0);
+      r.rotation.y = Math.PI / 4; g.add(r);
+      const cap = cone(.36, .15, 4, 0xeef4fb, 0, .53, 0);
+      cap.rotation.y = Math.PI / 4; g.add(cap);
+      g.add(cyl(.02, .02, .55, 5, 0x6b4a2f, .22, .55, .18));            // banner pole
+      g.add(bx(.16, .11, .02, 0xc94f4f, .22, .75, .25));                // banner
+      const s1 = cyl(.02, .02, .40, 5, 0x8a93a5, -.20, .30, .26); s1.rotation.z = .7; g.add(s1);
+      const s2 = cyl(.02, .02, .40, 5, 0x8a93a5, -.20, .30, .26); s2.rotation.z = -.7; g.add(s2);
+      return g;
+    },
   });
 
   // frozen-landscape dressing: snow-capped pines + soft snowdrifts

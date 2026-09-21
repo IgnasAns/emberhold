@@ -135,6 +135,43 @@ run(20);
 if (!S.quests.q1) throw new Error('quest q1 (Furnace Lv.2) did not auto-complete');
 if (!S.quests.q4) throw new Error('quest q4 (Steelworks) did not auto-complete');
 
+// --- barracks, guards, and the frontier world map ---
+S.res.wood = 400; S.res.steel = 60; S.res.food = 300;
+F.act('build', { type: 'barracks' });
+F.click(6, 9);
+if (!S.tiles[9 * 15 + 6].b || S.tiles[9 * 15 + 6].b.type !== 'barracks') throw new Error('barracks placement failed');
+for (let i = 0; i < 4; i++) F.act('train-guard', {});
+if (S.training.queue !== 3) throw new Error('guard queue should cap at 3, got ' + S.training.queue);
+run(900);                                        // 90s -> 3 guards (20s each)
+if (S.guards !== 3) throw new Error('guards not trained: ' + S.guards);
+F.act('train-guard', {});
+run(250);
+if (S.guards !== 4) throw new Error('4th guard not trained');
+
+// ring 2 is locked until a ring-1 site is secured
+const wolf = S.world.find(n => n.name === 'Wolf Den');
+if (!wolf) throw new Error('world missing Wolf Den');
+F.act('send-node', { id: wolf.id });
+if (wolf.active) throw new Error('ring-2 node sent while locked!');
+const cache = S.world.find(n => n.ring === 1 && n.kind === 'cache');
+F.act('send-node', { id: cache.id });
+if (!cache.active) throw new Error('ring-1 expedition not started');
+run(700);                                        // 70s > 60s travel
+if (!cache.done) throw new Error('ring-1 node never resolved');
+
+// now the wolf den (needs 4 guards)
+F.act('send-node', { id: wolf.id });
+if (!wolf.active) throw new Error('wolf den expedition not started');
+if (S.guards !== 0) throw new Error('guards not committed to the fight');
+run(1300);                                       // 130s > 120s travel
+if (!wolf.done) throw new Error('wolf den never resolved');
+if (S.nodesDone < 2) throw new Error('nodesDone not tracked: ' + S.nodesDone);
+
+// world map overlay renders
+F.act('open-map', {});
+if (!els.worldmap.innerHTML.includes('Frozen Frontier')) throw new Error('world map did not render');
+F.act('close-map', {});
+
 // --- defense pill visible in env bar ---
 F.click(0, 0);   // deselect -> default panel
 run(10);

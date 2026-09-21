@@ -23,6 +23,17 @@ to your browser and you earn resources while away (50% rate, capped at 2 h).
 6. **Upgrade the Furnace** to expand the heat radius. Reach **Lv. 5** to
    awaken the **Ember Age** (+25% to everything).
 
+## 🗺️ The Frozen Frontier, guards & warm beds
+
+- **World map** (button in the side panel): 12 sites in 4 rings — caches,
+  ruins, villages to rescue, beast dens, and the Frostfang Camp itself
+  (clearing it pauses raids for 10 minutes). Rings unlock as you secure
+  nearer sites; combat sites require committed **guards**.
+- **Barracks**: train guards (🍖15 🪵10, 20s, queue ×3). Guards add defense
+  in raids, can fall in battle, and march out with heroes to clear dens.
+- **Warm beds**: survivors without a warm bed at night fall sick. Tents
+  outside the heat radius only half-shelter — watch the 🛏️ indicator.
+
 ## 🏭 Progression: steel, research, quests
 
 - **Steelworks** (requires Furnace Lv.2) smelts 🔩 Steel — needed for Lv.3+

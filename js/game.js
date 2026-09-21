@@ -21,6 +21,7 @@ const BUILDINGS = {
   clinic:   { name:'Clinic',       icon:'🏥', cost:{wood:40}, slots:2, desc:'Workers here nurse the sick back to health.' },
   steelworks:{ name:'Steelworks',  icon:'🏭', cost:{wood:60, coal:20}, slots:2, prod:{steel:0.12}, reqFurnace:2, desc:'Smelt steel for high-tier upgrades and research. Requires Furnace Lv.2.' },
   workshop: { name:'Workshop',     icon:'🔧', cost:{wood:50, coal:10}, desc:'Unlocks the Research panel.' },
+  barracks: { name:'Barracks',     icon:'⚔️', cost:{wood:70, steel:20}, desc:'Train guards to defend Emberhold and clear beast dens.' },
   watchtower:{ name:'Watchtower',  icon:'🗼', cost:{wood:45}, slots:2, defense:3, desc:'Garrison lookouts. +3 defense per worker against Frostfang raids.' },
 };
 
@@ -58,8 +59,46 @@ const QUESTS = [
   { id:'q5', name:'Fortified',      desc:'Repel a Frostfang raid', check:() => (S.raid.won || 0) > 0,                             reward:{wood:50, steel:10} },
   { id:'q6', name:'Scholars',       desc:'Complete 2 researches',  check:() => Object.values(S.techs).filter(Boolean).length >= 2, reward:{food:60} },
   { id:'q7', name:'Trailblazers',   desc:'Finish 3 expeditions',   check:() => S.expedDone >= 3,                                  reward:{coal:40, steel:15} },
-  { id:'q8', name:'The Ember Age',  desc:'Reach Furnace Lv.5',     check:() => furnaceLevel() >= 5,                               reward:{wood:100, coal:100, food:100, steel:50} },
+  { id:'q8', name:'The Ember Age',  desc:'Reach Furnace Lv.5',     check:() => furnaceLevel() >= 5,                               reward:{wood:100, coal:100, food:100, steel:60} },
+  { id:'q9', name:'Cartographer',   desc:'Secure 3 frontier sites', check:() => S.nodesDone >= 3,                                 reward:{steel:30} },
+  { id:'q10', name:'Savior',        desc:'Rescue 2 villages',       check:() => S.villagesSaved >= 2,                             reward:{food:100} },
 ];
+
+const KIND_ICON = { cache:'📦', ruin:'🏚️', village:'🏘️', beast:'🐺' };
+const GUARD_COST = { food:15, wood:10 };
+
+// The Frozen Frontier: 12 sites in 4 rings around Emberhold.
+function makeWorld() {
+  const defs = [
+    { ring:1, kind:'cache',   name:'Frozen Supply Cache', loot:{wood:80} },
+    { ring:1, kind:'cache',   name:'Abandoned Sled',      loot:{coal:60} },
+    { ring:1, kind:'village', name:'Shivering Refugees',  pop:3 },
+    { ring:2, kind:'ruin',    name:'Buried Hamlet',       loot:{wood:120, steel:15} },
+    { ring:2, kind:'beast',   name:'Wolf Den',            req:4,  loot:{food:120} },
+    { ring:2, kind:'cache',   name:'Crashed Hauler',      loot:{coal:100, wood:60} },
+    { ring:3, kind:'ruin',    name:'Frozen Foundry',      loot:{steel:40} },
+    { ring:3, kind:'beast',   name:'Alpha Den',           req:8,  loot:{food:200, steel:20} },
+    { ring:3, kind:'village', name:'Snowbound Family',    pop:3 },
+    { ring:3, kind:'cache',   name:'Meteor Crater',       loot:{steel:25, coal:80} },
+    { ring:4, kind:'beast',   name:'Frostfang Camp',      req:12, loot:{wood:150, food:150, steel:30}, peace:600 },
+    { ring:4, kind:'ruin',    name:'Ancient Beacon',      req:14, loot:{wood:250, coal:250, food:250, steel:60} },
+  ];
+  const R_RAD = { 1:19, 2:31, 3:41, 4:47 };
+  const TRAVEL = { 1:60, 2:120, 3:200, 4:300 };
+  const perRing = {};
+  return defs.map((d, i) => {
+    perRing[d.ring] = (perRing[d.ring] || 0) + 1;
+    const total = defs.filter(x => x.ring === d.ring).length;
+    const a = d.ring * 0.9 + (perRing[d.ring] - 1) * (Math.PI * 2 / total);
+    return Object.assign({
+      id: 'n' + i,
+      x: 50 + R_RAD[d.ring] * Math.cos(a),
+      y: 50 + R_RAD[d.ring] * Math.sin(a),
+      travel: TRAVEL[d.ring],
+      done: false, active: false, hero: null, guards: 0,
+    }, d);
+  });
+}
 const FURNACE = {
   name:'The Furnace', icon:'🔥', maxLevel:5,
   baseBurn:0.22, burnPerLevel:0.10,          // coal per second
@@ -108,6 +147,11 @@ function freshState() {
     quests: {},
     expedDone: 0,
     overdrive: false,
+    guards: 0,
+    training: { queue:0, ends:0 },
+    world: makeWorld(),
+    nodesDone: 0,
+    villagesSaved: 0,
     savedAt: Date.now(),
   };
 }
@@ -148,6 +192,14 @@ function popCap() {
   let c = 8;
   for (const t of S.tiles) if (t.b && t.b.type === 'tent') c += 3 + t.b.level;
   return c;
+}
+// beds that actually sit inside the heat radius (cold tents half-shelter)
+function warmBeds() {
+  let c = 4;   // bunks in the furnace hall
+  for (const t of S.tiles) if (t.b && t.b.type === 'tent') {
+    c += (3 + t.b.level) * (cheby(t.x, t.y) <= heatRadius() ? 1 : 0.5);
+  }
+  return Math.floor(c);
 }
 function assignedTotal() {
   let n = 0;
@@ -236,10 +288,53 @@ function defense() {
     }
   }
   for (const h in S.heroes) if (heroHome(h)) d += 3 + S.heroLvl;
+  d += S.guards * 2;
   if (S.techs.steeldef) d *= 1.25;
   return d;
 }
 const raidStrength = () => 8 + 4 * S.raid.count;
+
+// mission id -> display info (regular missions and frontier nodes)
+function missionInfo(id) {
+  if (id.startsWith('node:')) {
+    const n = S.world.find(w => w.id === id.slice(5));
+    return n ? { icon: KIND_ICON[n.kind], name: n.name } : { icon: '🗺️', name: 'the frontier' };
+  }
+  return MISSIONS.find(m => m.id === id);
+}
+
+// frontier site resolution
+function resolveNode(node, heroKey) {
+  node.done = true;
+  node.active = false;
+  const mul = 1 + 0.2 * (S.heroLvl - 1);
+  const parts = [];
+  if (node.kind === 'village') {
+    const add = Math.max(0, Math.min(node.pop, popCap() - S.pop));
+    S.pop += add;
+    S.villagesSaved++;
+    parts.push(`+${add} 👥 rescued`);
+    if (add < node.pop) parts.push('(no beds for more!)');
+  } else {
+    for (const k in node.loot) {
+      const amt = Math.round(node.loot[k] * mul);
+      S.res[k] = (S.res[k] || 0) + amt;
+      parts.push(`+${amt}${RES_META[k].icon}`);
+    }
+  }
+  if (node.req) {
+    const lostGuards = Math.random() < 0.5 ? 1 : 0;
+    S.guards += node.guards - lostGuards;          // survivors of the fight return
+    if (lostGuards) parts.push(`⚔️ lost ${lostGuards} guard`);
+    node.guards = 0;
+  }
+  if (node.peace) {
+    S.raid.next += node.peace;
+    parts.push(`🕊️ raids paused for ${Math.round(node.peace / 60)} min`);
+  }
+  S.nodesDone++;
+  toast(`${KIND_ICON[node.kind]} ${HEROES[heroKey].name.split(' ')[0]}'s party secured <b>${node.name}</b>: ${parts.join(' ')}`);
+}
 
 // ================= TICK =================
 function tick(dt) {
@@ -275,6 +370,8 @@ function tick(dt) {
   let pressure = 0;
   if (S.res.food <= 0) pressure += 0.05 * S.pop;
   if (!S.furnaceOn)    pressure += 0.04 * S.pop * (1 + (isNight() ? 1 : 0) + (S.storm.active ? 2 : 0));
+  const homeless = Math.max(0, S.pop - warmBeds());
+  if (homeless > 0 && isNight()) pressure += 0.02 * homeless;   // folk without warm beds sicken at night
   if (S.techs.walls) pressure *= 0.7;
   S.sick = Math.min(S.pop - 1, Math.max(0, S.sick + (pressure - healRate()) * dt));
 
@@ -299,21 +396,26 @@ function tick(dt) {
     toast('💠 <b>THE EMBER AGE!</b> Ancient heat awakens — ALL production +25%!');
   }
 
-  // --- expeditions returning ---
+  // --- expeditions returning (missions AND frontier sites) ---
   for (const h in S.exped) {
     const ex = S.exped[h];
     if (ex && S.playT >= ex.ends) {
-      const m = MISSIONS.find(mm => mm.id === ex.mission);
-      const mul = 1 + 0.2 * (S.heroLvl - 1);
-      const parts = [];
-      for (const k in m.loot) {
-        const amt = Math.round(m.loot[k] * mul);
-        S.res[k] += amt;
-        parts.push(`+${amt}${RES_META[k].icon}`);
-      }
       S.expedDone++;
       S.exped[h] = null;
-      toast(`${HEROES[h].icon} ${HEROES[h].name.split(' ')[0]} returned from ${m.name}: ${parts.join(' ')}`);
+      if (ex.mission.startsWith('node:')) {
+        const node = S.world.find(n => n.id === ex.mission.slice(5));
+        if (node) resolveNode(node, h);
+      } else {
+        const m = MISSIONS.find(mm => mm.id === ex.mission);
+        const mul = 1 + 0.2 * (S.heroLvl - 1);
+        const parts = [];
+        for (const k in m.loot) {
+          const amt = Math.round(m.loot[k] * mul);
+          S.res[k] += amt;
+          parts.push(`+${amt}${RES_META[k].icon}`);
+        }
+        toast(`${HEROES[h].icon} ${HEROES[h].name.split(' ')[0]} returned from ${m.name}: ${parts.join(' ')}`);
+      }
     }
   }
 
@@ -331,8 +433,10 @@ function tick(dt) {
     } else {
       const lost = {};
       for (const k of ['wood', 'coal', 'food']) { lost[k] = Math.floor(S.res[k] * 0.2); S.res[k] -= lost[k]; }
+      let extra = '';
+      if (S.guards > 0) { S.guards--; extra = ' A guard fell defending the gates.'; }
       S.sick = Math.min(S.pop - 1, S.sick + 1.5);
-      toast(`⚔️ <b>Frostfang raid!</b> They plundered ${lost.wood}🪵 ${lost.coal}🪨 ${lost.food}🍖. Build Watchtowers!`, 'warn');
+      toast(`⚔️ <b>Frostfang raid!</b> They plundered ${lost.wood}🪵 ${lost.coal}🪨 ${lost.food}🍖.${extra} Build Watchtowers!`, 'warn');
     }
   }
 
@@ -354,6 +458,14 @@ function tick(dt) {
   if (S.crate) {
     S.crate.t -= dt;
     if (S.crate.t <= 0) { S.crate = null; toast('📦 The supply crate sank into the snow…'); }
+  }
+
+  // --- guard training (Barracks) ---
+  if (S.training.queue > 0 && S.playT >= S.training.ends) {
+    S.guards++;
+    S.training.queue--;
+    S.training.ends = S.training.queue > 0 ? S.playT + 20 : 0;
+    toast('⚔️ A guard finished training!');
   }
 
   // --- research completion ---
@@ -599,6 +711,7 @@ function draw(now, dt) {
 // ================= UI =================
 let selected = null;     // {x,y} of selected building tile
 let buildMode = null;    // building type being placed
+let mapOpen = false;     // world map overlay visible
 
 const resbar = document.getElementById('resbar');
 const envbar = document.getElementById('envbar');
@@ -638,6 +751,7 @@ function renderTopbar() {
     (!S.storm.active && S.storm.next < 60 ? `<div class="env-pill">🌨️ in ${Math.ceil(S.storm.next)}s</div>` : '') +
     (S.event.type ? `<div class="env-pill storm">${EVENTS[S.event.type].icon} ${EVENTS[S.event.type].name} ${Math.ceil(S.event.t)}s</div>` : '') +
     `<div class="env-pill" title="Frostfang raid ETA / your defense">🗡️ ${Math.max(0, Math.ceil(S.raid.next))}s · 🛡️ ${defense().toFixed(0)}</div>` +
+    `<div class="env-pill" title="Guards ready / Warm beds">⚔️ ${S.guards} · 🛏️ ${warmBeds()}</div>` +
     (S.emberAge ? `<div class="env-pill">💠 Ember Age</div>` : '');
 }
 
@@ -722,6 +836,10 @@ function renderPanel() {
     if (b.type === 'tent') html += `<div class="stat-row"><span class="k">Shelter</span><span class="v">+${3 + b.level} capacity</span></div>`;
     if (b.type === 'clinic') html += `<div class="stat-row"><span class="k">Healing</span><span class="v good">${healRate().toFixed(2)}/s</span></div>`;
     if (b.type === 'watchtower') html += `<div class="stat-row"><span class="k">Defense</span><span class="v good">🛡️ ${((b.workers || 0) * ws * BUILDINGS.watchtower.defense * (1 + 0.35 * (b.level - 1))).toFixed(1)}</span></div>`;
+    if (b.type === 'barracks') html += `
+      <div class="stat-row"><span class="k">⚔️ Guards ready</span><span class="v">${S.guards}</span></div>
+      <div class="stat-row"><span class="k">In training</span><span class="v">${S.training.queue ? `${S.training.queue} (next in ${Math.max(0, Math.ceil(S.training.ends - S.playT))}s)` : 'none'}</span></div>
+      <button class="btn" data-action="train-guard" ${S.training.queue < 3 && canAfford(GUARD_COST) ? '' : 'disabled'}>Train Guard (${costStr(GUARD_COST)}, 20s)</button>`;
   }
 
   if (b.level < maxLvl) {
@@ -745,6 +863,7 @@ function renderDefaultPanel() {
        ② Click a building to assign workers or upgrade it.<br>
        ③ Watch your <span style="color:var(--bad)">coal</span> — if the Furnace dies, people get sick.<br>
        ④ Upgrade the Furnace to grow your warm zone. Reach <b>Lv.5</b> to awaken the Ember Age.</p>
+    <button class="btn" data-action="open-map">🗺️ World Map — ${S.nodesDone}/${S.world.length} sites secured</button>
     <h3>📜 Quests</h3>
     ${QUESTS.map(q => `<div class="stat-row"><span class="k">${S.quests[q.id] ? '✅' : '⬜'} ${q.name}</span><span class="v">${q.desc}</span></div>`).join('')}
     <h3>Heroes · shared Lv.${S.heroLvl}</h3>
@@ -754,7 +873,7 @@ function renderDefaultPanel() {
       const h = HEROES[k], un = S.heroes[k], ex = S.exped[k];
       let foot = '';
       if (un && ex) {
-        const m = MISSIONS.find(mm => mm.id === ex.mission);
+        const m = missionInfo(ex.mission);
         foot = `<div class="hdesc">⏳ ${m.icon} ${m.name} — back in ${Math.max(0, Math.ceil(ex.ends - S.playT))}s</div>`;
       } else if (un) {
         foot = MISSIONS.map(m =>
@@ -782,6 +901,32 @@ function renderDefaultPanel() {
     <button class="btn danger" data-action="reset">🗑️ New Game (wipe save)</button>`;
 }
 
+// ---------- World map overlay ----------
+function renderWorldMap() {
+  const el = document.getElementById('worldmap');
+  if (!mapOpen) { el.classList.add('hidden'); return; }
+  el.classList.remove('hidden');
+  const ringOpen = r => r === 1 || S.world.some(n => n.ring === r - 1 && n.done);
+  el.innerHTML = `
+    <div class="wm-head"><h2>🗺️ The Frozen Frontier</h2>
+      <span style="color:var(--dim)">${S.nodesDone}/${S.world.length} secured · ⚔️ ${S.guards} guards ready</span>
+      <button class="btn small secondary" data-action="close-map">Close</button></div>
+    <div class="wm-field"><div class="wm-home">🏔️</div>
+      ${S.world.map(n => {
+        const locked = !ringOpen(n.ring);
+        const cls = n.done ? 'done' : n.active ? 'active' : locked ? 'locked' : '';
+        const info = n.kind === 'village' ? `+${n.pop} survivors`
+          : n.req ? `needs ${n.req} ⚔️ — ${costStr(n.loot)}`
+          : costStr(n.loot);
+        const status = n.done ? '✅ secured'
+          : n.active ? `⏳ ${Math.max(0, Math.ceil(S.exped[n.hero].ends - S.playT))}s`
+          : info;
+        return `<div class="wm-node ${cls}" style="left:${n.x}%;top:${n.y}%" data-action="send-node" data-id="${n.id}" title="${n.name}: ${info} (${n.travel}s round trip)">
+          <span class="ni">${KIND_ICON[n.kind]}</span>${n.name}<br><small>${status}</small></div>`;
+      }).join('')}
+    </div>`;
+}
+
 // ---------- Panel + buildbar actions ----------
 function handleAction(action, ds = {}) {
   if (action === 'build') {
@@ -803,6 +948,33 @@ function handleAction(action, ds = {}) {
     if (S.heroes[h] && !S.exped[h] && m) {
       S.exped[h] = { mission: m.id, ends: S.playT + m.dur };
       toast(`${HEROES[h].icon} ${HEROES[h].name.split(' ')[0]} departed: ${m.name} (${m.dur}s) — buff paused while away.`);
+      renderPanel();
+    }
+    return;
+  }
+  if (action === 'open-map')  { mapOpen = true;  renderWorldMap(); return; }
+  if (action === 'close-map') { mapOpen = false; renderWorldMap(); return; }
+  if (action === 'send-node') {
+    const n = S.world.find(w => w.id === ds.id);
+    if (!n || n.done || n.active) return;
+    const ringOpen = n.ring === 1 || S.world.some(w => w.ring === n.ring - 1 && w.done);
+    if (!ringOpen) { toast('Secure a nearer site first!', 'warn'); return; }
+    if (n.req && S.guards < n.req) { toast(`Need ${n.req} ⚔️ guards — train them in a Barracks!`, 'warn'); return; }
+    const hero = ['asha', 'bram', 'nyra'].find(h => S.heroes[h] && !S.exped[h]);
+    if (!hero) { toast('No hero available — everyone is out!', 'warn'); return; }
+    if (n.req) { S.guards -= n.req; n.guards = n.req; }
+    n.active = true;
+    n.hero = hero;
+    S.exped[hero] = { mission: 'node:' + n.id, ends: S.playT + n.travel };
+    toast(`🗺️ ${HEROES[hero].name.split(' ')[0]} leads an expedition to <b>${n.name}</b> (${n.travel}s)!`);
+    renderWorldMap();
+    return;
+  }
+  if (action === 'train-guard') {
+    if (S.training.queue < 3 && canAfford(GUARD_COST)) {
+      pay(GUARD_COST);
+      S.training.queue++;
+      if (S.training.queue === 1) S.training.ends = S.playT + 20;
       renderPanel();
     }
     return;
@@ -904,6 +1076,10 @@ panelBody.addEventListener('click', e => {
   const el = e.target.closest('[data-action]');
   if (el) handleAction(el.dataset.action, el.dataset);
 });
+document.getElementById('worldmap').addEventListener('click', e => {
+  const el = e.target.closest('[data-action]');
+  if (el) handleAction(el.dataset.action, el.dataset);
+});
 
 // ---------- Offline (idle) earnings ----------
 function applyOfflineProgress() {
@@ -939,6 +1115,7 @@ function frame(now) {
     renderTopbar();
     renderBuildbar();
     renderPanel();
+    if (mapOpen) renderWorldMap();
   }
   requestAnimationFrame(frame);
 }
