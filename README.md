@@ -93,3 +93,9 @@ geometry is generated in code; no external art assets. Falls back to canvas
 Tests: `node test/smoke.js` (300 s simulation), `node test/systems.js`
 (heroes, expeditions, raids, events), `node test/fishing.js` (ice fishing,
 treasure digs), `node test/render3d.js` (3D renderer).
+
+World audit: `node tools/world-audit.mjs` — headless scene census + integrity
+checks (placement, melt colors, frozen tint, event props, light/snow levels).
+`--faces` renders **only the character faces** (per-survivor table + ASCII
+portraits), with `--storm`, `--night`, `--pop=N`, `--seed=N`, `--json`
+scenario options.

@@ -56,7 +56,7 @@ for (const a of process.argv.slice(2)) {
 }
 if (HELP) {
   console.log(readFileSync(fileURLToPath(import.meta.url), 'utf8')
-    .split('\n').slice(1, 34).map(l => l.replace(/^\/\*\s?|^ \s?\*?\s?|\s?\*\/$/, '')).join('\n'));
+    .split('\n').slice(1, 30).map(l => l.replace(/^\/\*\s?|^ \s?\*?\s?|\s?\*\/$/, '')).join('\n'));
   process.exit(0);
 }
 
@@ -388,8 +388,10 @@ function classify(o) {
   if (o.userData.phase !== undefined && has('capsule')) return 'walker';
   if (o.userData.born !== undefined) return 'building';
   if (o.userData.speed !== undefined && kids.length === 3 && has('sphere')) return 'cloud';
+  if (kids.length === 2 && has('dodecahedron')) return 'treasure';
   if (kids.length === 2 && has('cone')) return 'mountain';
   if (kids.length === 2 && has('box')) return 'crate';
+  if (kids.length === 2 && kids.every(k => k.isMesh && k.geometry.type === 'sphere' && k.geometry.params.radius < 0.1)) return 'bobber';
   if (kids.length === 3 && has('cylinder') && has('box')) return 'brazier';
   return 'decor';
 }
@@ -402,23 +404,29 @@ for (const child of scene.children) {
 }
 const bag = c => bags.get(c) || [];
 
-function worldAABB(o) {
+function worldAABB(o, groundOnly = false) {
   let min = { x: Infinity, y: Infinity, z: Infinity }, max = { x: -Infinity, y: -Infinity, z: -Infinity };
   o.traverse(n => {
     if (!n.isMesh || !n.geometry.localAABB) return;
     const bb = n.geometry.localAABB(); if (!bb) return;
     const m = n.worldMatrix();
-    for (const cx of [bb.min.x, bb.max.x]) for (const cy of [bb.min.y, bb.max.y]) for (const cz of [bb.min.z, bb.max.z]) {
-      const p = affinePoint(m, { x: cx, y: cy, z: cz });
+    const pts = [];
+    for (const cx of [bb.min.x, bb.max.x]) for (const cy of [bb.min.y, bb.max.y]) for (const cz of [bb.min.z, bb.max.z])
+      pts.push(affinePoint(m, { x: cx, y: cy, z: cz }));
+    if (groundOnly && Math.min(...pts.map(p => p.y)) > 0.25) return;   // roofs & chimneys: above ground-floor walls
+    for (const p of pts) {
       min.x = Math.min(min.x, p.x); min.y = Math.min(min.y, p.y); min.z = Math.min(min.z, p.z);
       max.x = Math.max(max.x, p.x); max.y = Math.max(max.y, p.y); max.z = Math.max(max.z, p.z);
     }
   });
   return { min, max };
 }
+// adjacent-tile buildings may legitimately graze (roof slab corners vs round
+// bases); only a ground-footprint overlap deeper than 2% of a tile is reported
 const aabbOverlap = (a, b) =>
-  a.min.x < b.max.x - 1e-3 && a.max.x > b.min.x + 1e-3 &&
-  a.min.z < b.max.z - 1e-3 && a.max.z > b.min.z + 1e-3;
+  Number.isFinite(a.min.x) && Number.isFinite(b.min.x) &&
+  a.min.x < b.max.x - 0.02 && a.max.x > b.min.x + 0.02 &&
+  a.min.z < b.max.z - 0.02 && a.max.z > b.min.z + 0.02;
 
 // mirror of the renderer's tileTarget(); keep in sync with js/renderer3d.js
 function tileTargetHex(x, y) {
@@ -434,3 +442,332 @@ function tileTargetHex(x, y) {
   if (d === rad + 1) return 0xd3e2f2;
   return (x + y) % 2 ? 0xdde7f3 : 0xe6edf7;
 }
+
+
+// ---------- checks ----------
+const issues = [];
+const err = msg => issues.push({ level: 'error', msg });
+const warn = msg => issues.push({ level: 'warn', msg });
+const okChecks = [];
+const ok = msg => okChecks.push(msg);
+
+function checkCommon() {
+  // NaN / non-finite transform check across the whole scene
+  let bad = 0;
+  scene.traverse(o => {
+    for (const v of [o.position.x, o.position.y, o.position.z, o.scale.x, o.scale.y, o.scale.z])
+      if (!Number.isFinite(v)) bad++;
+  });
+  bad ? err(`${bad} non-finite position/scale components in scene`) : ok('all transforms finite');
+
+  if (gl.frames !== FRAMES) err(`renderer rendered ${gl.frames} frames, expected ${FRAMES}`);
+  else ok(`renderer produced ${FRAMES} frames @ ${gl.size.w}x${gl.size.h}`);
+
+  const hit = inst.tileFromEvent({ clientX: 100, clientY: 100 });
+  Number.isFinite(hit.x) && Number.isFinite(hit.y)
+    ? ok(`tileFromEvent returns finite tile (${hit.x},${hit.y})`)
+    : err('tileFromEvent returned non-finite tile');
+
+  // walkers (shared with --faces mode)
+  const wantWalkers = Math.min(Math.max(0, S.pop - Math.ceil(S.sick)), 12);
+  const wl = bag('walker');
+  wl.length === wantWalkers
+    ? ok(`walker count ${wl.length} == pop-sick expectation`)
+    : err(`walker count ${wl.length}, expected ${wantWalkers}`);
+  for (const [i, w] of wl.entries()) {
+    const r = Math.max(Math.abs(w.position.x), Math.abs(w.position.z)) / TS;
+    if (r > opt.radius + 0.31) warn(`walker ${i} strays outside heat radius (r=${r.toFixed(2)})`);
+  }
+  return wl;
+}
+
+// exercise the event props (supply crate, buried treasure, fishing bobber):
+// show them for a frame, verify placement/visibility, clear, verify they hide
+function probeEvents() {
+  const grp = pred => scene.children.find(o =>
+    !o.isMesh && !o.isLight && !o.isSprite && !o.isPoints && o.children && pred(o.children));
+  const isTreasure = k => k.length === 2 && k.some(c => c.isMesh && c.geometry.type === 'dodecahedron');
+  const isCrate = k => k.length === 2 && k.every(c => c.isMesh && c.geometry.type === 'box');
+  const isBobber = k => k.length === 2 && k.every(c => c.isMesh && c.geometry.type === 'sphere');
+
+  S.treasure = { x: 12, y: 12, t: 25 };
+  S.fishing = { phase: 'bite', until: 99, x: 5, y: 7 };
+  S.crate = { x: 4, y: 4, t: 10 };
+  now += 100; inst.draw(now, 0.1);
+
+  const tr = grp(isTreasure), cr = grp(isCrate), bb = grp(isBobber);
+  tr && tr.visible && Math.abs(tr.position.x - wx(12)) < 1e-6 && Math.abs(tr.position.z - wz(12)) < 1e-6
+    ? ok('treasure glint appears at the buried-treasure tile')
+    : err('treasure glint missing/misplaced while S.treasure is set');
+  if (tr && tr.visible && (tr.position.y < 0.04 || tr.position.y > 0.2))
+    warn(`treasure hover height ${tr.position.y.toFixed(3)} outside the expected bob range`);
+  cr && cr.visible && Math.abs(cr.position.x - wx(4)) < 1e-6 && Math.abs(cr.position.z - wz(4)) < 1e-6
+    ? ok('supply crate drops at the crate tile')
+    : err('supply crate missing/misplaced while S.crate is set');
+  bb && bb.visible && Math.abs(bb.position.x - (wx(5) + 0.30)) < 1e-6 && Math.abs(bb.position.z - (wz(7) + 0.32)) < 1e-6
+    ? ok('fishing bobber sits over the Fishery ice hole')
+    : err('fishing bobber missing/misplaced while S.fishing is set');
+
+  S.treasure = null; S.fishing = null; S.crate = null;
+  now += 100; inst.draw(now, 0.1);
+  tr && bb && cr && !tr.visible && !bb.visible && !cr.visible
+    ? ok('event props hide again once state clears')
+    : err('event props stay visible after state clears');
+}
+
+function checkWorld() {
+  const wl = checkCommon();
+
+  // --- census expectations ---
+  const expect = {
+    tile: GRID * GRID, building: PLACED.length, mountain: 9, cloud: 5, brazier: 4,
+    sprite: 22, points: 2, 'sky-dome': 1, snowfield: 1, plateau: 1, 'glow-disc': 1,
+    light: 3, treasure: 1, bobber: 1, crate: 1,
+  };
+  for (const [cat, n] of Object.entries(expect))
+    bag(cat).length === n
+      ? ok(`${cat} count ${n}`)
+      : err(`${cat} count ${bag(cat).length}, expected ${n}`);
+
+  probeEvents();
+
+  // --- tiles melt to their target colors ---
+  let drift = 0;
+  for (const t of bag('tile')) {
+    const target = tileTargetHex(t.userData.x, t.userData.y);
+    const cur = t.material.color.hex();
+    const dc = h => [((h >> 16) & 255), ((h >> 8) & 255), (h & 255)];
+    const a = dc(cur), b = dc(target);
+    if (Math.max(Math.abs(a[0] - b[0]), Math.abs(a[1] - b[1]), Math.abs(a[2] - b[2])) > 2) drift++;
+  }
+  drift ? err(`${drift} tiles have not converged to their melt/snow target color`) : ok('all 225 tiles settled to target melt/snow colors');
+
+  // --- buildings: placement, construction scale, furnace core, frozen tint ---
+  const byPos = new Map();
+  for (const g of bag('building')) byPos.set(`${Math.round(g.position.x / TS + OFF)},${Math.round(g.position.z / TS + OFF)}`, g);
+  for (const [x, y, type, level] of PLACED) {
+    const g = byPos.get(`${x},${y}`);
+    if (!g) { err(`no building group at (${x},${y}) for ${type}`); continue; }
+    if (g.scale.x < 0.99 || Math.abs(g.scale.y - (1 + 0.15 * (level - 1))) > 0.01)
+      warn(`${type} @(${x},${y}) construction scale not settled (x=${g.scale.x.toFixed(2)} y=${g.scale.y.toFixed(2)})`);
+    if (type === 'furnace' && !(g.userData.core && g.userData.core.isMesh)) err('furnace group lost its glowing core');
+    const frozen = type !== 'furnace' && cheby(x, y) > opt.radius;
+    let tinted = 0, meshes = 0;
+    g.traverse(n => {
+      if (n.isMesh) {
+        meshes++;
+        if (n.material.emissive && n.material.emissive.hex() === 0x14304a && n.material.emissiveIntensity === 0.7) tinted++;
+      }
+    });
+    if (frozen && tinted !== meshes) err(`${type} @(${x},${y}) is frozen but only ${tinted}/${meshes} meshes carry the ice tint`);
+    if (!frozen && tinted !== 0) err(`${type} @(${x},${y}) is melted but ${tinted} meshes still carry the ice tint`);
+  }
+  const stray = bag('building').filter(g =>
+    !PLACED.some(([x, y]) => `${x},${y}` === `${Math.round(g.position.x / TS + OFF)},${Math.round(g.position.z / TS + OFF)}`));
+  stray.length ? err(`${stray.length} building groups sit on tiles with no building in state`) : ok('every building group matches a state tile 1:1');
+
+  // --- building ground footprints must never intersect (roofs may graze) ---
+  const bbs = bag('building').map(g => ({ g, bb: worldAABB(g, true) }));
+  let overlaps = 0;
+  for (let i = 0; i < bbs.length; i++) for (let j = i + 1; j < bbs.length; j++)
+    if (aabbOverlap(bbs[i].bb, bbs[j].bb)) {
+      overlaps++;
+      warn(`building ground footprints overlap: @(${bbs[i].g.position.x},${bbs[i].g.position.z}) x @(${bbs[j].g.position.x},${bbs[j].g.position.z})`);
+    }
+  if (!overlaps) ok('no building ground footprints overlap');
+
+  // --- decor only on frozen, empty tiles ---
+  for (const d of bag('decor')) {
+    const tx = Math.round(d.position.x / TS + OFF), ty = Math.round(d.position.z / TS + OFF);
+    const t = tiles[ty * GRID + tx];
+    if (!t || t.b || cheby(tx, ty) <= opt.radius) {
+      const sig = d.children.map(c => c.isMesh ? c.geometry.type : '?').join('+') || 'empty';
+      warn(`decor group on invalid tile (${tx},${ty}) — pos (${d.position.x.toFixed(2)}, ${d.position.y.toFixed(2)}, ${d.position.z.toFixed(2)}), children: ${sig}`);
+    }
+  }
+
+  // --- environment & atmosphere ---
+  const dk = api.darkness();
+  const hemi = bag('light').find(l => l.kind === 'hemisphere');
+  const sun = bag('light').find(l => l.kind === 'directional');
+  const fire = bag('light').find(l => l.kind === 'point');
+  if (hemi && Math.abs(hemi.intensity - (0.8 - 0.45 * dk)) > 1e-6) err(`hemisphere intensity ${hemi.intensity} off for darkness ${dk}`);
+  if (sun && Math.abs(sun.intensity - (0.95 - 0.8 * dk)) > 1e-6) err(`sun intensity ${sun.intensity} off for darkness ${dk}`);
+  if (fire && !(fire.intensity > 1)) err('furnace fire light is not burning while furnaceOn=true');
+  if (fire && Math.abs(fire.distance - (opt.radius + 2.5) * TS) > 1e-6) err(`fire light radius ${fire.distance} != heat radius + 2.5`);
+
+  const stars = bag('points').find(p => p.geometry.attributes.position.array.length === 200 * 3);
+  const snow = bag('points').find(p => p.geometry.attributes.position.array.length === 900 * 3);
+  if (!stars || !snow) err('missing snow or star particle fields');
+  else {
+    const wantSnow = opt.storm ? 900 : 320;
+    snow.geometry.drawRange.count === wantSnow
+      ? ok(`snowfall density ${wantSnow}`)
+      : err(`snowfall drawRange ${snow.geometry.drawRange.count}, expected ${wantSnow}`);
+    if (Math.abs(stars.material.opacity - dk * 0.9) > 1e-6) err('star opacity does not track darkness');
+  }
+  const glow = bag('glow-disc')[0];
+  if (glow && (!glow.visible || glow.scale.x < opt.radius)) err('furnace heat glow disc missing/shrunk while furnace on');
+
+  return { walkers: wl };
+}
+
+
+// ---------- faces mode: render ONLY the character faces ----------
+// A walker's face = head (full sphere, skin tone) + hood (partial sphere cap,
+// parka colored). Everything else in the world is skipped in this mode.
+function faceParts(w) {
+  let body = null, head = null, hood = null;
+  for (const c of w.children) {
+    if (!c.isMesh) continue;
+    const g = c.geometry;
+    if (g.type === 'capsule') body = c;
+    else if (g.type === 'sphere') {
+      const tl = g.params.thetaLength ?? Math.PI;
+      if (tl >= Math.PI - 1e-6) head = c; else hood = c;
+    }
+  }
+  return { body, head, hood };
+}
+
+// front view of a (possibly partial) sphere: returns depth toward viewer, or null
+function sphereFrontZ(mesh, sx, sy) {
+  const p = mesh.geometry.params, r = p.radius;
+  const lx = sx - mesh.position.x, ly = sy - mesh.position.y;
+  const rho2 = lx * lx + ly * ly;
+  if (rho2 > r * r) return null;
+  const ts = p.thetaStart ?? 0, tl = p.thetaLength ?? Math.PI;
+  const yMin = r * Math.cos(Math.min(ts + tl, Math.PI));   // cap only covers y >= yMin
+  const yMax = r * Math.cos(Math.min(ts, Math.PI));
+  if (ly < yMin - 1e-9 || ly > yMax + 1e-9) return null;
+  return mesh.position.z + Math.sqrt(r * r - rho2);
+}
+
+const ansi = hex => `\x1b[38;2;${(hex >> 16) & 255};${(hex >> 8) & 255};${hex & 255}m`;
+
+function facePortrait(parts) {
+  const COLS = 40, ROWS = 18;
+  const X0 = -0.125, X1 = 0.125, Y0 = 0.295, Y1 = 0.525;   // face region, walker-local units
+  const layers = [[parts.hood, '#'], [parts.head, 'o']].filter(([m]) => m);
+  const lines = [];
+  for (let r = 0; r < ROWS; r++) {
+    const y = Y1 - (r + 0.5) * (Y1 - Y0) / ROWS;
+    let line = '';
+    for (let c = 0; c < COLS; c++) {
+      const x = X0 + (c + 0.5) * (X1 - X0) / COLS;
+      let best = null, mark = ' ';
+      for (const [m, ch] of layers) {
+        const z = sphereFrontZ(m, x, y);
+        if (z !== null && (best === null || z > best)) { best = z; mark = ch; }
+      }
+      if (opt.color && best !== null) {
+        const src = mark === '#' ? parts.hood.material.color : parts.head.material.color;
+        line += ansi(src.hex()) + mark + '\x1b[0m';
+      } else line += mark;
+    }
+    lines.push(line);
+  }
+  return lines;
+}
+
+function checkFaces() {
+  const wl = checkCommon();
+  const faces = [];
+  for (const [i, w] of wl.entries()) {
+    const parts = faceParts(w);
+    if (!parts.head) err(`walker ${i} has no face: missing head (full-sphere skin mesh)`);
+    if (!parts.hood) err(`walker ${i} has no face: missing hood (partial-sphere cap)`);
+    if (parts.head && parts.hood) {
+      const hr = parts.head.geometry.params.radius, qr = parts.hood.geometry.params.radius;
+      if (qr <= hr) err(`walker ${i} hood radius ${qr} does not cover head radius ${hr}`);
+      const tl = parts.hood.geometry.params.thetaLength;
+      if (tl < 0.3 * Math.PI || tl > 0.8 * Math.PI)
+        warn(`walker ${i} hood covers ${(tl / Math.PI).toFixed(2)}pi of the head — outside the 0.3-0.8pi sanity band`);
+    }
+    faces.push({ i, w, parts });
+  }
+  if (wl.length && faces.every(f => f.parts.head && f.parts.hood))
+    ok(`all ${wl.length} walkers have a complete face (head + hood)`);
+  return faces;
+}
+
+
+
+// ---------- run + report ----------
+const scenario = `frames=${FRAMES} pop=${opt.pop} sick=${opt.sick} radius=${opt.radius} ${opt.storm ? 'storm' : 'calm'} ${opt.night ? 'night' : 'day'} seed=${opt.seed}`;
+const faces = opt.faces ? checkFaces() : null;
+if (!opt.faces) checkWorld();
+
+const report = {
+  mode: opt.faces ? 'faces' : 'world', scenario,
+  passed: okChecks,
+  warnings: issues.filter(i => i.level === 'warn').map(i => i.msg),
+  errors: issues.filter(i => i.level === 'error').map(i => i.msg),
+};
+if (faces) {
+  report.faces = faces.map(f => ({
+    walker: f.i,
+    parka: f.parts.body ? '#' + f.parts.body.material.color.getHexString() : null,
+    skin: f.parts.head ? '#' + f.parts.head.material.color.getHexString() : null,
+    headRadius: f.parts.head ? f.parts.head.geometry.params.radius : null,
+    hoodRadius: f.parts.hood ? f.parts.hood.geometry.params.radius : null,
+    pos: { x: +f.w.position.x.toFixed(2), z: +f.w.position.z.toFixed(2) },
+    state: f.w.userData.pause > 0 ? 'paused' : 'walking',
+  }));
+} else {
+  report.census = Object.fromEntries([...bags].map(([k, v]) => [k, v.length]));
+}
+
+function printIssues() {
+  console.log(`CHECKS PASSED (${okChecks.length})`);
+  for (const m of okChecks) console.log(`  ✓ ${m}`);
+  if (report.warnings.length) {
+    console.log(`WARNINGS (${report.warnings.length})`);
+    for (const m of report.warnings) console.log(`  ! ${m}`);
+  }
+  if (report.errors.length) {
+    console.log(`ERRORS (${report.errors.length})`);
+    for (const m of report.errors) console.log(`  ✗ ${m}`);
+  }
+  console.log(`\nRESULT: ${report.errors.length
+    ? `FAILED — ${report.errors.length} error(s), ${report.warnings.length} warning(s)`
+    : `OK — ${okChecks.length} checks passed, ${report.warnings.length} warning(s)`}`);
+}
+
+if (opt.json) {
+  console.log(JSON.stringify(report, null, 2));
+} else if (opt.faces) {
+  console.log(`EMBERHOLD FACE AUDIT — ${scenario}`);
+  console.log('rendering ONLY the character faces; the rest of the world was built but is not reported.\n');
+  if (!report.faces.length) console.log('(no survivors in this scenario — nothing to render)');
+  else {
+    console.log('walker  parka     skin      head   hood   position          state');
+    for (const f of report.faces)
+      console.log((`  ${String(f.walker).padEnd(6)}${(f.parka || '?').padEnd(10)}${(f.skin || '?').padEnd(10)}${String(f.headRadius).padEnd(7)}${String(f.hoodRadius).padEnd(7)}(${f.pos.x}, ${f.pos.z})`).padEnd(58) + f.state);
+    console.log("\nportraits:  '#' hood  ·  'o' face   (front view, walker-local)\n");
+    for (const f of faces) {
+      const parka = f.parts.body ? '#' + f.parts.body.material.color.getHexString() : '?';
+      console.log(`walker ${f.i} — parka ${parka} @ (${f.w.position.x.toFixed(2)}, ${f.w.position.z.toFixed(2)})`);
+      for (const line of facePortrait(f.parts)) console.log('  ' + line);
+      console.log('');
+    }
+  }
+  printIssues();
+} else {
+  console.log(`EMBERHOLD WORLD AUDIT — ${scenario}`);
+  console.log('\nSCENE CENSUS');
+  const notes = {
+    tile: 'ground slabs', building: 'one per state building', decor: 'pines & snowdrifts on frozen tiles',
+    walker: 'wandering survivors', mountain: 'backdrop ring', cloud: 'drifting puffs', brazier: 'furnace ring',
+    sprite: 'flame + smoke particles', points: 'snowfall + stars', 'sky-dome': 'gradient sky',
+    snowfield: 'endless ground disc', plateau: 'town plateau', 'glow-disc': 'furnace heat glow',
+    marker: 'build ghost + selection', crate: 'supply drop', light: 'hemi + sun + fire', mesh: 'uncategorised',
+    treasure: 'buried-treasure glint', bobber: 'fishing bobber',
+  };
+  for (const [cat, list] of [...bags].sort((a, b) => b[1].length - a[1].length))
+    console.log(`  ${cat.padEnd(10)} ${String(list.length).padStart(4)}  ${notes[cat] || ''}`);
+  console.log('');
+  printIssues();
+}
+
+process.exitCode = report.errors.length ? 1 : 0;
