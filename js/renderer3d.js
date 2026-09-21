@@ -19,13 +19,13 @@ function create(api) {
 
   let renderer, scene, cam;
   let hemi, sun, fireLight;
-  let glowDisc, snowPts, stars, skyDome, groundDisc, crateGrp, ghost, selMark;
+  let glowDisc, snowPts, stars, skyDome, groundDisc, crateGrp, treasureGrp, bobberGrp, ghost, selMark;
   let flameTex, smokeTex, speeds;
   const tileMeshes = [];
   const buildGrps = new Map();   // tileIdx -> { sig, grp }
   const pineGrps = new Map();    // tileIdx -> grp
   const flames = [], smokes = [], walkers = [], clouds = [];
-  let lastW = 0, lastH = 0, crateKey = '';
+  let lastW = 0, lastH = 0, crateKey = '', treasureKey = '';
 
   const wx = x => (x - OFF) * TS;
   const wz = y => (y - OFF) * TS;
@@ -398,6 +398,23 @@ function create(api) {
     crateGrp.visible = false;
     scene.add(crateGrp);
 
+    // buried-treasure glint: golden gem hovering over a snow mound
+    treasureGrp = new T.Group();
+    treasureGrp.add(dod(.14, 0xffd75e, 0, .30, 0));
+    const mound = new T.Mesh(new T.SphereGeometry(.22, 8, 6), lam(0xeef4fb));
+    mound.scale.y = .5; mound.position.y = .02; sh(mound);
+    treasureGrp.add(mound);
+    treasureGrp.visible = false;
+    scene.add(treasureGrp);
+
+    // fishing bobber over the Fishery's ice hole
+    bobberGrp = new T.Group();
+    bobberGrp.add(new T.Mesh(new T.SphereGeometry(.045, 8, 6), lam(0xd64545)));
+    const tip = new T.Mesh(new T.SphereGeometry(.028, 6, 5), lam(0xf0f5fc));
+    tip.position.y = .05; bobberGrp.add(tip);
+    bobberGrp.visible = false;
+    scene.add(bobberGrp);
+
     // four glowing braziers ringing the furnace
     for (const [px, pz] of [[-1.6, 0], [1.6, 0], [0, -1.6], [0, 1.6]]) {
       const g = new T.Group();
@@ -650,6 +667,22 @@ function create(api) {
       crateGrp.position.y = 0.06 + 0.05 * Math.sin(now / 180);
       crateGrp.rotation.y += dt * 1.2;
     } else { crateGrp.visible = false; crateKey = ''; }
+
+    if (S.treasure) {
+      const key = S.treasure.x + ':' + S.treasure.y;
+      if (key !== treasureKey) { treasureKey = key; treasureGrp.position.set(wx(S.treasure.x), 0, wz(S.treasure.y)); }
+      treasureGrp.visible = true;
+      treasureGrp.position.y = 0.12 + 0.07 * Math.sin(now / 140);
+      treasureGrp.rotation.y += dt * 2.6;
+    } else { treasureGrp.visible = false; treasureKey = ''; }
+
+    if (S.fishing) {
+      bobberGrp.visible = true;
+      const bite = S.fishing.phase === 'bite';
+      bobberGrp.position.set(wx(S.fishing.x) + 0.30,
+        bite ? 0.02 + 0.05 * Math.abs(Math.sin(now / 60)) : 0.06,
+        wz(S.fishing.y) + 0.32);
+    } else bobberGrp.visible = false;
   }
 
   function fit() {

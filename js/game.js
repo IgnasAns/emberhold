@@ -18,6 +18,7 @@ const BUILDINGS = {
   sawmill:  { name:'Sawmill',      icon:'🪓', cost:{wood:30}, slots:3, prod:{wood:0.50}, desc:'Workers cut timber from the frozen treeline.' },
   coalmine: { name:'Coal Mine',    icon:'⛏️', cost:{wood:25}, slots:3, prod:{coal:0.40}, desc:'Dig coal to feed the ever-hungry Furnace.' },
   hunter:   { name:"Hunter's Hut", icon:'🏹', cost:{wood:25}, slots:3, prod:{food:0.35}, desc:'Hunt and trap to keep everyone fed.' },
+  fishery:  { name:'Fishery',      icon:'🎣', cost:{wood:40, food:10}, slots:2, prod:{food:0.22}, desc:'Workers jig fish through the ice. Click in and Cast Line to play the ice-fishing minigame — rare trophy catches await!' },
   clinic:   { name:'Clinic',       icon:'🏥', cost:{wood:40}, slots:2, desc:'Workers here nurse the sick back to health.' },
   steelworks:{ name:'Steelworks',  icon:'🏭', cost:{wood:60, coal:20}, slots:2, prod:{steel:0.12}, reqFurnace:2, desc:'Smelt steel for high-tier upgrades and research. Requires Furnace Lv.2.' },
   workshop: { name:'Workshop',     icon:'🔧', cost:{wood:50, coal:10}, desc:'Unlocks the Research panel.' },
@@ -62,6 +63,8 @@ const QUESTS = [
   { id:'q8', name:'The Ember Age',  desc:'Reach Furnace Lv.5',     check:() => furnaceLevel() >= 5,                               reward:{wood:100, coal:100, food:100, steel:60} },
   { id:'q9', name:'Cartographer',   desc:'Secure 3 frontier sites', check:() => S.nodesDone >= 3,                                 reward:{steel:30} },
   { id:'q10', name:'Savior',        desc:'Rescue 2 villages',       check:() => S.villagesSaved >= 2,                             reward:{food:100} },
+  { id:'q11', name:'Ice Angler',    desc:'Catch 4 fish at the Fishery', check:() => S.fishCaught >= 4,                            reward:{coal:40} },
+  { id:'q12', name:'Snow Digger',   desc:'Dig up 3 buried treasures', check:() => S.treasuresFound >= 3,                          reward:{steel:20} },
 ];
 
 const KIND_ICON = { cache:'📦', ruin:'🏚️', village:'🏘️', beast:'🐺' };
@@ -142,6 +145,11 @@ function freshState() {
     raid:  { count:0, next:240 },
     event: { type:null, t:0, next:150 },
     crate: null,
+    fishing: null,              // null | { phase:'wait'|'bite', until, x, y }
+    fishCaught: 0,
+    treasure: null,             // null | { x, y, t } glint under the snow
+    treasureNext: 90,
+    treasuresFound: 0,
     techs: {},
     research: { id:null, ends:0 },
     quests: {},
@@ -460,6 +468,32 @@ function tick(dt) {
     if (S.crate.t <= 0) { S.crate = null; toast('📦 The supply crate sank into the snow…'); }
   }
 
+  // --- ice fishing: wait -> bite window -> got away ---
+  const fsx = S.fishing;
+  if (fsx && S.playT >= fsx.until) {
+    if (fsx.phase === 'wait') {
+      fsx.phase = 'bite';
+      fsx.until = S.playT + 2;
+      toast('❗ <b>BITE!</b> Click the Fishery (or the HOOK button) NOW!');
+    } else {
+      S.fishing = null;
+      toast('🎣 Too slow — the fish got away…', 'warn');
+    }
+  }
+
+  // --- buried treasure glints in the frozen snow ---
+  if (S.treasure) {
+    S.treasure.t -= dt;
+    if (S.treasure.t <= 0) {
+      S.treasure = null;
+      S.treasureNext = 90 + Math.random() * 70;
+      toast('✨ The glint vanished beneath the drifting snow…');
+    }
+  } else {
+    S.treasureNext -= dt;
+    if (S.treasureNext <= 0) spawnTreasure();
+  }
+
   // --- guard training (Barracks) ---
   if (S.training.queue > 0 && S.playT >= S.training.ends) {
     S.guards++;
@@ -522,6 +556,62 @@ function collectCrate() {
   S.event.type = null;
   S.event.next = 160 + Math.random() * 90;
   toast(`📦 Supplies claimed: +${loot.wood}🪵 +${loot.coal}🪨 +${loot.food}🍖`);
+}
+
+// ---------- Ice fishing minigame ----------
+function fisheryTile() {
+  return S.tiles.find(t => t.b && t.b.type === 'fishery') || null;
+}
+function castLine() {
+  if (S.fishing) return;
+  const ft = fisheryTile();
+  if (!ft) { toast('🎣 Build a Fishery first!', 'warn'); return; }
+  S.fishing = { phase:'wait', until: S.playT + 2.5 + Math.random() * 3.5, x: ft.x, y: ft.y };
+  toast('🎣 Line cast through the ice… watch for a bite!');
+}
+function hookFish() {
+  const f = S.fishing;
+  if (!f) return;
+  if (f.phase !== 'bite') {
+    S.fishing = null;
+    toast('🎣 Pulled too soon — the fish scattered. Cast again!', 'warn');
+    return;
+  }
+  const roll = Math.random();
+  const mul = 1 + 0.1 * (S.heroLvl - 1);
+  let icon, name, loot;
+  if (roll < 0.65)      { icon = '🐟'; name = 'Arctic Char';                 loot = { food: 10 }; }
+  else if (roll < 0.93) { icon = '🐠'; name = 'Glacier Trout';               loot = { food: 24 }; }
+  else                  { icon = '🦈'; name = 'Frostjaw — a trophy catch!';  loot = { food: 50, steel: 3 }; }
+  const parts = [];
+  for (const k in loot) {
+    const amt = Math.round(loot[k] * mul);
+    S.res[k] = (S.res[k] || 0) + amt;
+    parts.push(`+${amt}${RES_META[k].icon}`);
+  }
+  S.fishCaught++;
+  S.fishing = null;
+  toast(`${icon} Caught a <b>${name}</b>: ${parts.join(' ')}`);
+}
+
+// ---------- Buried treasures ----------
+function spawnTreasure() {
+  S.treasureNext = 90 + Math.random() * 70;
+  const spots = S.tiles.filter(t => !t.b && !isMelted(t.x, t.y));
+  if (!spots.length) return;
+  const t = spots[(Math.random() * spots.length) | 0];
+  S.treasure = { x: t.x, y: t.y, t: 25 };
+  toast('✨ Something glints beneath the snow… click it to dig it up!');
+}
+function digTreasure() {
+  const lvl = furnaceLevel();
+  const loot = { wood: 10 + 6 * lvl, coal: 8 + 5 * lvl, food: 8 + 5 * lvl };
+  if (Math.random() > 0.75) loot.steel = 2 + lvl;
+  const parts = [];
+  for (const k in loot) { S.res[k] += loot[k]; parts.push(`+${loot[k]}${RES_META[k].icon}`); }
+  S.treasure = null;
+  S.treasuresFound++;
+  toast(`💎 Dug up a buried cache: ${parts.join(' ')}`);
 }
 
 // ================= RENDERING =================
@@ -704,6 +794,20 @@ function draw(now, dt) {
     ctx.font = `${24 * pulse}px serif`;
     ctx.fillText('📦', px + TILE / 2, py + TILE / 2);
   }
+  if (S.treasure) {
+    const px = S.treasure.x * TILE, py = S.treasure.y * TILE;
+    const pulse = 1 + 0.25 * Math.sin(now / 100);
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.font = `${22 * pulse}px serif`;
+    ctx.fillText('✨', px + TILE / 2, py + TILE / 2);
+  }
+  if (S.fishing) {
+    const px = S.fishing.x * TILE, py = S.fishing.y * TILE;
+    const pulse = 1 + 0.3 * Math.sin(now / 80);
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.font = `${(S.fishing.phase === 'bite' ? 22 * pulse : 18)}px serif`;
+    ctx.fillText(S.fishing.phase === 'bite' ? '❗' : '🎣', px + TILE / 2, py + 10);
+  }
   drawGhost();
   drawEffects(now, dt);
 }
@@ -718,6 +822,17 @@ const envbar = document.getElementById('envbar');
 const buildbar = document.getElementById('buildbar');
 const panelBody = document.getElementById('panel-body');
 const toastsEl = document.getElementById('toasts');
+
+// ---------- Mobile bottom sheet (only affects ≤900px screens) ----------
+const sidepanel = document.getElementById('sidepanel');
+const sheetToggle = document.getElementById('sheet-toggle');
+let sheetOpen = false;
+function setSheet(open) {
+  sheetOpen = !!open;
+  sidepanel.classList.toggle('open', sheetOpen);
+  sheetToggle.textContent = sheetOpen ? '✕' : '📋';
+}
+sheetToggle.addEventListener('click', () => setSheet(!sheetOpen));
 
 function toast(html, cls) {
   const el = document.createElement('div');
@@ -750,6 +865,8 @@ function renderTopbar() {
     (S.storm.active ? `<div class="env-pill storm">🌨️ BLIZZARD ${Math.ceil(S.storm.t)}s</div>` : '') +
     (!S.storm.active && S.storm.next < 60 ? `<div class="env-pill">🌨️ in ${Math.ceil(S.storm.next)}s</div>` : '') +
     (S.event.type ? `<div class="env-pill storm">${EVENTS[S.event.type].icon} ${EVENTS[S.event.type].name} ${Math.ceil(S.event.t)}s</div>` : '') +
+    (S.fishing && S.fishing.phase === 'bite' ? `<div class="env-pill storm" title="A fish is biting — hook it!">🎣 BITE! ${Math.max(0, Math.ceil(S.fishing.until - S.playT))}s</div>` : '') +
+    (S.treasure ? `<div class="env-pill" title="A glint in the snow — click the ✨ tile to dig!">✨ dig ${Math.ceil(S.treasure.t)}s</div>` : '') +
     `<div class="env-pill" title="Frostfang raid ETA / your defense">🗡️ ${Math.max(0, Math.ceil(S.raid.next))}s · 🛡️ ${defense().toFixed(0)}</div>` +
     `<div class="env-pill" title="Guards ready / Warm beds">⚔️ ${S.guards} · 🛏️ ${warmBeds()}</div>` +
     (S.emberAge ? `<div class="env-pill">💠 Ember Age</div>` : '');
@@ -840,6 +957,14 @@ function renderPanel() {
       <div class="stat-row"><span class="k">⚔️ Guards ready</span><span class="v">${S.guards}</span></div>
       <div class="stat-row"><span class="k">In training</span><span class="v">${S.training.queue ? `${S.training.queue} (next in ${Math.max(0, Math.ceil(S.training.ends - S.playT))}s)` : 'none'}</span></div>
       <button class="btn" data-action="train-guard" ${S.training.queue < 3 && canAfford(GUARD_COST) ? '' : 'disabled'}>Train Guard (${costStr(GUARD_COST)}, 20s)</button>`;
+    if (b.type === 'fishery') {
+      const f = S.fishing;
+      html += `<h3>🎣 Ice Fishing</h3>
+        <div class="stat-row"><span class="k">Fish caught</span><span class="v">${S.fishCaught}</span></div>`;
+      if (!f) html += `<button class="btn" data-action="fish-cast">🎣 Cast line</button>`;
+      else if (f.phase === 'wait') html += `<button class="btn secondary" data-action="fish-hook" title="Wait for the ❗ BITE! — pulling now scares the fish">…waiting for a bite (don't pull!)</button>`;
+      else html += `<button class="btn danger" data-action="fish-hook">❗ BITE! HOOK NOW!</button>`;
+    }
   }
 
   if (b.level < maxLvl) {
@@ -989,6 +1114,8 @@ function handleAction(action, ds = {}) {
     }
     return;
   }
+  if (action === 'fish-cast') { castLine(); renderPanel(); return; }
+  if (action === 'fish-hook') { hookFish(); renderPanel(); return; }
   if (action === 'overdrive') {
     if (S.overdrive) { S.overdrive = false; }
     else if (S.res.coal >= 10) { S.overdrive = true; toast('🔥 <b>OVERDRIVE!</b> The Furnace blazes — heat radius +1, coal burning 2×!'); }
@@ -1006,7 +1133,7 @@ function handleAction(action, ds = {}) {
   const b = t.b;
   const def = b.type === 'furnace' ? FURNACE : BUILDINGS[b.type];
 
-  if (action === 'close') { selected = null; renderPanel(); }
+  if (action === 'close') { selected = null; setSheet(false); renderPanel(); }
   else if (action === 'toggle-furnace') {
     if (S.furnaceOn) S.furnaceOn = false;
     else if (S.res.coal >= 1) S.furnaceOn = true;
@@ -1030,6 +1157,7 @@ function handleAction(action, ds = {}) {
   else if (action === 'demolish') {
     const c = BUILDINGS[b.type].cost;
     S.res.wood += Math.floor((c.wood || 0) / 2);
+    if (b.type === 'fishery') S.fishing = null;    // line goes with the hut
     t.b = null; selected = null;
     renderPanel(); renderBuildbar();
   }
@@ -1050,8 +1178,11 @@ function handleTileClick(x, y) {
   const t = tile(x, y);
   if (!t) return;
   if (S.crate && S.crate.x === x && S.crate.y === y) { collectCrate(); return; }
+  if (S.treasure && S.treasure.x === x && S.treasure.y === y) { digTreasure(); return; }
+  if (S.fishing && S.fishing.x === x && S.fishing.y === y) { hookFish(); renderPanel(); return; }
   if (buildMode) { tryPlace(x, y); return; }
   selected = t.b ? { x, y } : null;
+  if (selected) setSheet(true);
   renderPanel();
 }
 canvas.addEventListener('click', e => {
@@ -1062,11 +1193,11 @@ canvas.addEventListener('mousemove', e => { hoverTile = canvasTile(e); });
 canvas.addEventListener('mouseleave', () => { hoverTile = null; });
 canvas.addEventListener('contextmenu', e => {
   e.preventDefault();
-  buildMode = null; selected = null;
+  buildMode = null; selected = null; setSheet(false);
   renderBuildbar(); renderPanel();
 });
 document.addEventListener('keydown', e => {
-  if (e.key === 'Escape') { buildMode = null; selected = null; renderBuildbar(); renderPanel(); }
+  if (e.key === 'Escape') { buildMode = null; selected = null; setSheet(false); renderBuildbar(); renderPanel(); }
 });
 buildbar.addEventListener('click', e => {
   const el = e.target.closest('[data-action]');

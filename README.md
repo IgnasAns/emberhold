@@ -69,6 +69,19 @@ your stockpiles and leave sickness behind.
 Every few minutes: **Golden Hour** (2× production), **Aurora Blessing**
 (½ coal burn), or a **Supply Drop** — click the crate before it sinks!
 
+## 🎣 Ice fishing & buried treasure
+
+- **Fishery** (🎣, 🪵40 🍖10): workers jig fish through the ice for steady
+  food — and it unlocks the **ice-fishing minigame**. Click the Fishery,
+  **Cast Line**, and when the ❗ **BITE!** flashes you have 2 seconds to hook:
+  🐟 Arctic Char, 🐠 Glacier Trout, or the trophy 🦈 Frostjaw (bonus steel).
+  Pull too early and the fish scatter; too slow and it gets away.
+- **Buried treasure**: every couple of minutes a ✨ glint appears on a random
+  frozen tile — click to dig it up before the drifting snow covers it again
+  (loot scales with Furnace level, chance of 🔩 steel).
+- Two new quests: **Ice Angler** (catch 4 fish) and **Snow Digger** (dig up
+  3 treasures).
+
 ## 🛠️ Tech
 
 Plain HTML/CSS/JS. **3D renderer:** Three.js r149 (vendored in `js/vendor/`) —
@@ -78,4 +91,5 @@ geometry is generated in code; no external art assets. Falls back to canvas
 2D automatically if WebGL is unavailable. `localStorage` saves, no build step.
 
 Tests: `node test/smoke.js` (300 s simulation), `node test/systems.js`
-(heroes, expeditions, raids, events), `node test/render3d.js` (3D renderer).
+(heroes, expeditions, raids, events), `node test/fishing.js` (ice fishing,
+treasure digs), `node test/render3d.js` (3D renderer).
