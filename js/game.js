@@ -816,6 +816,7 @@ function draw(now, dt) {
 let selected = null;     // {x,y} of selected building tile
 let buildMode = null;    // building type being placed
 let mapOpen = false;     // world map overlay visible
+let paletteOpen = false; // build palette expanded above the main buttons
 
 const resbar = document.getElementById('resbar');
 const envbar = document.getElementById('envbar');
@@ -851,11 +852,12 @@ function renderTopbar() {
     const cls = rate > 0.001 ? 'pos' : rate < -0.001 ? 'neg' : '';
     const sign = rate > 0 ? '+' : '';
     return `<div class="res-pill" title="${RES_META[k].name}">
-      <span>${RES_META[k].icon}</span><span class="val">${fmt(S.res[k])}</span>
+      <span class="ric">${RES_META[k].icon}</span><span class="rlab">${RES_META[k].name.toUpperCase()}</span>
+      <span class="val">${fmt(S.res[k])}</span>
       <span class="rate ${cls}">${sign}${rate.toFixed(1)}/s</span></div>`;
   }).join('') +
   `<div class="res-pill" title="Survivors / Capacity (sick)">
-     <span>👥</span><span class="val">${S.pop}/${popCap()}</span>
+     <span class="ric">👥</span><span class="rlab">FOLK</span><span class="val">${S.pop}/${popCap()}</span>
      <span class="rate ${S.sick >= 1 ? 'neg' : ''}">${S.sick >= 0.5 ? '🤒' + Math.ceil(S.sick) : 'healthy'}</span></div>`;
 
   envbar.innerHTML =
@@ -873,7 +875,7 @@ function renderTopbar() {
 }
 
 function renderBuildbar() {
-  buildbar.innerHTML = Object.keys(BUILDINGS).map(type => {
+  const cards = Object.keys(BUILDINGS).map(type => {
     const def = BUILDINGS[type];
     const afford = canAfford(def.cost);
     return `<div class="build-card ${buildMode === type ? 'selected' : ''} ${afford ? '' : 'disabled'}"
@@ -883,6 +885,14 @@ function renderBuildbar() {
       <div class="bcost">${costStr(def.cost)}</div>
     </div>`;
   }).join('');
+  const open = paletteOpen || !!buildMode;
+  buildbar.innerHTML = `
+    <div id="buildpalette" class="${open ? '' : 'hidden'}">${cards}</div>
+    <div id="mainbtns">
+      <button class="big-btn b-build ${open ? 'active' : ''}" data-action="toggle-build"><i>🔨</i>BUILD</button>
+      <button class="big-btn b-heroes" data-action="heroes"><i>🧑‍🤝‍🧑</i>HEROES</button>
+      <button class="big-btn b-map" data-action="open-map"><i>🗺️</i>MAP</button>
+    </div>`;
 }
 
 function canPlace(x, y) {
@@ -1056,9 +1066,12 @@ function renderWorldMap() {
 function handleAction(action, ds = {}) {
   if (action === 'build') {
     buildMode = (buildMode === ds.type) ? null : ds.type;
+    if (buildMode) paletteOpen = true;         // keep the palette open while placing
     renderBuildbar();
     return;
   }
+  if (action === 'toggle-build') { paletteOpen = !paletteOpen; renderBuildbar(); return; }
+  if (action === 'heroes') { selected = null; renderPanel(); setSheet(true); return; }
   if (action === 'train') {
     const c = heroTrainCost();
     if (S.heroLvl < 10 && canAfford(c)) {

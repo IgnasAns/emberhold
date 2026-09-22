@@ -99,3 +99,15 @@ checks (placement, melt colors, frozen tint, event props, light/snow levels).
 `--faces` renders **only the character faces** (per-survivor table + ASCII
 portraits), with `--storm`, `--night`, `--pop=N`, `--seed=N`, `--json`
 scenario options.
+
+## 📱 Android / Google Play
+
+The `android/` folder contains a dependency-free WebView wrapper
+(`io.emberhold.game`, offline, zero permissions) that packages this game as a
+signed App Bundle ready for Google Play. On phones the side panel becomes a
+bottom sheet (📋 button, auto-opens when you tap a building) and the top bars
+become scrollable rows.
+
+Build: `cd android && .\gradlew.bat bundleRelease` (SDK 36 + JDK 17).
+See `play-store/PUBLISHING.md` for the full release checklist.
+

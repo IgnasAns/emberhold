@@ -1,0 +1,38 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Emberhold — Survive the White</title>
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+<div id="app">
+  <header id="topbar">
+    <div class="brand">❄️ <b>EMBERHOLD</b></div>
+    <div id="resbar"></div>
+    <div id="envbar"></div>
+  </header>
+
+  <main>
+    <div id="stage">
+      <canvas id="game" width="720" height="720"></canvas>
+      <div id="toasts"></div>
+    </div>
+
+    <aside id="sidepanel">
+      <div id="panel-body"></div>
+    </aside>
+  </main>
+
+  <button id="sheet-toggle" aria-label="Toggle panel">📋</button>
+  <footer id="buildbar"></footer>
+</div>
+
+<div id="worldmap" class="hidden"></div>
+
+<script src="js/vendor/three.min.js"></script>
+<script src="js/renderer3d.js"></script>
+<script src="js/game.js"></script>
+</body>
+</html>

@@ -245,11 +245,11 @@ function create(api) {
 
     scene = new T.Scene();
     scene.background = new T.Color(0x9fc3e8);
-    scene.fog = new T.Fog(0x9fc3e8, 26, 60);   // subtle depth haze, keeps town crisp
+    scene.fog = new T.Fog(0x9fc3e8, 20, 55);   // subtle depth haze, keeps town crisp
 
-    cam = new T.PerspectiveCamera(36, 1, 0.1, 100);
-    cam.position.set(14, 15, 14);          // low cinematic ~35° mobile-style view
-    cam.lookAt(0, 0.5, 0);
+    cam = new T.PerspectiveCamera(38, 1, 0.1, 100);
+    cam.position.set(8, 6.4, 10.2);          // close, low mobile-style view
+    cam.lookAt(0, 0.7, 0);
 
     hemi = new T.HemisphereLight(0xbcd6ff, 0x4a4238, 0.8);
     scene.add(hemi);
@@ -504,17 +504,45 @@ function create(api) {
     }
   }
 
-  // ---------- wandering survivors (parka-clad, walk between warm tiles) ----------
-  const PARKAS = [0xc94f4f, 0x4f79c9, 0x4fc98a, 0xc9a44f, 0x9a4fc9, 0x4fb8c9];
+  // ---------- wandering survivors (chibi parka folk, walk between warm tiles) ----------
+  const PARKAS = [0xf0731e, 0xd64545, 0x3f6fd0, 0x4a9e5c, 0x8a5fc0, 0x3fa8b8];
+  const FUR = 0xf3e9d4, SKIN = 0xf7cfa8, GEAR = 0x2e3448, LEGS = 0x2e7f8f;
   function makeWalker(i) {
     const c = PARKAS[i % PARKAS.length];
     const g = new T.Group();
-    const body = new T.Mesh(new T.CapsuleGeometry(.09, .14, 4, 8), lam(c));
-    body.position.y = .22; sh(body); g.add(body);
-    const head = new T.Mesh(new T.SphereGeometry(.075, 8, 8), lam(0xe8c49a));
-    head.position.y = .40; sh(head); g.add(head);
-    const hood = new T.Mesh(new T.SphereGeometry(.088, 8, 6, 0, Math.PI * 2, 0, Math.PI * .6), lam(c));
-    hood.position.y = .415; sh(hood); g.add(hood);
+    // chunky boots + teal legs
+    for (const s of [-1, 1]) {
+      g.add(bx(.10, .08, .14, GEAR, s * .055, .04, .01));                        // boot
+      const leg = new T.Mesh(new T.CapsuleGeometry(.035, .06, 4, 6), lam(LEGS));
+      leg.position.set(s * .055, .14, 0); sh(leg); g.add(leg);
+    }
+    // plump parka body
+    const body = new T.Mesh(new T.CapsuleGeometry(.11, .12, 4, 10), lam(c));
+    body.position.y = .30; sh(body); body.userData.part = 'body'; g.add(body);
+    // arms ending in dark mittens
+    for (const s of [-1, 1]) {
+      const arm = new T.Mesh(new T.CapsuleGeometry(.032, .10, 4, 6), lam(c));
+      arm.position.set(s * .135, .31, 0); arm.rotation.z = s * .28; sh(arm); g.add(arm);
+      const mitt = new T.Mesh(new T.SphereGeometry(.038, 8, 6), lam(GEAR));
+      mitt.position.set(s * .168, .215, 0); sh(mitt); g.add(mitt);
+    }
+    // backpack
+    g.add(bx(.15, .17, .08, GEAR, 0, .33, -.15));
+    // big head, skin face poking out of the hood
+    const head = new T.Mesh(new T.SphereGeometry(.105, 12, 10), lam(SKIN));
+    head.position.set(0, .50, .028); sh(head); head.userData.part = 'head'; g.add(head);
+    // hood dome (parka color) behind the face
+    const dome = new T.Mesh(new T.SphereGeometry(.125, 12, 10), lam(c));
+    dome.position.set(0, .515, -.028); dome.scale.set(1, 1.05, 1); sh(dome); dome.userData.part = 'dome'; g.add(dome);
+    // cream fur ring framing the face
+    const ring = new T.Mesh(new T.TorusGeometry(.088, .034, 8, 14), lam(FUR));
+    ring.position.set(0, .505, .078); sh(ring); ring.userData.part = 'hood'; g.add(ring);
+    // simple black oval eyes
+    for (const s of [-1, 1]) {
+      const eye = new T.Mesh(new T.SphereGeometry(.014, 6, 5), lam(0x141414));
+      eye.scale.set(1, 1.5, .6);
+      eye.position.set(s * .040, .515, .126); eye.userData.part = 'eye'; g.add(eye);
+    }
     g.userData = { tx: 0, tz: 0, pause: 0, speed: .45 + Math.random() * .3, phase: Math.random() * 6 };
     return g;
   }
@@ -694,8 +722,16 @@ function create(api) {
     cam.updateProjectionMatrix();
   }
 
+  // camera pulls in close early on and eases back as the warm zone grows
+  function updateCamera() {
+    const k = (11.5 + api.heatRadius() * 1.55) / 14.2;   // 14.2 = length of base offset
+    cam.position.set(8 * k, 6.4 * k, 10.2 * k);
+    cam.lookAt(0, 0.7, 0);
+  }
+
   function draw(now, dt) {
     fit();
+    updateCamera();
     updateTiles(dt);
     syncBuildings();
     syncPines();

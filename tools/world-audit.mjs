@@ -614,20 +614,21 @@ function checkWorld() {
 
 
 // ---------- faces mode: render ONLY the character faces ----------
-// A walker's face = head (full sphere, skin tone) + hood (partial sphere cap,
-// parka colored). Everything else in the world is skipped in this mode.
+// A walker's face = head (skin sphere) + hood dome (parka sphere) + fur ring
+// (torus) + eyes. Meshes carry userData.part tags. Everything else is skipped.
 function faceParts(w) {
-  let body = null, head = null, hood = null;
+  // walkers tag their meshes: userData.part = body | head | dome | hood | eye
+  const parts = { body: null, head: null, dome: null, hood: null, eyes: [] };
   for (const c of w.children) {
     if (!c.isMesh) continue;
-    const g = c.geometry;
-    if (g.type === 'capsule') body = c;
-    else if (g.type === 'sphere') {
-      const tl = g.params.thetaLength ?? Math.PI;
-      if (tl >= Math.PI - 1e-6) head = c; else hood = c;
-    }
+    const tag = c.userData && c.userData.part;
+    if (tag === 'body') parts.body = c;
+    else if (tag === 'head') parts.head = c;
+    else if (tag === 'dome') parts.dome = c;
+    else if (tag === 'hood') parts.hood = c;      // fur ring (torus)
+    else if (tag === 'eye') parts.eyes.push(c);
   }
-  return { body, head, hood };
+  return parts;
 }
 
 // front view of a (possibly partial) sphere: returns depth toward viewer, or null
@@ -643,27 +644,39 @@ function sphereFrontZ(mesh, sx, sy) {
   return mesh.position.z + Math.sqrt(r * r - rho2);
 }
 
+// front view of a fur-ring torus lying in the XY plane: depth toward viewer, or null
+function torusFrontZ(mesh, sx, sy) {
+  const p = mesh.geometry.params, R = p.radius, t = p.tube;
+  const lx = sx - mesh.position.x, ly = sy - mesh.position.y;
+  const d = Math.abs(Math.hypot(lx, ly) - R);
+  if (d > t) return null;
+  return mesh.position.z + Math.sqrt(t * t - d * d);
+}
+
 const ansi = hex => `\x1b[38;2;${(hex >> 16) & 255};${(hex >> 8) & 255};${hex & 255}m`;
 
 function facePortrait(parts) {
   const COLS = 40, ROWS = 18;
-  const X0 = -0.125, X1 = 0.125, Y0 = 0.295, Y1 = 0.525;   // face region, walker-local units
-  const layers = [[parts.hood, '#'], [parts.head, 'o']].filter(([m]) => m);
+  const X0 = -0.15, X1 = 0.15, Y0 = 0.36, Y1 = 0.66;   // face region, walker-local units
+  const layers = [
+    [parts.dome, '#', sphereFrontZ],
+    [parts.hood, '#', torusFrontZ],
+    [parts.head, 'o', sphereFrontZ],
+    ...parts.eyes.map(e => [e, 'x', sphereFrontZ]),
+  ].filter(([m]) => m);
   const lines = [];
   for (let r = 0; r < ROWS; r++) {
     const y = Y1 - (r + 0.5) * (Y1 - Y0) / ROWS;
     let line = '';
     for (let c = 0; c < COLS; c++) {
       const x = X0 + (c + 0.5) * (X1 - X0) / COLS;
-      let best = null, mark = ' ';
-      for (const [m, ch] of layers) {
-        const z = sphereFrontZ(m, x, y);
-        if (z !== null && (best === null || z > best)) { best = z; mark = ch; }
+      let best = null, mark = ' ', srcMesh = null;
+      for (const [m, ch, depthFn] of layers) {
+        const z = depthFn(m, x, y);
+        if (z !== null && (best === null || z > best)) { best = z; mark = ch; srcMesh = m; }
       }
-      if (opt.color && best !== null) {
-        const src = mark === '#' ? parts.hood.material.color : parts.head.material.color;
-        line += ansi(src.hex()) + mark + '\x1b[0m';
-      } else line += mark;
+      if (opt.color && best !== null) line += ansi(srcMesh.material.color.hex()) + mark + '\x1b[0m';
+      else line += mark;
     }
     lines.push(line);
   }
@@ -675,19 +688,23 @@ function checkFaces() {
   const faces = [];
   for (const [i, w] of wl.entries()) {
     const parts = faceParts(w);
-    if (!parts.head) err(`walker ${i} has no face: missing head (full-sphere skin mesh)`);
-    if (!parts.hood) err(`walker ${i} has no face: missing hood (partial-sphere cap)`);
+    if (!parts.head) err(`walker ${i} has no face: missing head (skin sphere)`);
+    if (!parts.dome) err(`walker ${i} has no face: missing hood dome (parka sphere)`);
+    if (!parts.hood) err(`walker ${i} has no face: missing fur ring (torus)`);
+    if (parts.eyes.length !== 2) err(`walker ${i} should have 2 eyes, has ${parts.eyes.length}`);
+    if (parts.head && parts.dome) {
+      const hr = parts.head.geometry.params.radius, dr = parts.dome.geometry.params.radius;
+      if (dr < hr) err(`walker ${i} dome radius ${dr} smaller than head radius ${hr}`);
+    }
     if (parts.head && parts.hood) {
-      const hr = parts.head.geometry.params.radius, qr = parts.hood.geometry.params.radius;
-      if (qr <= hr) err(`walker ${i} hood radius ${qr} does not cover head radius ${hr}`);
-      const tl = parts.hood.geometry.params.thetaLength;
-      if (tl < 0.3 * Math.PI || tl > 0.8 * Math.PI)
-        warn(`walker ${i} hood covers ${(tl / Math.PI).toFixed(2)}pi of the head — outside the 0.3-0.8pi sanity band`);
+      const p = parts.hood.geometry.params, ringOuter = p.radius + p.tube;
+      if (ringOuter < parts.head.geometry.params.radius)
+        err(`walker ${i} fur ring outer radius ${ringOuter} does not frame head radius ${parts.head.geometry.params.radius}`);
     }
     faces.push({ i, w, parts });
   }
-  if (wl.length && faces.every(f => f.parts.head && f.parts.hood))
-    ok(`all ${wl.length} walkers have a complete face (head + hood)`);
+  if (wl.length && faces.every(f => f.parts.head && f.parts.dome && f.parts.hood && f.parts.eyes.length === 2))
+    ok(`all ${wl.length} walkers have a complete face (head + dome + fur ring + eyes)`);
   return faces;
 }
 
@@ -744,7 +761,7 @@ if (opt.json) {
     console.log('walker  parka     skin      head   hood   position          state');
     for (const f of report.faces)
       console.log((`  ${String(f.walker).padEnd(6)}${(f.parka || '?').padEnd(10)}${(f.skin || '?').padEnd(10)}${String(f.headRadius).padEnd(7)}${String(f.hoodRadius).padEnd(7)}(${f.pos.x}, ${f.pos.z})`).padEnd(58) + f.state);
-    console.log("\nportraits:  '#' hood  ·  'o' face   (front view, walker-local)\n");
+    console.log("\nportraits:  '#' hood  ·  'o' face  ·  'x' eyes   (front view, walker-local)\n");
     for (const f of faces) {
       const parka = f.parts.body ? '#' + f.parts.body.material.color.getHexString() : '?';
       console.log(`walker ${f.i} — parka ${parka} @ (${f.w.position.x.toFixed(2)}, ${f.w.position.z.toFixed(2)})`);
