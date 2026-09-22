@@ -1,0 +1,7 @@
+# Android build artifacts
+android/.gradle/
+android/build/
+android/app/build/
+android/*.out
+android/*.err
+android/local.properties
