@@ -2,11 +2,18 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Emberhold — Survive the White</title>
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, user-scalable=no">
+<meta name="theme-color" content="#e3eaf6">
+<link rel="icon" href="data:,">
+<title>Emberhold — Giant Catch</title>
 <link rel="stylesheet" href="css/style.css">
+<link rel="stylesheet" href="css/showcase.css">
+<link rel="stylesheet" href="css/clashgame.css">
+<link rel="stylesheet" href="css/fishery.css">
+<link rel="stylesheet" href="css/app-shell.css">
 </head>
 <body>
+<div id="boot" role="status" aria-label="Loading"><div class="boot-card"><b>EMBERHOLD</b><em>GIANT CATCH</em><i class="boot-bar"><u></u></i></div></div>
 <div id="app">
   <header id="topbar">
     <div class="brand">❄️ <b>EMBERHOLD</b></div>
@@ -29,10 +36,27 @@
   <footer id="buildbar"></footer>
 </div>
 
-<div id="worldmap" class="hidden"></div>
+<div id="fishgame" class="hidden" role="dialog" aria-modal="true" aria-label="Ice fishing" tabindex="-1"></div>
+<div id="worldmap" class="hidden" role="dialog" aria-modal="true" aria-label="Frozen Frontier map" tabindex="-1"></div>
+<div id="fishery-mode" class="game-mode" aria-label="Giant fish fishery"></div>
+<div id="clash-mode" class="game-mode" aria-label="Icefield battle" hidden></div>
+<nav id="mode-nav" aria-label="Game areas" hidden>
+  <button type="button" data-mode="fishery" aria-pressed="true">🐟 Fishery</button>
+  <button type="button" data-mode="city" aria-pressed="false">🔥 City</button>
+  <button type="button" data-mode="clash" aria-pressed="false">⚔️ Clash</button>
+</nav>
 
 <script src="js/vendor/three.min.js"></script>
 <script src="js/renderer3d.js"></script>
 <script src="js/game.js"></script>
+<script src="js/clashgame.js"></script>
+<script src="js/fishery-sim.js"></script>
+<script src="js/fishery-gfx.js"></script>
+<script src="js/fishery-fx.js"></script>
+<script src="js/fishery-world.js"></script>
+<script src="js/fishery-view.js"></script>
+<script src="js/fishery-audio.js"></script>
+<script src="js/fishery-ui.js"></script>
+<script src="js/app-shell.js"></script>
 </body>
 </html>

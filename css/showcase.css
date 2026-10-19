@@ -1,0 +1,336 @@
+/* Landscape game presentation inspired by the supplied winter scene references.
+   All numbers, controls, hit targets and game state remain live HTML/Three.js. */
+:root {
+  --showcase-navy: #173a65;
+  --showcase-deep: #102e53;
+  --showcase-blue: #368ee5;
+  --showcase-sky: #a7dcff;
+  --showcase-cream: #f7fbff;
+  --showcase-orange: #ff8d2b;
+}
+
+html, body { width: 100%; height: 100%; }
+body {
+  font-family: "Trebuchet MS", "Segoe UI", system-ui, sans-serif;
+  background: #a7dcff;
+  color: var(--showcase-cream);
+}
+#app { position: relative; height: 100vh; height: 100dvh; overflow: hidden; }
+main { width: 100%; height: 100%; }
+#stage {
+  position: absolute; inset: 0; padding: 0; overflow: hidden;
+  background: linear-gradient(#7bc0f6 0%, #c9e8ff 52%, #f4faff 100%);
+}
+#game {
+  display: block; width: 100%; height: 100%; max-width: none; max-height: none;
+  border-radius: 0; box-shadow: none;
+}
+#stage::after {
+  inset: 0; border-radius: 0;
+  background: linear-gradient(180deg, rgba(45, 117, 190, .11), transparent 22%, transparent 70%, rgba(28, 74, 121, .16));
+}
+
+/* Town HUD and three primary actions. */
+#topbar {
+  position: absolute; top: max(9px, env(safe-area-inset-top)); left: 50%; right: auto;
+  width: min(88vw, 1020px); max-width: none; transform: translateX(-50%);
+  align-items: stretch; gap: 5px; z-index: 12;
+}
+#resbar {
+  width: 100%; max-width: 100%; padding: 8px 14px;
+  gap: 7px 15px; justify-content: space-around; flex-wrap: wrap;
+  background: rgba(23, 54, 94, .94); border: 1px solid rgba(213, 235, 255, .22);
+  border-radius: 22px; box-shadow: 0 9px 0 rgba(19, 56, 103, .14), 0 16px 30px rgba(9, 45, 94, .15);
+}
+.res-pill { font-size: clamp(11px, 1.25vw, 17px); gap: 5px; }
+.res-pill .ric { font-size: 1.55em; }
+.res-pill .val { font-size: 1.15em; }
+.res-pill .rate { font-size: .68em; }
+#envbar { width: 100%; max-width: 100%; gap: 4px; }
+.env-pill {
+  white-space: nowrap; padding: 3px 9px; font-size: clamp(9px, .83vw, 12px);
+  background: rgba(23, 54, 94, .82); border: 1px solid rgba(210, 235, 255, .16);
+  color: #eff8ff;
+}
+.env-pill.storm { background: #bde5ff; color: #12365c; }
+
+#buildbar {
+  position: absolute; bottom: calc(17px + env(safe-area-inset-bottom)); left: 50%;
+  width: min(96vw, 1000px); max-width: none; gap: 8px; z-index: 15;
+}
+#mainbtns { width: 100%; justify-content: center; gap: clamp(10px, 2vw, 26px); }
+.big-btn {
+  min-width: clamp(130px, 17vw, 242px); min-height: clamp(52px, 10vh, 88px);
+  justify-content: center; gap: clamp(6px, 1vw, 14px); padding: 10px 18px;
+  border-radius: 18px; color: white; font-size: clamp(15px, 2vw, 27px);
+  font-weight: 900; letter-spacing: .03em; text-shadow: 0 1px 1px rgba(23, 51, 91, .17);
+  box-shadow: 0 7px 0 rgba(20, 62, 109, .26), 0 14px 25px rgba(28, 76, 133, .16);
+}
+.big-btn i { font-size: 1.28em; }
+.b-build { background: linear-gradient(#45a9fc, #247bdc); }
+.b-heroes { background: linear-gradient(#a46df5, #7041d5); }
+.b-map { background: linear-gradient(#42c988, #189b67); }
+#buildpalette {
+  max-width: 96vw; max-height: 37vh; overflow: auto; gap: 6px;
+  background: rgba(21, 54, 98, .96); border: 1px solid rgba(213, 235, 255, .3);
+  box-shadow: 0 14px 30px rgba(12, 49, 97, .22);
+}
+.build-card { flex: 0 0 auto; background: rgba(255,255,255,.09); }
+.build-card.selected { background: rgba(255, 154, 60, .18); }
+
+#toasts { top: 100px; z-index: 20; }
+.toast {
+  border: 1px solid rgba(235, 247, 255, .55); border-radius: 18px;
+  background: rgba(17, 47, 86, .96); box-shadow: 0 8px 24px rgba(17, 47, 86, .23);
+}
+.toast.raid-toast { display: flex; align-items: center; gap: 12px; max-width: 680px; }
+.raid-result-icon { font-size: 34px; }
+.raid-result-copy { display: grid; text-align: left; gap: 3px; }
+.raid-result-copy strong { font-size: 17px; }
+
+/* Full-screen live panels. The art and controls are separate, so buttons remain real. */
+#sidepanel {
+  position: fixed; inset: 0; z-index: 28; width: 100vw; height: 100vh; height: 100dvh;
+  max-height: none; margin: 0; padding: 0; border: 0; border-radius: 0;
+  overflow: auto; background: var(--showcase-deep); transform: translateX(102%);
+  transition: transform .22s ease;
+  box-shadow: none;
+}
+#sidepanel.open { transform: translateX(0); }
+#sidepanel::before { display: none; }
+#panel-body { min-height: 100%; }
+#sheet-toggle {
+  display: flex; position: fixed; top: max(15px, env(safe-area-inset-top)); right: max(15px, env(safe-area-inset-right));
+  bottom: auto; z-index: 45; width: 44px; height: 44px; border-radius: 12px;
+  color: #fff; font-size: 22px; background: rgba(20, 57, 100, .89);
+  border: 1px solid rgba(220, 240, 255, .4); box-shadow: 0 5px 12px rgba(13, 47, 91, .22);
+}
+#sidepanel h2, #sidepanel h3, #worldmap h2, #worldmap h3 { color: white; }
+#sidepanel p { color: #dcecff; }
+.screen-art {
+  background-color: #9ed7fa; background-repeat: no-repeat;
+  background-size: cover; background-position: center;
+}
+.scene-panel .scene-landscape, .scene-panel .scene-illustration, .scene-panel .scene-survivor,
+.scene-panel .scene-defenders { display: none; }
+.scene-panel--furnace { background-image: url('../assets/scenes/furnace.png'); background-position: 43% center; }
+.scene-panel--hero { background-image: url('../assets/scenes/hero.png'); background-position: 34% center; }
+.scene-panel--raid { background-image: url('../assets/scenes/raid.png'); background-position: 43% center; }
+.scene-panel--fishery { background-image: url('../assets/scenes/fishing.png'); background-position: 45% center; }
+.scene-panel--tent, .scene-panel--sawmill, .scene-panel--coalmine,
+.scene-panel--hunter, .scene-panel--clinic, .scene-panel--steelworks,
+.scene-panel--workshop, .scene-panel--barracks, .scene-panel--watchtower {
+  background-image: url('../assets/scenes/hut.png'); background-position: 46% center;
+}
+.screen-controls {
+  color: #f9fcff; background: linear-gradient(145deg, #244d81, #15345d 86%);
+  box-shadow: -8px 0 36px rgba(12, 49, 96, .16);
+}
+.detail-view { display: grid; grid-template-columns: minmax(0, 60%) minmax(0, 40%); min-height: 100vh; min-height: 100dvh; }
+.detail-scene { min-height: 100vh; min-height: 100dvh; }
+.detail-card {
+  min-width: 0; height: 100vh; height: 100dvh; overflow-y: auto;
+  padding: clamp(22px, 5vh, 65px) clamp(18px, 3.2vw, 55px) 30px;
+}
+.detail-header { display: flex; align-items: center; gap: 14px; margin: 0 0 12px; }
+.detail-header h2 { text-align: left !important; font-size: clamp(28px, 3.5vw, 62px) !important; line-height: 1; text-transform: uppercase; }
+.detail-icon { display: grid; place-items: center; flex: 0 0 auto; width: 56px; height: 56px;
+  border-radius: 16px; background: rgba(222, 239, 255, .16); font-size: 34px; }
+.detail-level { color: #bfdcff !important; font-size: clamp(14px, 1.6vw, 25px) !important; font-weight: 800; letter-spacing: .1em; }
+.detail-description { margin: 15px 0; font-size: clamp(13px, 1.25vw, 19px) !important; }
+.detail-level-track { height: 15px; margin: 14px 0 18px; overflow: hidden; border-radius: 99px; background: #3c638e; }
+.detail-level-fill { display: block; height: 100%; border-radius: inherit; background: linear-gradient(90deg, #ffd56a, #ff872b); }
+.detail-stats { display: grid; gap: 4px; }
+.stat-row { background: rgba(205, 228, 255, .13); color: white; font-size: clamp(12px, 1vw, 17px); }
+.stat-row .k { color: #e0f0ff; }
+.btn {
+  min-height: 45px; border-radius: 14px; padding: 10px 14px;
+  background: linear-gradient(#ffa044, #ff7621); box-shadow: 0 5px 0 #b85221;
+  color: white; font-size: clamp(13px, 1.2vw, 18px); font-weight: 900;
+}
+.btn.secondary { background: linear-gradient(#e0efff, #bad8f7); color: #19466f; box-shadow: 0 5px 0 #7799be; }
+.btn.danger { background: linear-gradient(#ff8178, #e35757); box-shadow: 0 5px 0 #a6383b; }
+.btn.small { min-height: 34px; padding: 5px 12px; }
+.btn:focus-visible, .big-btn:focus-visible, .build-card:focus-visible,
+.hero-card:focus-visible, #sheet-toggle:focus-visible { outline: 3px solid white; outline-offset: 3px; }
+.detail-actions, .upgrade-block, .worker-assignment, .detail-minigame { margin: 15px 0; }
+.upgrade-block { padding: 13px; border: 1px solid rgba(218,239,255,.25); border-radius: 15px; background: rgba(255,255,255,.07); }
+.upgrade-block h3, .worker-assignment h3 { margin: 0 0 8px !important; font-size: 17px !important; }
+.upgrade-costs { display: flex; flex-wrap: wrap; gap: 6px; }
+.upgrade-cost { padding: 5px 9px; border-radius: 8px; background: rgba(255,255,255,.13); font-size: 13px; }
+.upgrade-cost.unaffordable { color: #ffc2bd; }
+.upgrade-button { margin-top: 12px; }
+.worker-stepper { display: flex; align-items: center; gap: 8px; }
+.worker-stepper .btn { margin: 0; }
+.worker-count { min-width: 55px; text-align: center; font-weight: 900; }
+.detail-demolish { opacity: .8; }
+
+/* Heroes, missions and raids use the same art/control split as the references. */
+.panel-screen--heroes { min-height: 100vh; min-height: 100dvh; }
+.panel-back { position: fixed; top: 15px; left: 16px; z-index: 46; width: auto; margin: 0; }
+.heroes-view { position: relative; min-height: 100vh; min-height: 100dvh; }
+.hero-spotlight { display: grid; grid-template-columns: minmax(0, 60%) minmax(0, 40%); min-height: 100vh; min-height: 100dvh; }
+.hero-scene { min-height: 100vh; min-height: 100dvh; }
+.hero-spotlight-card { min-width: 0; padding: clamp(100px, 17vh, 180px) clamp(20px, 3vw, 55px) 150px; overflow-y: auto; }
+.hero-role { color: #aee5ff; font-weight: 900; font-size: 15px; letter-spacing: .12em; }
+.hero-spotlight-card h4 { margin: 8px 0; color: white; font-size: clamp(34px, 4vw, 70px); text-transform: uppercase; line-height: 1; }
+.hero-spotlight-card p { font-size: clamp(14px, 1.35vw, 20px) !important; }
+.heroes-head { position: absolute; right: 6%; top: 4%; width: 33%; z-index: 2; display: flex; align-items: center; justify-content: space-between; gap: 9px; }
+.heroes-head h3 { margin: 0 !important; font-size: clamp(17px, 1.7vw, 24px) !important; white-space: nowrap; }
+.heroes-head .btn { flex: 0 0 auto; min-height: 38px; padding: 7px 10px; font-size: clamp(10px, 1vw, 14px); white-space: nowrap; }
+.heroes-training-note { display: none; }
+.mission-list { display: grid; gap: 8px; margin-top: 16px; }
+.mission-card { display: flex; align-items: center; gap: 12px; text-align: left; margin: 0; background: rgba(199, 225, 255, .15); box-shadow: none; }
+.mission-card:hover { background: rgba(199, 225, 255, .28); }
+.mission-icon { font-size: 26px; }
+.mission-copy { display: grid; flex: 1; gap: 3px; }
+.mission-copy small { color: #bddbfb; }
+.mission-time { color: #ffd293; }
+.hero-roster { position: absolute; bottom: 20px; right: 3%; width: 34%; z-index: 3; display: flex; gap: 8px; }
+.hero-card { flex: 1; min-width: 0; flex-direction: column; justify-content: center; gap: 2px;
+  padding: 10px 5px; border: 2px solid rgba(218,239,255,.25); border-radius: 14px;
+  background: rgba(169, 211, 250, .2); text-align: center; cursor: pointer; }
+.hero-card.selected { border-color: #fff; background: rgba(200,230,255,.35); }
+.hero-card .hicon { font-size: 30px; }
+.hero-card-copy { display: grid; }
+.hero-card .hname { font-size: 12px; }
+.hero-card .hdesc { font-size: 10px; }
+.raid-view { display: grid; grid-template-columns: minmax(0, 58%) minmax(0, 42%); min-height: 360px; }
+.raid-scene { min-height: 360px; }
+.raid-card { padding: 25px; }
+.raid-card h3 { font-size: clamp(22px, 2.3vw, 38px) !important; margin: 0 0 8px !important; }
+.raid-readiness { padding: 10px; border-radius: 12px; margin: 12px 0; font-weight: 900; }
+.raid-readiness.ready { background: rgba(67,204,119,.2); color: #9bf0b4; }
+.raid-readiness.at-risk { background: rgba(255,142,89,.18); color: #ffc89e; }
+
+/* Home overview is a readable dashboard when the clipboard button is opened. */
+.panel-screen--home { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; padding: 64px 24px 24px; }
+.panel-screen--home > * { min-width: 0; }
+.panel-screen--home .home-view, .panel-screen--home .quest-view,
+.panel-screen--home .research-view, .panel-screen--home .survival-time {
+  padding: 22px; border-radius: 20px; background: rgba(194,223,255,.12);
+}
+.panel-screen--home .home-view h2 { font-size: 30px !important; }
+.panel-screen--home .heroes-view { display: none; }
+.panel-screen--home .raid-view { grid-column: 1 / -1; }
+.panel-screen--home .quest-view { max-height: 58vh; overflow-y: auto; }
+.panel-screen--home > .btn.danger { align-self: start; }
+
+/* Fishing is a true play screen: scene art underneath live timing and buttons. */
+#fishgame { z-index: 50; display: block; padding: 0; overflow: hidden; background: #9cdbff; }
+.fg-screen { position: relative; width: 100%; height: 100vh; height: 100dvh; overflow: hidden; }
+.fg-scene { position: absolute; inset: 0; background-image: url('../assets/scenes/fishing.png'); background-position: center; }
+.fg-fisher, .fg-ice { display: none; }
+.fg-header { position: absolute; z-index: 2; top: max(15px, env(safe-area-inset-top)); left: 50%;
+  width: min(48vw, 640px); transform: translateX(-50%); text-align: center; }
+.fg-title { color: white; font-size: clamp(31px, 5vw, 72px); text-shadow: 0 3px 6px rgba(28,78,135,.22); line-height: 1.1; }
+.fg-bar { width: 100%; height: 23px; margin-top: 10px; background: #30567e; border: 5px solid #30567e; }
+.fg-controls { position: absolute; z-index: 2; bottom: max(25px, env(safe-area-inset-bottom)); right: 4%;
+  display: grid; gap: 13px; justify-items: center; padding: 0; background: none; box-shadow: none; }
+.fg-hint { padding: 8px 14px; border-radius: 15px; background: rgba(24,62,104,.82); text-align: center; }
+.fg-btns { gap: 18px; }
+.fg-btn { width: clamp(84px, 11vw, 138px); box-shadow: 0 7px 0 rgba(31,57,87,.3); }
+.fg-cancel { background: linear-gradient(#63798f, #415970); }
+.fg-reel { background: linear-gradient(#56cc6c, #238b52); }
+
+/* The frontier remains a selectable 12-site map over illustrated ice islands. */
+#worldmap { z-index: 55; display: block; padding: 0; background: #51b5e8; overflow: hidden; }
+.wm-screen { display: flex; flex-direction: column; width: 100%; height: 100vh; height: 100dvh; }
+.wm-head { flex: 0 0 auto; width: 100%; min-height: 62px; margin: 0; padding: 8px max(16px, env(safe-area-inset-right));
+  display: flex; justify-content: space-between; gap: 12px; background: rgba(20,52,93,.94); }
+.wm-head h2 { font-size: clamp(22px, 2.7vw, 43px); }
+.wm-stats { color: #deefff; font-size: clamp(12px, 1.1vw, 18px); }
+.wm-close { width: auto; margin: 0; }
+.wm-layout { display: grid; grid-template-columns: minmax(0, 73%) minmax(0, 27%); flex: 1; min-height: 0; }
+.wm-field {
+  width: 100%; height: 100%; min-height: 0; aspect-ratio: auto; overflow: hidden;
+  border-radius: 0; box-shadow: none;
+  background-image: url('../assets/scenes/frontier.png'); background-color: #62bde9;
+  background-position: center; background-size: cover;
+}
+.wm-water, .wm-home { display: none; }
+.wm-info-card { display: grid; align-content: start; gap: 13px; min-width: 0; padding: clamp(18px, 3vw, 50px); overflow-y: auto; }
+.wm-info-card h3 { font-size: clamp(24px, 3vw, 50px); line-height: 1; text-transform: uppercase; }
+.wm-info-card p { color: #dceeff; line-height: 1.4; }
+.wm-info-stat { display: flex; justify-content: space-between; gap: 10px; padding: 10px 0; border-bottom: 1px solid rgba(228,243,255,.2); }
+.wm-info-stat strong { color: #fff; }
+.wm-legend { display: flex; flex-wrap: wrap; gap: 7px; }
+.wm-legend span { padding: 6px 9px; border-radius: 9px; background: rgba(255,255,255,.12); }
+.wm-node {
+  width: clamp(62px, 7.8vw, 112px); min-height: 58px; padding: 5px; line-height: 1.18;
+  color: #163c68; background: rgba(252,253,255,.94); border: 2px solid #b9e7ff;
+  border-radius: 14px; font-size: clamp(8px, .88vw, 13px);
+  box-shadow: 0 5px 13px rgba(13,75,141,.2);
+}
+.wm-node .wm-island { display: block; font-size: 18px; line-height: 1; }
+.wm-node .ni { font-size: inherit; }
+.wm-node-name { display: block; margin: 2px 0; }
+.wm-node small { display: block; font-size: .85em; }
+.wm-node.locked { background: rgba(234,244,252,.86); border-color: rgba(119,159,198,.7); color: #3d6286; }
+.wm-node.active { background: #fff4e7; }
+.wm-node.done { background: #effff3; }
+.wm-dot { width: 5px; height: 5px; }
+
+@media (max-height: 600px) and (min-aspect-ratio: 5/4) {
+  #topbar { width: min(84vw, 900px); gap: 2px; }
+  #resbar { padding: 5px 10px; gap: 3px 10px; border-radius: 14px; }
+  .res-pill { font-size: 10px; }
+  .res-pill .ric { font-size: 15px; }
+  #envbar { gap: 2px; }
+  .env-pill { padding: 2px 6px; font-size: 9px; }
+  #buildbar { bottom: 9px; }
+  .big-btn { min-height: 48px; min-width: 125px; padding: 7px 14px; }
+  #toasts { top: 70px; }
+  .detail-card { padding-top: 22px; }
+  .detail-header h2 { font-size: 26px !important; }
+  .detail-description { margin: 8px 0; }
+  .hero-spotlight-card { padding-top: 80px; padding-bottom: 88px; }
+  .heroes-head { top: 13px; }
+  .hero-roster { bottom: 10px; }
+  .hero-card { padding: 4px; }
+  .hero-card .hicon { font-size: 20px; }
+  .hero-card .hname { font-size: 10px; }
+  .fg-title { font-size: 30px; }
+  .fg-bar { height: 17px; }
+  .fg-btn { width: 75px; font-size: 24px; }
+  .fg-btn span { font-size: 11px; }
+  .fg-hint { font-size: 12px; }
+  .wm-head { min-height: 45px; padding: 4px 12px; }
+  .wm-node { width: 56px; min-height: 47px; padding: 3px; font-size: 8px; }
+  .wm-node .wm-island { font-size: 14px; }
+  .wm-info-card { padding: 14px; font-size: 12px; }
+  .wm-info-card h3 { font-size: 22px; }
+}
+
+/* Browser portrait remains playable; the Android shell opens in landscape. */
+@media (max-aspect-ratio: 4/5) {
+  #topbar { left: 8px; right: 8px; width: auto; transform: none; }
+  #resbar { flex-wrap: wrap; padding: 8px; border-radius: 16px; }
+  .res-pill { font-size: 12px; }
+  #envbar { flex-wrap: wrap; }
+  #toasts { top: 162px; }
+  #buildbar { bottom: calc(15px + env(safe-area-inset-bottom)); }
+  #mainbtns { gap: 7px; }
+  .big-btn { min-width: 0; flex: 1; min-height: 52px; padding: 7px 8px; font-size: 12px; }
+  #sheet-toggle { top: auto; bottom: calc(86px + env(safe-area-inset-bottom)); }
+  .detail-view, .hero-spotlight, .raid-view { display: block; }
+  .detail-scene, .hero-scene { min-height: 0; height: 34vh; }
+  .detail-card, .hero-spotlight-card { height: auto; min-height: 66vh; padding: 24px 18px 50px; overflow: visible; }
+  .hero-spotlight-card { padding-bottom: 125px; }
+  .heroes-head { position: relative; width: auto; top: auto; right: auto; padding: 15px; background: var(--showcase-deep); }
+  .hero-roster { width: 94%; right: 3%; bottom: 10px; }
+  .panel-screen--home { display: block; padding: 65px 12px 20px; }
+  .panel-screen--home > * { margin-bottom: 12px; }
+  .raid-scene { min-height: 0; height: 230px; }
+  .fg-scene { inset: 0 0 35%; background-position: 42% center; }
+  .fg-header { width: 86%; }
+  .fg-controls { left: 0; right: 0; bottom: 22px; }
+  .fg-btn { width: 90px; }
+  #worldmap { overflow: auto; }
+  .wm-screen { height: auto; min-height: 100vh; }
+  .wm-head { flex-wrap: wrap; }
+  .wm-layout { display: block; }
+  .wm-field { height: auto; aspect-ratio: 1; }
+  .wm-info-card { padding: 18px; }
+  .wm-node { width: clamp(58px, 17vw, 75px); }
+}

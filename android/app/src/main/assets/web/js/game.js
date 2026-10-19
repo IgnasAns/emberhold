@@ -174,7 +174,10 @@ function load() {
     if (!raw) return false;
     const d = JSON.parse(raw);
     if (!d || !Array.isArray(d.tiles) || d.tiles.length !== GRID * GRID) return false;
-    S = Object.assign(freshState(), d);
+    const base = freshState();
+    const defaultResources = { ...base.res };
+    S = Object.assign(base, d);
+    S.res = Object.assign(defaultResources, d.res || {}); // add resources introduced by newer saves
     return true;
   } catch (e) { return false; }
 }
@@ -361,9 +364,7 @@ function tick(dt) {
 
   // --- resources ---
   const r = computeRates();
-  S.res.wood = Math.max(0, S.res.wood + r.wood * dt);
-  S.res.coal = Math.max(0, S.res.coal + r.coal * dt);
-  S.res.food = Math.max(0, S.res.food + r.food * dt);
+  for (const k of Object.keys(r)) S.res[k] = Math.max(0, (S.res[k] || 0) + r[k] * dt);
 
   // --- furnace flameout / relight ---
   if (S.furnaceOn && S.res.coal <= 0) {
@@ -437,14 +438,14 @@ function tick(dt) {
       S.raid.won = (S.raid.won || 0) + 1;
       const w = 15 + 5 * S.raid.count, c = 8 + 3 * S.raid.count;
       S.res.wood += w; S.res.coal += c;
-      toast(`⚔️ Frostfang raiders <b>repelled!</b> (🛡️${def.toFixed(0)} vs ${str}) Spoils: +${w}🪵 +${c}🪨`);
+      toast(`<span class="raid-result-icon" aria-hidden="true">🛡️</span><span class="raid-result-copy"><strong>Frostfang raiders repelled!</strong><span>Defense ${def.toFixed(0)} vs attack ${str} · Spoils: +${w}🪵 +${c}🪨</span></span>`, 'raid-toast raid-toast--won');
     } else {
       const lost = {};
       for (const k of ['wood', 'coal', 'food']) { lost[k] = Math.floor(S.res[k] * 0.2); S.res[k] -= lost[k]; }
       let extra = '';
       if (S.guards > 0) { S.guards--; extra = ' A guard fell defending the gates.'; }
       S.sick = Math.min(S.pop - 1, S.sick + 1.5);
-      toast(`⚔️ <b>Frostfang raid!</b> They plundered ${lost.wood}🪵 ${lost.coal}🪨 ${lost.food}🍖.${extra} Build Watchtowers!`, 'warn');
+      toast(`<span class="raid-result-icon" aria-hidden="true">⚔️</span><span class="raid-result-copy"><strong>Frostfang raid!</strong><span>Lost ${lost.wood}🪵 ${lost.coal}🪨 ${lost.food}🍖.${extra} Build Watchtowers!</span></span>`, 'warn raid-toast raid-toast--lost');
     }
   }
 
@@ -566,7 +567,8 @@ function castLine() {
   if (S.fishing) return;
   const ft = fisheryTile();
   if (!ft) { toast('🎣 Build a Fishery first!', 'warn'); return; }
-  S.fishing = { phase:'wait', until: S.playT + 2.5 + Math.random() * 3.5, x: ft.x, y: ft.y };
+  const dur = 2.5 + Math.random() * 3.5;
+  S.fishing = { phase:'wait', until: S.playT + dur, dur, x: ft.x, y: ft.y };
   toast('🎣 Line cast through the ice… watch for a bite!');
 }
 function hookFish() {
@@ -814,8 +816,11 @@ function draw(now, dt) {
 
 // ================= UI =================
 let selected = null;     // {x,y} of selected building tile
+let heroFocus = 'asha';  // visual focus in the hero roster; never saved
+let panelMode = 'home';   // home or heroes; presentation only
 let buildMode = null;    // building type being placed
 let mapOpen = false;     // world map overlay visible
+let worldMapKey = '', mapOpener = null, mapFocusOnOpen = false;
 let paletteOpen = false; // build palette expanded above the main buttons
 
 const resbar = document.getElementById('resbar');
@@ -823,6 +828,7 @@ const envbar = document.getElementById('envbar');
 const buildbar = document.getElementById('buildbar');
 const panelBody = document.getElementById('panel-body');
 const toastsEl = document.getElementById('toasts');
+const fishgameEl = document.getElementById('fishgame');
 
 // ---------- Mobile bottom sheet (only affects ≤900px screens) ----------
 const sidepanel = document.getElementById('sidepanel');
@@ -843,6 +849,55 @@ function toast(html, cls) {
   setTimeout(() => el.classList.add('fade'), 3800);
   setTimeout(() => el.remove(), 4500);
   while (toastsEl.children.length > 4) toastsEl.firstChild.remove();
+}
+
+// ---------- Ice fishing overlay ----------
+let fgKey = '', fgFill = null, fgOpener = null;
+function renderFishgame() {
+  const f = S.fishing;
+  if (!f) {
+    if (fgKey !== 'off') {
+      fgKey = 'off'; fgFill = null;
+      fishgameEl.classList.add('hidden'); fishgameEl.innerHTML = '';
+      const opener = fgOpener; fgOpener = null;
+      if (opener && opener.focus) opener.focus();
+    }
+    return;
+  }
+  const bite = f.phase === 'bite';
+  const remain = Math.max(0, f.until - S.playT);
+  const pct = Math.max(0, Math.min(1, bite ? remain / 2 : 1 - remain / (f.dur || 6)));
+  const key = bite ? 'bite' : 'wait';
+  if (key !== fgKey) {   // rebuild the static DOM only on phase change (never mid-click)
+    if (fgKey === 'off') fgOpener = document.activeElement || null;
+    fgKey = key;
+    fishgameEl.classList.remove('hidden');
+    fishgameEl.innerHTML = `
+      <section class="fg-screen fg-screen--${key}" aria-labelledby="fg-title">
+        <header class="fg-header"><h2 id="fg-title" class="fg-title">ICE FISHING</h2>
+          <div class="fg-bar" role="progressbar" aria-label="Time until the next fishing phase" aria-valuemin="0" aria-valuemax="100"><div class="fg-fill ${bite ? 'bite' : ''}"></div></div></header>
+        <div class="fg-scene screen-art" aria-hidden="true">
+          <div class="fg-fisher scene-illustration scene-illustration--angler"></div>
+          <div class="fg-ice"><div class="fg-hole"><span class="fg-water"></span><span class="fg-fish">🐟</span><span class="fg-float"></span></div></div>
+        </div>
+        <div class="fg-controls screen-controls">
+          <div class="fg-hint" role="status" aria-live="polite">${bite ? '❗ BITE! Tap REEL now!' : 'Waiting for a bite…'}</div>
+          <div class="fg-btns">
+            <button class="fg-btn fg-cancel" data-action="fish-cancel" aria-label="Cancel fishing">✕<span>CANCEL</span></button>
+            <button class="fg-btn fg-reel ${bite ? 'pulse' : ''}" data-action="fish-hook"
+              aria-label="${bite ? 'Reel in now to catch the fish' : 'Reel early and end this attempt'}">⬆<span>REEL</span></button>
+          </div>
+        </div>
+      </section>`;
+    fgFill = fishgameEl.querySelector ? fishgameEl.querySelector('.fg-fill') : null;
+    const focusTarget = fishgameEl.querySelector ? fishgameEl.querySelector(bite ? '.fg-reel' : '.fg-cancel') : null;
+    if (focusTarget && focusTarget.focus) focusTarget.focus();
+  }
+  if (fgFill) fgFill.style.width = Math.round(pct * 100) + '%';
+  if (fishgameEl.querySelector) {
+    const bar = fishgameEl.querySelector('.fg-bar');
+    if (bar) bar.setAttribute('aria-valuenow', String(Math.round(pct * 100)));
+  }
 }
 
 function renderTopbar() {
@@ -924,6 +979,19 @@ function tryPlace(x, y) {
 }
 
 // ---------- Side panel ----------
+function setPanelMarkup(markup) {
+  const active = document.activeElement;
+  const prior = panelBody.contains && active && panelBody.contains(active) && active.dataset
+    ? { action: active.dataset.action, hero: active.dataset.hero, mission: active.dataset.mission, id: active.dataset.id }
+    : null;
+  panelBody.innerHTML = markup;
+  if (prior && prior.action && panelBody.querySelectorAll) {
+    const match = [...panelBody.querySelectorAll('[data-action]')].find(el =>
+      el.dataset.action === prior.action && el.dataset.hero === prior.hero &&
+      el.dataset.mission === prior.mission && el.dataset.id === prior.id);
+    if (match && !match.disabled && match.focus) match.focus();
+  }
+}
 function renderPanel() {
   if (!selected) { renderDefaultPanel(); return; }
   const t = tile(selected.x, selected.y);
@@ -936,24 +1004,38 @@ function renderPanel() {
   const ws = workerScale();
   const eff = ((b.workers || 0) * ws).toFixed(1);
 
-  let html = `<h2>${def.icon} ${def.name} <small style="color:var(--dim)">Lv.${b.level}</small></h2>`;
+  let html = `<section class="detail-view detail-view--building detail-view--${b.type}" aria-labelledby="detail-title">
+    <div class="detail-scene screen-art scene-panel scene-panel--${b.type}" aria-hidden="true">
+      <div class="scene-landscape"></div><div class="scene-illustration scene-illustration--${b.type}"></div><div class="scene-survivor"></div>
+    </div>
+    <div class="detail-card screen-controls">
+      <header class="detail-header"><span class="detail-icon" aria-hidden="true">${def.icon}</span>
+        <div><h2 id="detail-title">${def.name}</h2><p class="detail-level">LEVEL ${b.level} OF ${maxLvl}</p></div></header>
+      <div class="detail-level-track" role="progressbar" aria-label="${def.name} level" aria-valuemin="1" aria-valuemax="${maxLvl}" aria-valuenow="${b.level}">
+        <span class="detail-level-fill" style="width:${100 * b.level / maxLvl}%"></span></div>`;
 
   if (isFurnace) {
     const burn = (FURNACE.baseBurn + FURNACE.burnPerLevel * (b.level - 1)) * (heroHome('asha') ? 1 - 0.15 * buffScale() : 1);
-    html += `<p>The heart of Emberhold. Its heat melts the snow — keep it fed with coal or your people freeze.</p>
+    html += `<p class="detail-description">The heart of Emberhold. Its heat melts the snow — keep it fed with coal or your people freeze.</p>
+      <div class="detail-stats">
       <div class="stat-row"><span class="k">Status</span><span class="v ${S.furnaceOn ? 'good' : 'bad'}">${S.furnaceOn ? '🔥 Burning' : '🧊 OUT'}</span></div>
       <div class="stat-row"><span class="k">Heat radius</span><span class="v">${heatRadius()} tiles</span></div>
-      <div class="stat-row"><span class="k">Coal burn</span><span class="v bad">-${burn.toFixed(2)}/s</span></div>
-      <button class="btn secondary" data-action="toggle-furnace">${S.furnaceOn ? 'Douse (save coal)' : 'Relight (needs 1+ coal)'}</button>
-      <button class="btn ${S.overdrive ? 'danger' : 'secondary'}" data-action="overdrive">${S.overdrive ? '🛑 Overdrive ON (+1 radius, 2× coal) — tap to stop' : '🔥 Overdrive: +1 heat radius, 2× coal burn'}</button>`;
+      <div class="stat-row"><span class="k">Coal burn</span><span class="v bad">-${burn.toFixed(2)}/s</span></div></div>
+      <div class="detail-actions detail-actions--furnace">
+        <button class="btn secondary" data-action="toggle-furnace">${S.furnaceOn ? 'Douse (save coal)' : 'Relight (needs 1+ coal)'}</button>
+        <button class="btn ${S.overdrive ? 'danger' : 'secondary'}" data-action="overdrive">${S.overdrive ? '🛑 Overdrive ON (+1 radius, 2× coal) — tap to stop' : '🔥 Overdrive: +1 heat radius, 2× coal burn'}</button>
+      </div>`;
   } else {
-    html += `<p>${def.desc}</p>
-      <div class="stat-row"><span class="k">Status</span><span class="v ${frozen ? 'bad' : 'good'}">${frozen ? '❄️ Frozen (no heat)' : '✅ Warm'}</span></div>`;
+    html += `<p class="detail-description">${def.desc}</p>
+      <div class="detail-stats"><div class="stat-row"><span class="k">Status</span><span class="v ${frozen ? 'bad' : 'good'}">${frozen ? '❄️ Frozen (no heat)' : '✅ Warm'}</span></div></div>`;
     if (def.slots) {
-      html += `<div class="worker-row"><span>👷 Workers</span>
-        <span><button class="btn small secondary" data-action="worker-minus">−</button>
-        <b>${b.workers}</b> <small style="color:var(--dim)">(${eff} active)</small>
-        <button class="btn small secondary" data-action="worker-plus">+</button></span></div>`;
+      html += `<section class="worker-assignment" aria-label="Assign workers to ${def.name}">
+        <h3>👷 Assign workers</h3><p class="worker-availability">${Math.max(0, healthy() - assignedTotal())} available · ${eff} effective at this building</p>
+        <div class="worker-row"><span>Workers</span><div class="worker-stepper">
+          <button class="btn small secondary" data-action="worker-minus" aria-label="Remove one worker from ${def.name}" ${b.workers === 0 ? 'disabled' : ''}>−</button>
+          <output class="worker-count" aria-label="Assigned workers">${b.workers} / ${def.slots}</output>
+          <button class="btn small secondary" data-action="worker-plus" aria-label="Assign one worker to ${def.name}" ${b.workers >= def.slots || assignedTotal() >= healthy() ? 'disabled' : ''}>+</button>
+        </div></div></section>`;
     }
     if (def.prod) {
       const per = Object.keys(def.prod).map(k =>
@@ -969,97 +1051,175 @@ function renderPanel() {
       <button class="btn" data-action="train-guard" ${S.training.queue < 3 && canAfford(GUARD_COST) ? '' : 'disabled'}>Train Guard (${costStr(GUARD_COST)}, 20s)</button>`;
     if (b.type === 'fishery') {
       const f = S.fishing;
-      html += `<h3>🎣 Ice Fishing</h3>
+      html += `<section class="detail-minigame"><h3>🎣 Ice Fishing</h3>
         <div class="stat-row"><span class="k">Fish caught</span><span class="v">${S.fishCaught}</span></div>`;
       if (!f) html += `<button class="btn" data-action="fish-cast">🎣 Cast line</button>`;
       else if (f.phase === 'wait') html += `<button class="btn secondary" data-action="fish-hook" title="Wait for the ❗ BITE! — pulling now scares the fish">…waiting for a bite (don't pull!)</button>`;
       else html += `<button class="btn danger" data-action="fish-hook">❗ BITE! HOOK NOW!</button>`;
+      html += `</section>`;
     }
   }
 
   if (b.level < maxLvl) {
     const c = upgradeCost(b);
-    html += `<button class="btn" data-action="upgrade" ${canAfford(c) ? '' : 'disabled'}>⬆️ Upgrade (${costStr(c)})</button>`;
+    html += `<div class="upgrade-block"><h3>Next level</h3><div class="upgrade-costs" aria-label="Upgrade cost">
+      ${Object.keys(c).map(k => `<span class="upgrade-cost ${S.res[k] >= c[k] ? 'affordable' : 'unaffordable'}"><span aria-hidden="true">${RES_META[k].icon}</span> ${c[k]} ${RES_META[k].name}</span>`).join('')}
+      </div><button class="btn upgrade-button" data-action="upgrade" ${canAfford(c) ? '' : 'disabled'}>⬆️ Upgrade to level ${b.level + 1}</button></div>`;
   } else {
     html += `<div class="stat-row"><span class="k" style="color:var(--accent2)">★ MAX LEVEL ★</span></div>`;
   }
-  if (!isFurnace) html += `<button class="btn danger" data-action="demolish">Demolish (50% refund)</button>`;
-  html += `<button class="btn secondary" data-action="close">Close</button>`;
-  panelBody.innerHTML = html;
+  if (!isFurnace) html += `<button class="btn danger detail-demolish" data-action="demolish">Demolish (50% refund)</button>`;
+  html += `<button class="btn secondary detail-close" data-action="close" aria-label="Close ${def.name} details">Close</button></div></section>`;
+  setPanelMarkup(html);
 }
 
 function renderDefaultPanel() {
   const mins = Math.floor(S.playT / 60);
-  panelBody.innerHTML = `
-    <h2>🏔️ Emberhold</h2>
+  const focusedHero = HEROES[heroFocus], focusedUnlocked = S.heroes[heroFocus], focusedExpedition = S.exped[heroFocus];
+  const homeHtml = `
+    <section class="home-view" aria-labelledby="home-title"><h2 id="home-title">🏔️ Emberhold</h2>
     <p>The blizzard reset the world. Your Furnace is the last spark of civilization — feed it coal, melt the snow, and rebuild.</p>
     <h3>How to play</h3>
     <p>① Pick a building below, then click a <b>melted</b> tile.<br>
        ② Click a building to assign workers or upgrade it.<br>
        ③ Watch your <span style="color:var(--bad)">coal</span> — if the Furnace dies, people get sick.<br>
        ④ Upgrade the Furnace to grow your warm zone. Reach <b>Lv.5</b> to awaken the Ember Age.</p>
-    <button class="btn" data-action="open-map">🗺️ World Map — ${S.nodesDone}/${S.world.length} sites secured</button>
-    <h3>📜 Quests</h3>
-    ${QUESTS.map(q => `<div class="stat-row"><span class="k">${S.quests[q.id] ? '✅' : '⬜'} ${q.name}</span><span class="v">${q.desc}</span></div>`).join('')}
-    <h3>Heroes · shared Lv.${S.heroLvl}</h3>
-    <div class="stat-row"><span class="k">One level empowers all heroes</span>
-      <button class="btn small" data-action="train" ${S.heroLvl < 10 && canAfford(heroTrainCost()) ? '' : 'disabled'}>Train (${costStr(heroTrainCost())})</button></div>
+    <button class="btn" data-action="open-map">🗺️ World Map — ${S.nodesDone}/${S.world.length} sites secured</button></section>
+    <section class="quest-view" aria-labelledby="quest-title"><h3 id="quest-title">📜 Quests</h3>
+    ${QUESTS.map(q => `<div class="stat-row"><span class="k">${S.quests[q.id] ? '✅' : '⬜'} ${q.name}</span><span class="v">${q.desc}</span></div>`).join('')}</section>`;
+  const heroesHtml = `<section class="heroes-view" aria-labelledby="heroes-title">
+      <header class="heroes-head"><h3 id="heroes-title">Heroes · shared Lv.${S.heroLvl}</h3>
+        <button class="btn small" data-action="train" ${S.heroLvl < 10 && canAfford(heroTrainCost()) ? '' : 'disabled'}
+          aria-label="Train all heroes to level ${S.heroLvl + 1} for ${costStr(heroTrainCost())}">Train (${costStr(heroTrainCost())})</button></header>
+      <p class="heroes-training-note">One level empowers every hero.</p>
+      <div class="hero-spotlight hero-spotlight--${heroFocus} ${focusedUnlocked ? '' : 'locked'}">
+        <div class="hero-scene screen-art scene-panel scene-panel--hero" aria-hidden="true"><div class="scene-landscape"></div><div class="scene-illustration scene-illustration--hero-${heroFocus}"></div></div>
+        <div class="hero-spotlight-card screen-controls"><span class="hero-role">${focusedUnlocked ? focusedExpedition ? 'ON EXPEDITION' : 'READY TO EXPLORE' : 'LOCKED'}</span>
+          <h4>${focusedHero.name}</h4><p>${focusedHero.desc}</p>
+          ${focusedUnlocked && focusedExpedition ? (() => { const m = missionInfo(focusedExpedition.mission); return `<div class="hero-return">⏳ ${m.icon} ${m.name} · back in ${Math.max(0, Math.ceil(focusedExpedition.ends - S.playT))}s</div>`; })() : ''}
+          ${focusedUnlocked && !focusedExpedition ? `<div class="mission-list" aria-label="Expeditions for ${focusedHero.name}">
+            ${MISSIONS.map(m => `<button class="btn mission-card" data-action="send" data-hero="${heroFocus}" data-mission="${m.id}"
+              aria-label="Send ${focusedHero.name} to ${m.name}, ${m.dur} seconds, reward ${costStr(m.loot)}">
+              <span class="mission-icon" aria-hidden="true">${m.icon}</span><span class="mission-copy"><strong>${m.name}</strong><small>${costStr(m.loot)}</small></span><span class="mission-time">${m.dur}s</span></button>`).join('')}
+          </div>` : ''}
+        </div>
+      </div>
+      <div class="hero-roster" role="group" aria-label="Select a hero">
     ${Object.keys(HEROES).map(k => {
       const h = HEROES[k], un = S.heroes[k], ex = S.exped[k];
-      let foot = '';
-      if (un && ex) {
-        const m = missionInfo(ex.mission);
-        foot = `<div class="hdesc">⏳ ${m.icon} ${m.name} — back in ${Math.max(0, Math.ceil(ex.ends - S.playT))}s</div>`;
-      } else if (un) {
-        foot = MISSIONS.map(m =>
-          `<button class="btn small secondary" data-action="send" data-hero="${k}" data-mission="${m.id}" title="${m.name} — loot: ${costStr(m.loot)}">${m.icon}${m.dur}s</button>`
-        ).join('');
-      }
-      return `<div class="hero-card ${un ? '' : 'locked'}">
-        <div class="hicon">${h.icon}</div>
-        <div style="flex:1"><div class="hname">${h.name}</div><div class="hdesc">${h.desc}</div>${foot}</div>
-      </div>`;
-    }).join('')}
-    <h3>⚔️ Frostfang Clan</h3>
+      return `<button class="hero-card hero-card--${k} ${un ? '' : 'locked'} ${heroFocus === k ? 'selected' : ''}" type="button"
+        data-action="select-hero" data-hero="${k}" aria-pressed="${heroFocus === k}" aria-label="View ${h.name}, ${un ? ex ? 'on expedition' : 'ready' : 'locked'}">
+        <span class="hicon" aria-hidden="true">${h.icon}</span>
+        <span class="hero-card-copy"><span class="hname">${h.name}</span><span class="hdesc">${un ? ex ? 'On expedition' : 'Ready' : 'Locked'}</span></span>
+      </button>`;
+    }).join('')}</div></section>`;
+  const systemsHtml = `<section class="raid-view" aria-labelledby="raid-title"><div class="raid-scene screen-art scene-panel scene-panel--raid" aria-hidden="true">
+      <div class="scene-landscape"></div><div class="scene-illustration scene-illustration--frostfang"></div><div class="scene-defenders"></div></div>
+    <div class="raid-card screen-controls"><h3 id="raid-title">⚔️ Frostfang Clan</h3><p>Guard the settlement before the next raid.</p>
+    <div class="raid-readiness ${defense() >= raidStrength() ? 'ready' : 'at-risk'}">
+      ${defense() >= raidStrength() ? '🛡️ Defenses ready' : '⚠️ Defenses need reinforcements'}</div>
     <div class="stat-row"><span class="k">Next raid in</span><span class="v ${S.raid.next < 30 ? 'bad' : ''}">${Math.max(0, Math.ceil(S.raid.next))}s</span></div>
     <div class="stat-row"><span class="k">Defense vs strength</span><span class="v ${defense() >= raidStrength() ? 'good' : 'bad'}">🛡️ ${defense().toFixed(0)} vs ${raidStrength()}</span></div>
-    <div class="stat-row"><span class="k">Raids faced</span><span class="v">${S.raid.count}</span></div>
-    <h3>🔬 Research</h3>
+    <div class="stat-row"><span class="k">Guards available</span><span class="v">${S.guards}</span></div>
+    <div class="stat-row"><span class="k">Raids faced</span><span class="v">${S.raid.count}</span></div></div></section>
+    <section class="research-view" aria-labelledby="research-title"><h3 id="research-title">🔬 Research</h3>
     ${hasBuilding('workshop') ? `
       ${S.research.id ? `<div class="stat-row"><span class="k">⏳ ${TECHS[S.research.id].name}</span><span class="v">${Math.max(0, Math.ceil(S.research.ends - S.playT))}s left</span></div>` : ''}
       ${Object.keys(TECHS).map(k => {
         const t = TECHS[k], done = S.techs[k], busy = !!S.research.id;
         return `<div class="stat-row"><span class="k" title="${t.desc}">${t.icon} ${t.name}${done ? ' ✅' : ''}</span>
           ${done ? '' : `<button class="btn small" data-action="research" data-id="${k}" ${!busy && canAfford(t.cost) ? '' : 'disabled'}>${costStr(t.cost)} · ${t.dur}s</button>`}</div>`;
-      }).join('')}` : '<p>Build a 🔧 Workshop to unlock research projects.</p>'}
-    <div class="stat-row"><span class="k">Survived</span><span class="v">${mins} min</span></div>
+      }).join('')}` : '<p>Build a 🔧 Workshop to unlock research projects.</p>'}</section>
+    <div class="stat-row survival-time"><span class="k">Survived</span><span class="v">${mins} min</span></div>
     <button class="btn danger" data-action="reset">🗑️ New Game (wipe save)</button>`;
+  setPanelMarkup(panelMode === 'heroes'
+    ? `<div class="panel-screen panel-screen--heroes"><button class="btn secondary panel-back" data-action="home" aria-label="Back to settlement">← Settlement</button>${heroesHtml}</div>`
+    : `<div class="panel-screen panel-screen--home">${homeHtml}${heroesHtml}${systemsHtml}</div>`);
 }
 
 // ---------- World map overlay ----------
 function renderWorldMap() {
   const el = document.getElementById('worldmap');
-  if (!mapOpen) { el.classList.add('hidden'); return; }
+  if (!mapOpen) { el.classList.add('hidden'); worldMapKey = ''; return; }
   el.classList.remove('hidden');
   const ringOpen = r => r === 1 || S.world.some(n => n.ring === r - 1 && n.done);
-  el.innerHTML = `
-    <div class="wm-head"><h2>🗺️ The Frozen Frontier</h2>
-      <span style="color:var(--dim)">${S.nodesDone}/${S.world.length} secured · ⚔️ ${S.guards} guards ready</span>
-      <button class="btn small secondary" data-action="close-map">Close</button></div>
-    <div class="wm-field"><div class="wm-home">🏔️</div>
-      ${S.world.map(n => {
-        const locked = !ringOpen(n.ring);
-        const cls = n.done ? 'done' : n.active ? 'active' : locked ? 'locked' : '';
-        const info = n.kind === 'village' ? `+${n.pop} survivors`
-          : n.req ? `needs ${n.req} ⚔️ — ${costStr(n.loot)}`
-          : costStr(n.loot);
-        const status = n.done ? '✅ secured'
-          : n.active ? `⏳ ${Math.max(0, Math.ceil(S.exped[n.hero].ends - S.playT))}s`
-          : info;
-        return `<div class="wm-node ${cls}" style="left:${n.x}%;top:${n.y}%" data-action="send-node" data-id="${n.id}" title="${n.name}: ${info} (${n.travel}s round trip)">
-          <span class="ni">${KIND_ICON[n.kind]}</span>${n.name}<br><small>${status}</small></div>`;
-      }).join('')}
-    </div>`;
+  const infoFor = n => n.kind === 'village' ? `+${n.pop} survivors`
+    : n.req ? `needs ${n.req} ⚔️ — ${costStr(n.loot)}` : costStr(n.loot);
+  const statusFor = n => {
+    const locked = !ringOpen(n.ring);
+    return n.done ? '✅ secured'
+      : n.active ? `⏳ ${Math.max(0, Math.ceil(S.exped[n.hero].ends - S.playT))}s`
+      : locked ? `🔒 ${infoFor(n)}` : infoFor(n);
+  };
+  const key = S.world.map(n => {
+    const locked = !ringOpen(n.ring);
+    const needsGuards = !!(n.req && S.guards < n.req);
+    return `${n.id}:${n.done ? 1 : 0}${n.active ? 1 : 0}${locked ? 1 : 0}${needsGuards ? 1 : 0}`;
+  }).join('|');
+  const active = document.activeElement;
+  const focusAction = el.contains && active && el.contains(active) && active.dataset
+    ? active.dataset.action : '';
+  const focusId = focusAction === 'send-node' && active.dataset ? active.dataset.id : '';
+  if (key !== worldMapKey) {
+    worldMapKey = key;
+    const dots = S.world.map(n => {
+      let d = '';
+      const nx = 50 + (n.x - 50) * 0.8, ny = 50 + (n.y - 50) * 0.8;
+      for (let k = 1; k <= 4; k++) {
+        const fx = 50 + (nx - 50) * k / 5, fy = 50 + (ny - 50) * k / 5;
+        d += `<span class="wm-dot" aria-hidden="true" style="left:${fx}%;top:${fy}%"></span>`;
+      }
+      return d;
+    }).join('');
+    el.innerHTML = `
+      <section class="wm-screen" aria-labelledby="wm-title"><header class="wm-head"><h2 id="wm-title">🗺️ The Frozen Frontier</h2>
+        <span class="wm-stats" data-map-stats></span>
+        <button class="btn small secondary wm-close" data-action="close-map" aria-label="Close world map">Close</button></header>
+      <div class="wm-layout"><div class="wm-field screen-art" role="group" aria-label="Frontier sites around Emberhold">
+        <div class="wm-water" aria-hidden="true"></div><div class="wm-home" aria-hidden="true"><span class="wm-home-art scene-illustration scene-illustration--map-home">🏔️</span></div>
+        ${dots}
+        ${S.world.map(n => {
+          const locked = !ringOpen(n.ring);
+          const cls = n.done ? 'done' : n.active ? 'active' : locked ? 'locked' : '';
+          const disabled = locked || n.active || n.done;
+          const info = infoFor(n), status = statusFor(n);
+          const x = 50 + (n.x - 50) * 0.8, y = 50 + (n.y - 50) * 0.8;
+          return `<button type="button" class="wm-node wm-node--${n.kind} wm-node--ring-${n.ring} ${cls}" style="left:${x}%;top:${y}%" data-action="send-node" data-id="${n.id}"
+              aria-label="${n.name}: ${status}" title="${n.name}: ${info} (${n.travel}s round trip)" ${disabled ? 'disabled' : ''}>
+            <span class="wm-island" aria-hidden="true"><span class="ni">${KIND_ICON[n.kind]}</span></span>
+            <span class="wm-node-name">${n.name}</span><small data-node-status="${n.id}">${status}</small></button>`;
+        }).join('')}
+      </div><aside class="wm-info-card screen-controls"><h3>Explore the frontier</h3>
+        <p>Send a free hero to a nearby site. Secure a site to open the next ring.</p>
+        <div class="wm-info-stat"><span>Sites secured</span><strong data-map-sites>${S.nodesDone} / ${S.world.length}</strong></div>
+        <div class="wm-info-stat"><span>Guards ready</span><strong data-map-guards>${S.guards}</strong></div>
+        <div class="wm-legend"><span>📦 Supplies</span><span>🏚️ Ruins</span><span>🏘️ Survivors</span><span>🐺 Beasts</span></div>
+      </aside></div></section>`;
+    if (el.querySelector) {
+      const selector = mapFocusOnOpen ? '[data-action="close-map"]'
+        : focusId ? `[data-action="send-node"][data-id="${focusId}"]`
+        : focusAction === 'close-map' ? '[data-action="close-map"]' : '';
+      let target = selector && el.querySelector(selector);
+      if (target && target.disabled) target = el.querySelector('[data-action="close-map"]');
+      if (target && target.focus) target.focus();
+    }
+    mapFocusOnOpen = false;
+  }
+  if (el.querySelector) {
+    const stats = el.querySelector('[data-map-stats]');
+    if (stats) stats.textContent = `${S.nodesDone}/${S.world.length} secured · ⚔️ ${S.guards} guards ready`;
+    const sites = el.querySelector('[data-map-sites]');
+    if (sites) sites.textContent = `${S.nodesDone} / ${S.world.length}`;
+    const guards = el.querySelector('[data-map-guards]');
+    if (guards) guards.textContent = String(S.guards);
+    for (const n of S.world) {
+      const status = statusFor(n);
+      const node = el.querySelector(`[data-node-status="${n.id}"]`);
+      if (node) node.textContent = status;
+      const button = el.querySelector(`[data-action="send-node"][data-id="${n.id}"]`);
+      if (button) button.setAttribute('aria-label', `${n.name}: ${status}`);
+    }
+  }
 }
 
 // ---------- Panel + buildbar actions ----------
@@ -1071,7 +1231,12 @@ function handleAction(action, ds = {}) {
     return;
   }
   if (action === 'toggle-build') { paletteOpen = !paletteOpen; renderBuildbar(); return; }
-  if (action === 'heroes') { selected = null; renderPanel(); setSheet(true); return; }
+  if (action === 'heroes') { selected = null; panelMode = 'heroes'; renderPanel(); setSheet(true); return; }
+  if (action === 'home') { selected = null; panelMode = 'home'; renderPanel(); return; }
+  if (action === 'select-hero') {
+    if (HEROES[ds.hero]) { heroFocus = ds.hero; selected = null; panelMode = 'heroes'; renderPanel(); }
+    return;
+  }
   if (action === 'train') {
     const c = heroTrainCost();
     if (S.heroLvl < 10 && canAfford(c)) {
@@ -1090,8 +1255,16 @@ function handleAction(action, ds = {}) {
     }
     return;
   }
-  if (action === 'open-map')  { mapOpen = true;  renderWorldMap(); return; }
-  if (action === 'close-map') { mapOpen = false; renderWorldMap(); return; }
+  if (action === 'open-map')  {
+    if (!mapOpen) { mapOpener = document.activeElement || null; mapFocusOnOpen = true; }
+    mapOpen = true; renderWorldMap(); return;
+  }
+  if (action === 'close-map') {
+    mapOpen = false; renderWorldMap();
+    const opener = mapOpener; mapOpener = null;
+    if (opener && opener.focus) opener.focus();
+    return;
+  }
   if (action === 'send-node') {
     const n = S.world.find(w => w.id === ds.id);
     if (!n || n.done || n.active) return;
@@ -1127,8 +1300,12 @@ function handleAction(action, ds = {}) {
     }
     return;
   }
-  if (action === 'fish-cast') { castLine(); renderPanel(); return; }
-  if (action === 'fish-hook') { hookFish(); renderPanel(); return; }
+  if (action === 'fish-cast') { castLine(); renderPanel(); renderFishgame(); return; }
+  if (action === 'fish-hook') { hookFish(); renderPanel(); renderFishgame(); return; }
+  if (action === 'fish-cancel') {
+    if (S.fishing) { S.fishing = null; toast('🎣 Fishing canceled.'); }
+    renderPanel(); renderFishgame(); return;
+  }
   if (action === 'overdrive') {
     if (S.overdrive) { S.overdrive = false; }
     else if (S.res.coal >= 10) { S.overdrive = true; toast('🔥 <b>OVERDRIVE!</b> The Furnace blazes — heat radius +1, coal burning 2×!'); }
@@ -1146,7 +1323,7 @@ function handleAction(action, ds = {}) {
   const b = t.b;
   const def = b.type === 'furnace' ? FURNACE : BUILDINGS[b.type];
 
-  if (action === 'close') { selected = null; setSheet(false); renderPanel(); }
+  if (action === 'close') { selected = null; panelMode = 'home'; setSheet(false); renderPanel(); }
   else if (action === 'toggle-furnace') {
     if (S.furnaceOn) S.furnaceOn = false;
     else if (S.res.coal >= 1) S.furnaceOn = true;
@@ -1192,9 +1369,12 @@ function handleTileClick(x, y) {
   if (!t) return;
   if (S.crate && S.crate.x === x && S.crate.y === y) { collectCrate(); return; }
   if (S.treasure && S.treasure.x === x && S.treasure.y === y) { digTreasure(); return; }
-  if (S.fishing && S.fishing.x === x && S.fishing.y === y) { hookFish(); renderPanel(); return; }
+  if (S.fishing && S.fishing.x === x && S.fishing.y === y) {
+    hookFish(); renderPanel(); renderFishgame(); return;
+  }
   if (buildMode) { tryPlace(x, y); return; }
   selected = t.b ? { x, y } : null;
+  panelMode = 'home';
   if (selected) setSheet(true);
   renderPanel();
 }
@@ -1210,6 +1390,22 @@ canvas.addEventListener('contextmenu', e => {
   renderBuildbar(); renderPanel();
 });
 document.addEventListener('keydown', e => {
+  if (e.key === 'Escape' && S.fishing) {
+    S.fishing = null; toast('🎣 Fishing canceled.'); renderPanel(); renderFishgame(); return;
+  }
+  if (e.key === 'Escape' && mapOpen) { handleAction('close-map'); return; }
+  const dialog = mapOpen ? document.getElementById('worldmap') : S.fishing ? fishgameEl : null;
+  if (e.key === 'Tab' && dialog && dialog.querySelectorAll) {
+    const controls = [...dialog.querySelectorAll('button:not([disabled])')];
+    if (controls.length) {
+      const first = controls[0], last = controls[controls.length - 1];
+      if (e.shiftKey && (document.activeElement === first || !dialog.contains(document.activeElement))) {
+        e.preventDefault(); last.focus();
+      } else if (!e.shiftKey && (document.activeElement === last || !dialog.contains(document.activeElement))) {
+        e.preventDefault(); first.focus();
+      }
+    }
+  }
   if (e.key === 'Escape') { buildMode = null; selected = null; setSheet(false); renderBuildbar(); renderPanel(); }
 });
 buildbar.addEventListener('click', e => {
@@ -1224,35 +1420,74 @@ document.getElementById('worldmap').addEventListener('click', e => {
   const el = e.target.closest('[data-action]');
   if (el) handleAction(el.dataset.action, el.dataset);
 });
+fishgameEl.addEventListener('click', e => {
+  const el = e.target.closest('[data-action]');
+  if (el) handleAction(el.dataset.action, el.dataset);
+});
 
 // ---------- Offline (idle) earnings ----------
 function applyOfflineProgress() {
-  const away = (Date.now() - (S.savedAt || Date.now())) / 1000;
+  const now = Date.now();
+  const savedAt = Number(S.savedAt);
+  const away = Number.isFinite(savedAt) ? Math.max(0, (now - savedAt) / 1000) : 0;
+  S.savedAt = now; // make resume processing idempotent before the next periodic save
   if (away < 60) return;
   const dt = Math.min(away, 2 * 3600);           // cap at 2 hours
-  const r = computeRates();
-  const gained = {};
-  for (const k of ['wood', 'coal', 'food', 'steel']) {
-    const net = r[k] * dt * 0.5;                  // 50% efficiency while away
-    gained[k] = net;
-    S.res[k] = Math.max(0, S.res[k] + net);
+  const before = { ...S.res };
+  const offlineRate = 0.5;                       // 50% efficiency while away
+  let remaining = dt;
+  let furnaceWentOut = false;
+  while (remaining > 1e-6) {
+    if (S.furnaceOn && S.res.coal <= 0) {
+      S.furnaceOn = false;
+      furnaceWentOut = true;
+    }
+    const r = computeRates();
+    let step = remaining;
+    if (S.furnaceOn && r.coal < 0) {
+      const untilFlameout = S.res.coal / (-r.coal * offlineRate);
+      if (untilFlameout < step) step = untilFlameout;
+    }
+    if (!(step > 0)) break;
+    for (const k of Object.keys(r)) S.res[k] = Math.max(0, (S.res[k] || 0) + r[k] * step * offlineRate);
+    remaining = Math.max(0, remaining - step);
+    if (S.furnaceOn && S.res.coal <= 1e-6) {
+      S.res.coal = 0;
+      S.furnaceOn = false;
+      furnaceWentOut = true;
+    }
   }
-  if (S.res.coal <= 0) S.furnaceOn = false;
-  const parts = Object.keys(gained)
-    .filter(k => Math.abs(gained[k]) >= 1)
+  const gained = {};
+  for (const k of Object.keys(before)) gained[k] = S.res[k] - before[k];
+  const parts = Object.keys(gained).filter(k => Math.abs(gained[k]) >= 1)
     .map(k => `${RES_META[k].icon} ${gained[k] > 0 ? '+' : ''}${fmt(gained[k])}`);
-  toast(`🕰️ While you were away (${Math.round(away / 60)} min): ${parts.join('  ')}`);
+  const capped = away > dt ? ' (2 h cap)' : '';
+  toast(`🕰️ While you were away (${Math.round(dt / 60)} min${capped}): ${parts.join('  ')}`);
+  if (furnaceWentOut) toast('🥶 The Furnace went out while you were away; heat-driven production stopped.', 'warn');
 }
+
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) { save(); return; }
+  applyOfflineProgress();
+  save();
+  renderTopbar();
+  renderBuildbar();
+  renderPanel();
+  if (mapOpen) renderWorldMap();
+});
 
 // ---------- Main loop ----------
 let last = performance.now();
 let uiT = 0;
 
+let cityPaused = false;
 function frame(now) {
+  if (cityPaused) { last = now; requestAnimationFrame(frame); return; }   // another game mode is on screen
   const dt = Math.min(0.1, (now - last) / 1000);
   last = now;
   tick(dt);
   draw(now, dt);
+  renderFishgame();
   uiT += dt;
   if (uiT > 0.5) {          // refresh DOM UI at 2 Hz
     uiT = 0;
@@ -1265,7 +1500,18 @@ function frame(now) {
 }
 
 // Test/debug hook (harmless in production).
-globalThis.__frost = { state: () => S, act: handleAction, click: handleTileClick, startEvent };
+globalThis.__frost = {
+  state: () => S, act: handleAction, click: handleTileClick, startEvent,
+  // The shell pauses the settlement while the fishery or battle is on screen; time spent away
+  // is credited at the usual offline rate when the player returns.
+  pause() { if (cityPaused) return; cityPaused = true; save(); },
+  resume() {
+    if (!cityPaused) return;
+    cityPaused = false; applyOfflineProgress(); save();
+    renderTopbar(); renderBuildbar(); renderPanel(); if (mapOpen) renderWorldMap();
+    last = performance.now();
+  },
+};
 
 // ---------- Init ----------
 (function init() {

@@ -1,10 +1,14 @@
 package io.emberhold.game;
 
 import android.app.Activity;
+import android.content.pm.ApplicationInfo;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
+import android.view.View;
 import android.view.WindowInsets;
+import android.view.WindowInsetsController;
+import android.window.OnBackInvokedDispatcher;
 import android.webkit.WebChromeClient;
 import android.webkit.WebResourceRequest;
 import android.webkit.WebResourceResponse;
@@ -35,17 +39,18 @@ public class MainActivity extends Activity {
 
         final FrameLayout root = new FrameLayout(this);
         web = new WebView(this);
+        web.setBackgroundColor(0xFFE3EAF6);      // same lavender as the page: no white flash while loading
         web.setKeepScreenOn(true);
         root.addView(web, new FrameLayout.LayoutParams(
                 FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
         setContentView(root);
 
-        // Edge-to-edge (enforced on targetSdk 35+): pad the game so status/nav
-        // bars never cover the UI.
+        // Edge-to-edge (enforced on targetSdk 35+): pad the game so system bars
+        // and the camera cutout never cover the UI.
         root.setOnApplyWindowInsetsListener((v, insets) -> {
             if (Build.VERSION.SDK_INT >= 30) {
-                android.graphics.Insets bars =
-                        insets.getInsets(WindowInsets.Type.systemBars());
+                android.graphics.Insets bars = insets.getInsets(
+                        WindowInsets.Type.systemBars() | WindowInsets.Type.displayCutout());
                 v.setPadding(bars.left, bars.top, bars.right, bars.bottom);
             } else {
                 v.setPadding(insets.getSystemWindowInsetLeft(),
@@ -55,6 +60,11 @@ public class MainActivity extends Activity {
             }
             return insets;
         });
+
+        // Debug builds can be inspected from chrome://inspect (release builds stay locked down).
+        if ((getApplicationInfo().flags & ApplicationInfo.FLAG_DEBUGGABLE) != 0) {
+            WebView.setWebContentsDebuggingEnabled(true);
+        }
 
         WebSettings s = web.getSettings();
         s.setJavaScriptEnabled(true);
@@ -89,6 +99,52 @@ public class MainActivity extends Activity {
         });
 
         web.loadUrl("https://" + HOST + "/index.html");
+
+        // Back belongs to the game first: it opens the pause menu (see EmberholdApp.back in app-shell.js).
+        if (Build.VERSION.SDK_INT >= 33) {
+            getOnBackInvokedDispatcher().registerOnBackInvokedCallback(
+                    OnBackInvokedDispatcher.PRIORITY_DEFAULT, this::handleBack);
+        }
+        enterImmersive();
+    }
+
+    private long lastBackAt = 0;
+
+    /** Ask the page whether it consumed Back; if not, close the app. */
+    private void handleBack() {
+        // Some Android versions deliver one Back press through both the back dispatcher and
+        // onBackPressed(); treat anything inside 350 ms as the same press.
+        long now = android.os.SystemClock.uptimeMillis();
+        if (now - lastBackAt < 350) return;
+        lastBackAt = now;
+        android.util.Log.d("Emberhold", "back pressed");
+        if (web == null) { finish(); return; }
+        web.evaluateJavascript(
+                "(function(){try{return !!(window.EmberholdApp&&EmberholdApp.back&&EmberholdApp.back());}catch(e){return false;}})()",
+                value -> { if (!"true".equals(value)) finish(); });
+    }
+
+    /** Full-screen game: hide the system bars; a swipe from the edge shows them briefly. */
+    private void enterImmersive() {
+        if (Build.VERSION.SDK_INT >= 30) {
+            getWindow().setDecorFitsSystemWindows(false);
+            WindowInsetsController c = getWindow().getInsetsController();
+            if (c != null) {
+                c.hide(WindowInsets.Type.systemBars());
+                c.setSystemBarsBehavior(WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE);
+            }
+        } else {
+            getWindow().getDecorView().setSystemUiVisibility(
+                    View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY | View.SYSTEM_UI_FLAG_FULLSCREEN
+                    | View.SYSTEM_UI_FLAG_HIDE_NAVIGATION | View.SYSTEM_UI_FLAG_LAYOUT_STABLE
+                    | View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN | View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION);
+        }
+    }
+
+    @Override
+    public void onWindowFocusChanged(boolean hasFocus) {
+        super.onWindowFocusChanged(hasFocus);
+        if (hasFocus) enterImmersive();
     }
 
     private static String mime(String path) {
@@ -103,9 +159,8 @@ public class MainActivity extends Activity {
     }
 
     @Override
-    public void onBackPressed() {
-        if (web != null && web.canGoBack()) web.goBack();
-        else super.onBackPressed();
+    public void onBackPressed() {        // Android 12 and below
+        handleBack();
     }
 
     @Override

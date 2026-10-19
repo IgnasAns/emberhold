@@ -29,7 +29,7 @@ body {
 
 /* ---------- Top bar (floating resource pill, sample-style) ---------- */
 #topbar {
-  position: absolute; top: 10px; left: 50%; transform: translateX(-50%);
+  position: absolute; top: max(10px, env(safe-area-inset-top)); left: 50%; transform: translateX(-50%);
   display: flex; flex-direction: column; align-items: center; gap: 6px;
   z-index: 5; pointer-events: none; max-width: 98vw;
 }
@@ -53,7 +53,7 @@ body {
 .res-pill .rate.pos { color: #8ce79a; }
 .res-pill .rate.neg { color: #ff9d9d; }
 
-#envbar { display: flex; gap: 6px; align-items: center; justify-content: center; flex-wrap: wrap; }
+#envbar { display: flex; gap: 6px; align-items: center; justify-content: center; flex-wrap: wrap; max-width: 100%; }
 .env-pill {
   background: rgba(38, 54, 88, 0.85);
   border-radius: 999px; padding: 3px 12px; font-size: 12px; color: #dbe7fa;
@@ -125,7 +125,7 @@ main { display: flex; flex: 1; min-height: 0; }
 
 /* ---------- Bottom bar: build palette + chunky main buttons ---------- */
 #buildbar {
-  position: absolute; bottom: 12px; left: 50%; transform: translateX(-50%);
+  position: absolute; bottom: calc(12px + env(safe-area-inset-bottom)); left: 50%; transform: translateX(-50%);
   display: flex; flex-direction: column; align-items: center; gap: 10px;
   z-index: 5; max-width: 96vw;
 }
@@ -197,8 +197,9 @@ main { display: flex; flex: 1; min-height: 0; }
 #sheet-toggle { display: none; }
 
 @media (max-width: 900px) {
-  #topbar { gap: 4px; }
-  #resbar { gap: 10px; padding: 7px 16px; }
+  #topbar { left: 8px; right: 8px; width: auto; max-width: none; transform: none; align-items: stretch; gap: 4px; }
+  #resbar { width: 100%; max-width: 100%; gap: 8px 12px; padding: 7px 10px; border-radius: 18px; }
+  #envbar { width: 100%; gap: 4px; }
   .res-pill { font-size: 13px; }
   .res-pill .val { font-size: 15px; }
   .res-pill .ric { font-size: 16px; }
@@ -219,7 +220,7 @@ main { display: flex; flex: 1; min-height: 0; }
   }
   #sheet-toggle {
     display: flex; align-items: center; justify-content: center;
-    position: fixed; right: 12px; bottom: 96px; z-index: 28;
+    position: fixed; right: 12px; bottom: calc(96px + env(safe-area-inset-bottom)); z-index: 28;
     width: 52px; height: 52px; border-radius: 50%;
     background: linear-gradient(180deg, #ffa14f, #f0731e);
     border: none; font-size: 22px; cursor: pointer;
@@ -230,23 +231,25 @@ main { display: flex; flex: 1; min-height: 0; }
   .build-card { flex-shrink: 0; }
   .big-btn { padding: 11px 16px; font-size: 15px; border-radius: 13px; }
   .big-btn i { font-size: 18px; }
-  #toasts { top: 108px; }
+  #toasts { top: calc(160px + env(safe-area-inset-top)); }
 }
 
 /* ---------- World map overlay ---------- */
 #worldmap {
   position: fixed; inset: 0; z-index: 30;
-  background: rgba(6, 12, 26, 0.94);
+  background: linear-gradient(180deg, #274a86 0%, #1b3258 100%);
   display: flex; flex-direction: column; align-items: center;
-  padding: 24px; overflow: auto;
+  padding: max(12px, env(safe-area-inset-top)) 12px max(12px, env(safe-area-inset-bottom)); overflow: auto;
 }
 #worldmap.hidden { display: none; }
 .wm-head { display: flex; gap: 16px; align-items: center; margin-bottom: 12px; flex-wrap: wrap; justify-content: center; }
+.wm-head h2 { color: #fff; letter-spacing: 2px; }
 .wm-field {
   position: relative;
-  width: min(90vw, 640px); aspect-ratio: 1;
-  background: radial-gradient(circle, #16263f 0%, #0b1626 75%);
-  border: 1px solid var(--panel-edge); border-radius: 50%;
+  width: min(100%, 640px); aspect-ratio: 1;
+  background: linear-gradient(180deg, #55b3ec 0%, #3a8fd8 100%);
+  border-radius: 24px;
+  box-shadow: inset 0 0 60px rgba(255, 255, 255, 0.25), 0 12px 40px rgba(6, 14, 30, 0.4);
 }
 .wm-home {
   position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%);
@@ -254,14 +257,83 @@ main { display: flex; flex: 1; min-height: 0; }
 }
 .wm-node {
   position: absolute; transform: translate(-50%, -50%);
-  width: 92px; padding: 6px 4px; text-align: center;
-  background: var(--panel); border: 2px solid var(--frost); border-radius: 10px;
-  color: var(--text); cursor: pointer; font-size: 11px; line-height: 1.3;
+  width: clamp(60px, 14vw, 92px); padding: 6px 4px; text-align: center;
+  background: rgba(255, 255, 255, 0.94); border: 3px solid transparent; border-radius: 12px;
+  color: #26467f; cursor: pointer; font-family: inherit;
+  font-size: clamp(9px, 1.6vw, 11px); font-weight: 700; line-height: 1.3;
   transition: transform .1s, box-shadow .15s;
 }
-.wm-node:hover { transform: translate(-50%, -50%) scale(1.07); box-shadow: 0 0 14px rgba(159,216,255,0.35); }
+.wm-node:hover { transform: translate(-50%, -50%) scale(1.07); box-shadow: 0 0 14px rgba(255, 255, 255, 0.6); }
 .wm-node .ni { font-size: 22px; display: block; }
-.wm-node.done   { opacity: .5; border-color: var(--good); cursor: default; }
-.wm-node.active { border-color: var(--accent); animation: pulse 1s infinite; }
-.wm-node.locked { opacity: .35; cursor: not-allowed; filter: grayscale(1); }
+.wm-node:focus-visible { outline: 3px solid #fff; outline-offset: 3px; }
+.wm-node:disabled { cursor: default; }
+.wm-node.done   { border-color: #38c464; background: #effff2; cursor: default; }
+.wm-node.active { border-color: #f0731e; animation: pulse 1s infinite; }
+.wm-node.locked { color: #52627b; background: rgba(239, 244, 250, 0.94); border-color: #9aa9bc; cursor: not-allowed; filter: grayscale(.6); }
 .wm-node.locked:hover { transform: translate(-50%, -50%); box-shadow: none; }
+
+/* ---------- Ice fishing overlay (sample 09) ---------- */
+#fishgame {
+  position: fixed; inset: 0; z-index: 28;
+  background: linear-gradient(180deg, #7fb8ef 0%, #4f97d8 100%);
+  box-sizing: border-box; padding: max(12px, env(safe-area-inset-top)) 16px max(12px, env(safe-area-inset-bottom));
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 20px;
+  overflow-y: auto; overscroll-behavior: contain;
+}
+#fishgame.hidden { display: none; }
+.fg-title {
+  font-size: clamp(28px, 6vw, 44px); font-weight: 900; color: #fff;
+  letter-spacing: 4px; text-shadow: 0 3px 0 rgba(20, 48, 79, 0.35);
+}
+.fg-bar {
+  width: min(60vw, 420px); height: 26px; padding: 4px;
+  background: rgba(20, 35, 60, 0.55); border-radius: 999px;
+}
+.fg-fill {
+  height: 100%; width: 0%; border-radius: 999px;
+  background: linear-gradient(90deg, #39d353, #5ee87a);
+  transition: width .12s linear;
+}
+.fg-fill.bite { background: linear-gradient(90deg, #ff9d45, #f0731e); }
+.fg-hole {
+  width: min(40vw, 190px); aspect-ratio: 1; border-radius: 50%;
+  background: radial-gradient(circle at 50% 42%, #1d3a5c 52%, #14304f 72%, #bcd9f5 74%, #dcecfb 100%);
+  display: flex; align-items: center; justify-content: center;
+  font-size: min(14vw, 64px);
+  box-shadow: inset 0 8px 24px rgba(0, 0, 0, 0.45), 0 12px 30px rgba(20, 48, 79, 0.35);
+}
+.fg-hint { color: #eaf4ff; font-size: 18px; font-weight: 700; }
+.fg-btns { display: flex; gap: 26px; }
+.fg-btn {
+  width: clamp(92px, 20vw, 116px); aspect-ratio: 1; border-radius: 50%; border: none;
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px;
+  font-size: 34px; color: #fff; cursor: pointer;
+  box-shadow: 0 6px 0 rgba(6, 14, 30, 0.35);
+  transition: transform .06s, box-shadow .06s, filter .15s;
+}
+.fg-btn span { font-size: 15px; font-weight: 800; letter-spacing: 1px; }
+.fg-btn:active { transform: translateY(4px); box-shadow: 0 2px 0 rgba(6, 14, 30, 0.35); }
+.fg-btn:focus-visible { outline: 3px solid #fff; outline-offset: 4px; }
+.fg-cancel { background: linear-gradient(180deg, #7a8aa5, #5b6b85); }
+.fg-reel { background: linear-gradient(180deg, #38c464, #2fb457); }
+.fg-reel.pulse { animation: reelpulse .45s infinite alternate; }
+@keyframes reelpulse { to { transform: scale(1.12); } }
+
+@media (max-height: 560px) {
+  #toasts { top: calc(84px + env(safe-area-inset-top)); }
+  #fishgame { justify-content: flex-start; gap: 8px; padding-top: 10px; padding-bottom: 10px; }
+  .fg-title { font-size: clamp(22px, 6vh, 30px); letter-spacing: 2px; }
+  .fg-bar { height: 18px; }
+  .fg-hole { width: min(34vh, 150px); }
+  .fg-hint { font-size: 14px; }
+  .fg-btns { gap: 18px; }
+  .fg-btn { width: clamp(68px, 18vh, 90px); font-size: 26px; }
+  .fg-btn span { font-size: 12px; }
+}
+
+/* ---------- World map: bright alliance-map look (sample 10) ---------- */
+.wm-dot {
+  position: absolute; width: 7px; height: 7px;
+  border-radius: 50%; background: rgba(255, 255, 255, 0.85);
+  transform: translate(-50%, -50%); pointer-events: none;
+}

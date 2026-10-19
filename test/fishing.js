@@ -80,6 +80,14 @@ if (!els['panel-body'].innerHTML.includes('fish-cast')) throw new Error('panel m
 // --- cast, then pull too early: fish scatters, nothing caught ---
 F.act('fish-cast', {});
 if (!S.fishing || S.fishing.phase !== 'wait') throw new Error('cast did not start waiting phase');
+if (!els.fishgame.innerHTML.includes('ICE FISHING')) throw new Error('fishing overlay did not open');
+if (!els.fishgame.innerHTML.includes('fg-scene screen-art') || !els.fishgame.innerHTML.includes('fg-controls screen-controls'))
+  throw new Error('fishing scene and controls did not render');
+if (!els.fishgame.innerHTML.includes('CANCEL') || !els.fishgame.innerHTML.includes('REEL'))
+  throw new Error('overlay missing CANCEL/REEL buttons');
+F.act('fish-cancel', {});
+if (S.fishing) throw new Error('cancel should end the fishing attempt');
+F.act('fish-cast', {});
 F.act('fish-hook', {});
 if (S.fishing) throw new Error('early pull should clear the line');
 if (S.fishCaught !== 0) throw new Error('early pull should not catch');

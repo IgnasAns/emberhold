@@ -1,57 +1,56 @@
 # Emberhold — Google Play Store Listing
 
 ## App name (30 chars max)
-Emberhold — Survive the White
+Emberhold — Giant Catch
 
 ## Short description (80 chars max)
-Winter survival city builder. Keep the Furnace burning. Outlast the endless white.
+Saw giant fish from the ice, grill, slice & serve the crowd. Expand your line!
 
 ## Full description (4000 chars max)
-The world froze. Your fire is the last hope.
+Frozen giants are trapped in the ice. Cut them free, grill them, slice them and serve a hungry crowd!
 
-Emberhold is a winter-survival city builder with idle progression. Build a settlement around the last great Furnace, keep its heat radius alive, and lead your survivors through blizzards, raids, and the long polar nights.
+Emberhold — Giant Catch is a satisfying arcade-idle fishing tycoon. Drag to run across a cracked frozen lake, saw colossal fish out of the ice, and watch your harpoon winch haul each one ashore. Then the money starts rolling.
 
-🔥 THE FURNACE IS LIFE
-The Furnace in the center of your camp burns coal and radiates heat. Only melted ground inside its radius can host buildings — frozen buildings stop working. Feed it coal or watch your people fall sick. Upgrade it to expand the warmth — reach Level 5 to awaken the Ember Age.
+🐟 TAKE ON GIANTS
+Walk up to a frozen fish and your ice saw goes to work. Every catch shows its weight — from little Arctic Char to Frostjaws, Leviathans and the Abyss King. Too heavy? Upgrade your winch and come back for it.
 
-🏗️ BUILD & BALANCE
-• Coal Mines feed the fire — your starting stock runs out fast
-• Sawmills produce wood for construction and upgrades
-• Hunter's Huts feed a growing population
-• Tents give survivors warm beds — cold sleepers get sick
-• Clinics heal the sick, Steelworks unlock advanced tech
-• A Workshop researches permanent upgrades
+🔥 GRILL FOR PROFIT
+Your catch rides the conveyor through a blazing grill arch and cooks right before your eyes — frozen blue to golden orange — before the saw slicer carves it into steaks.
 
-🗺️ EXPLORE THE FROZEN FRONTIER
-Send heroes on expeditions across a 12-site world map: supply caches, frozen ruins, villages to rescue, beast dens — and the Frostfang Camp itself. Rescue survivors, plunder resources, and push back the enemy.
+🍖 SLICE & SERVE
+Steaks heap up on the serving plate while a crowd of customers queues at the fence, each with an order bubble. Every sale drops cash on your pad. Run over it and the bills stack up on your back.
 
-🦸 HEROES WITH SHARED POWER
-Asha the Keeper, Bram the Forester, Nyra the Medic — all heroes share one Hero Level, so every training session strengthens your whole roster. Time their expeditions carefully: their buffs pause while they're away.
+💵 STAND ON PADS, GROW YOUR EMPIRE
+Pour your cash into glowing floor pads to:
+• Upgrade the winch, slicer, ice saw and steak price
+• Run faster with better boots and scoop up cash with a magnet
+• Hire helper cutters to saw fish for you
+• Expand your line — build whole new conveyors, arches and slicers with their own crowds
 
-⚔️ DEFEND AGAINST THE FROSTFANG CLAN
-A rival clan raids on a timer, growing stronger with every attack. Garrison Watchtowers, train guards at the Barracks, and keep your heroes home when the horns sound. Win and you plunder them; lose and they take your stockpiles.
+📈 IDLE-FRIENDLY
+Your fishery keeps earning while you're away — come back to a welcome-back bonus. Progress saves automatically.
 
-🌨️ SURVIVE THE STORM
-Blizzards strike on a forecast — coal burns 50% faster and production drops. Trigger Overdrive to burn double coal for extra heat radius when the white closes in. Golden Hours, Aurora Blessings, and Supply Drops reward the attentive.
+🔥 BONUS MODES INCLUDED
+Open the menu to visit Emberhold City — a full winter settlement builder with a Furnace, heroes, raids and a world map — and the Icefield Clash tactical battle. Steaks from your fishery stock the City's larder.
 
 ✨ FEATURES
-• Deep but approachable survival strategy — easy to learn, hard to master
-• Idle progression: earn resources while away (offline earnings)
-• 3D isometric town with day/night cycle, snowfall, and living furnace fire
-• 12-site world map, 3 heroes, 5 research paths, quests from "Fire Keeper" to "The Ember Age"
+• One-thumb controls: drag anywhere to move
+• Juicy 3D visuals — cracked ice, cooking fish, steam, sparks and snow
+• Original soundtrack and sound effects
+• Dozens of upgrades, 7 species of giant fish, up to 4 production lines
 • No ads. No in-app purchases. No internet required. Your save never leaves your device.
 
-One fire against the endless winter. How long can you hold the Emberhold?
+Ready to take on giants?
 
 ## Category
-Games → Strategy (also fits: Simulation)
+Games → Simulation (also fits: Casual / Arcade)
 
 ## Tags (suggested)
-city builder, survival, idle, offline, strategy
+idle, tycoon, arcade, fishing, simulation, offline
 
 ## Content rating questionnaire guidance (IARC)
-- Genre: Strategy / Simulation
-- Violence: mild fantasy violence (raids on a settlement, no blood/gore) → typically "Everyone" or "Everyone 10+" (Mild Fantasy Violence)
+- Genre: Simulation / Casual (the optional bonus battle has abstract fantasy combat)
+- Violence: none in the main game; mild fantasy violence in the optional Icefield Clash / City raids (no blood/gore) → typically "Everyone" or "Everyone 10+" (Mild Fantasy Violence)
 - No gambling, no sexual content, no profanity, no controlled substances
 - Users interact: NO (no multiplayer/chat)
 - Shares location: NO

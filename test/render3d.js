@@ -7,7 +7,7 @@ const path = require('path');
 
 // chainable vector-ish stand-in
 function vec() {
-  return { x: 0, y: 0, z: 0, set() { return this; }, copy() { return this; }, lerp() { return this; }, setHex() { return this; } };
+  return { x: 0, y: 0, z: 0, set(x, y, z) { this.x=x; this.y=y; this.z=z; return this; }, copy() { return this; }, lerp() { return this; }, setHex() { return this; } };
 }
 
 function makeClass(name) {
@@ -26,12 +26,13 @@ function makeClass(name) {
       this.background = vec(); this.fog = null; this.visible = true;
       this.color = vec(); this.intensity = 1; this.emissiveIntensity = 1;
       if (name === 'Raycaster') this.ray = { intersectPlane: (pl, target) => { if (target) { target.x = 3.2; target.z = -1.4; } return target; } };
+      if (name === 'PerspectiveCamera') globalThis.testCamera = this;
     }
     setAttribute() {} setDrawRange() {}
     add(...c) { this.children.push(...c); }
     remove(...c) { this.children = this.children.filter(x => !c.includes(x)); }
     traverse(fn) { fn(this); for (const c of this.children) { if (typeof c.traverse === 'function') c.traverse(fn); else fn(c); } }
-    lookAt() {} render() {} setSize() {} setPixelRatio() {}
+    lookAt(x, y, z) { this.lookTarget = { x, y, z }; } render() {} setSize() {} setPixelRatio() {}
     setFromCamera() {} updateProjectionMatrix() {}
     copy() { return this; } lerp() { return this; } setHex() { return this; }
   };
@@ -116,6 +117,35 @@ if (typeof hit.x !== 'number' || isNaN(hit.x)) throw new Error('tileFromEvent br
 // upgrade furnace -> signature change path
 tiles[7 * GRID + 7].b.level = 5;
 for (let i = 0; i < 10; i++) step();
+
+// Every heated edge tile stays in the camera frustum at both phone orientations.
+function assertCameraFits(width, height, heat) {
+  canvas.clientWidth = width; canvas.clientHeight = height;
+  radius = heat; step();
+  const c = globalThis.testCamera, target = c.lookTarget;
+  const ox = c.position.x - target.x, oy = c.position.y - target.y, oz = c.position.z - target.z;
+  const horizontal = Math.hypot(ox, oz), distance = Math.hypot(ox, oy, oz);
+  const right = [oz / horizontal, 0, -ox / horizontal];
+  const up = [-ox * oy / (horizontal * distance), horizontal / distance, -oz * oy / (horizontal * distance)];
+  const forward = [-ox / distance, -oy / distance, -oz / distance];
+  const tanV = Math.tan(38 * Math.PI / 360), tanH = tanV * c.aspect;
+  const edge = Math.min(OFF + .5, heat + .55);
+  function assertVisible(x, y, z) {
+    const v = [x - c.position.x, y - c.position.y, z - c.position.z];
+    const depth = v.reduce((s, n, i) => s + n * forward[i], 0);
+    const sx = v.reduce((s, n, i) => s + n * right[i], 0) / (depth * tanH);
+    const sy = v.reduce((s, n, i) => s + n * up[i], 0) / (depth * tanV);
+    if (depth <= 0 || Math.abs(sx) > .93 || Math.abs(sy) > .93)
+      throw new Error(`Camera crops radius ${heat} at ${width}x${height}: ${x}, ${y}, ${z} -> ${sx}, ${sy}`);
+  }
+  for (const x of [-edge, edge]) for (const z of [-edge, edge]) for (const y of [0, 1.15])
+    assertVisible(x, y, z);
+  assertVisible(0, 2.2 * (1 + .15 * (tiles[7 * GRID + 7].b.level - 1)), 0);
+}
+for (const [w, h] of [[1280, 720], [720, 1280]]) {
+  assertCameraFits(w, h, 2);
+  assertCameraFits(w, h, 7);
+}
 
 console.log('RENDER3D OK');
 console.log(`  frames rendered=${Math.round(now / 100)} tileFromEvent=(${hit.x},${hit.y})`);

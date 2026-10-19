@@ -1,113 +1,102 @@
-# ❄️ Emberhold — Survive the White
+# 🐟 Emberhold — Giant Catch
 
-An **original** winter-survival city builder for the browser, inspired by the
-core loop of games like *Whiteout Survival* (furnace heat radius, frozen
-frontier, survivor management) — with 100% original code, art, names, and text.
+An **original** arcade-idle fishing tycoon on a frozen lake (3D, Three.js) — with a winter
+settlement builder and an icefield battle as bonus areas. 100 % original code, art and sound,
+generated procedurally (no external assets).
 
 ## ▶️ Play
 
-Double-click `index.html` (no server or install needed). Progress auto-saves
-to your browser and you earn resources while away (50% rate, capped at 2 h).
+Double-click `index.html` (no server or install needed). Progress auto-saves to your browser
+and the fishery keeps earning while you're away (40 % rate, capped at 2 h).
 
-## 🔥 The Loop
+**Controls** — touch: drag anywhere (floating joystick) · desktop: `WASD` / arrow keys, or
+hold the mouse button and drag · `Esc` / ☰ opens the menu · the menu also has a Graphics high/low switch for weaker phones · Android Back opens the menu
+(press it again to exit; from the City or Clash it returns to the Fishery).
 
-1. **The Furnace** in the center burns coal and radiates heat. Only *melted*
-   tiles inside its radius can host buildings — frozen buildings stop working.
-2. **Feed it coal.** Build a Coal Mine fast — your starting stock runs out in
-   ~3 minutes. If the Furnace dies, survivors fall sick, especially at night.
-3. **Balance the economy:** Sawmills (wood) → build/upgrade; Hunter's Huts
-   (food) → more mouths need more hunters; Tents → population capacity.
-4. **Assign workers** by clicking any building (sick survivors can't work;
-   build a Clinic to heal them).
-5. **Survive blizzards** — coal burns 50% faster and production drops 30%.
-6. **Upgrade the Furnace** to expand the heat radius. Reach **Lv. 5** to
-   awaken the **Ember Age** (+25% to everything).
+## 🎣 The loop (the Fishery — the main game)
 
-## 🗺️ The Frozen Frontier, guards & warm beds
+1. **Take on giants.** Walk onto the frozen lake. Stand beside a fish and your ice saw cuts it
+   free (the pink label is its weight; a heavy giant shows red and needs a stronger winch).
+2. **Haul.** The shore **harpoon winch** fires a rope and drags the catch ashore.
+3. **Grill for profit.** A conveyor carries it through the **grill arch** — it cooks as it passes
+   (frozen blue → golden, with flames and steam).
+4. **Slice & serve.** The **saw slicer** turns it into steaks that heap up on the serving plate.
+   A crowd of customers queues at the fence, each ordering 1+ steaks (see their speech bubbles).
+5. **Cash.** Every sale drops a bundle on the **cash pad**. Walk onto it and the money stacks up
+   on your back — one layer per dollar — and the counter climbs.
+6. **Expand your line.** Stand on a **floor pad** to pour cash into it. Upgrade the winch,
+   slicer, saw, steak price, boots and cash magnet; hire cutters; or build whole new lines
+   (up to 4). New lines unlock a bigger lake of bigger fish: Arctic Char → Trout → Tuna →
+   Frostjaw → Leviathan → Glacier Whale → Abyss King.
 
-- **World map** (button in the side panel): 12 sites in 4 rings — caches,
-  ruins, villages to rescue, beast dens, and the Frostfang Camp itself
-  (clearing it pauses raids for 10 minutes). Rings unlock as you secure
-  nearer sites; combat sites require committed **guards**.
-- **Barracks**: train guards (🍖15 🪵10, 20s, queue ×3). Guards add defense
-  in raids, can fall in battle, and march out with heroes to clear dens.
-- **Warm beds**: survivors without a warm bed at night fall sick. Tents
-  outside the heat radius only half-shelter — watch the 🛏️ indicator.
+| Pad | Effect |
+|---|---|
+| ⏫ Winch power | faster hauling, heavier fish allowed, bigger species appear |
+| ⚙️ Slicer speed | faster belt and more steaks per second |
+| 🪚 Ice saw | cut fish free faster |
+| 💲 Steak price | higher price per steak |
+| 👢 Boots | walk faster |
+| 🧲 Cash magnet | collect cash from a distance |
+| 👷 Hire cutter | a helper saws fish for you (up to 3) |
+| ✖ New line | another winch + arch + conveyor + slicer + customer lane |
+| ❄ New lake (gold, late game) | prestige: start over on a fresh lake, steaks sell for 1.5× more per lake (hold ~4 s to buy) |
 
-## 🏭 Progression: steel, research, quests
+The fishery also feeds the settlement: every 12 steaks sold stock the City's larder.
 
-- **Steelworks** (requires Furnace Lv.2) smelts 🔩 Steel — needed for Lv.3+
-  upgrades and research.
-- **Workshop** unlocks 5 timed **research** projects: coal efficiency,
-  production, insulation, medicine, raid defense.
-- **Quests** auto-complete and pay rewards — from "Fire Keeper" all the way
-  to "The Ember Age".
-- **Overdrive** (furnace panel): burn 2× coal for +1 heat radius when a
-  blizzard is bearing down. Top bar shows a **blizzard forecast**.
+## 🔥 Bonus areas (reachable from the ☰ menu)
 
-## 🦸 Heroes (shared level + expeditions)
-
-All heroes share **one Hero Level** — train it with wood+food and *every*
-hero's buff grows. Send heroes on timed **expeditions** (🌲60s / 🛷90s /
-🧊150s) for loot — but their buff pauses while they're away, so time it well.
-
-| Hero | Effect | Unlock |
-|---|---|---|
-| 🕯️ Asha the Keeper | Furnace burns 15% less coal | Start |
-| 🌲 Bram the Forester | +15% wood | 12 survivors |
-| 💉 Nyra the Medic | +50% healing | 3+ sick at once |
-
-## ⚔️ Frostfang Clan raids
-
-A rival clan raids on a timer (countdown in the top bar), growing stronger
-each attack. Your **defense** = garrisoned Watchtowers (+3 per worker) plus
-every hero at home. Win and you plunder *them*; lose and they take 20% of
-your stockpiles and leave sickness behind.
-
-## 🌟 Timed events
-
-Every few minutes: **Golden Hour** (2× production), **Aurora Blessing**
-(½ coal burn), or a **Supply Drop** — click the crate before it sinks!
-
-## 🎣 Ice fishing & buried treasure
-
-- **Fishery** (🎣, 🪵40 🍖10): workers jig fish through the ice for steady
-  food — and it unlocks the **ice-fishing minigame**. Click the Fishery,
-  **Cast Line**, and when the ❗ **BITE!** flashes you have 2 seconds to hook:
-  🐟 Arctic Char, 🐠 Glacier Trout, or the trophy 🦈 Frostjaw (bonus steel).
-  Pull too early and the fish scatter; too slow and it gets away.
-- **Buried treasure**: every couple of minutes a ✨ glint appears on a random
-  frozen tile — click to dig it up before the drifting snow covers it again
-  (loot scales with Furnace level, chance of 🔩 steel).
-- Two new quests: **Ice Angler** (catch 4 fish) and **Snow Digger** (dig up
-  3 treasures).
+- **Emberhold City** — the winter settlement builder: a Furnace with a heat radius, coal,
+  sawmills, hunters, heroes and expeditions, a 12-site Frozen Frontier world map, raids from the
+  Frostfang Clan, steel and research, quests, ice fishing, buried treasure. The settlement is
+  paused while you fish and catches up (at the offline rate) when you return.
+- **Icefield Clash** — a three-lane tactical battle; victory sends spoils to the City.
 
 ## 🛠️ Tech
 
-Plain HTML/CSS/JS. **3D renderer:** Three.js r149 (vendored in `js/vendor/`) —
-isometric low-poly town, animated furnace fire + smoke sprites, real-time
-lighting with soft shadows, day/night cycle, snowfall particle field. All
-geometry is generated in code; no external art assets. Falls back to canvas
-2D automatically if WebGL is unavailable. `localStorage` saves, no build step.
+Plain HTML/CSS/JS, no build step. Three.js r149 is vendored in `js/vendor/`.
 
-Tests: `node test/smoke.js` (300 s simulation), `node test/systems.js`
-(heroes, expeditions, raids, events), `node test/fishing.js` (ice fishing,
-treasure digs), `node test/render3d.js` (3D renderer).
+| File | Role |
+|---|---|
+| `js/fishery-sim.js` | pure simulation (fish, winch, belt, slicer, customers, cash, pads, economy, saves) |
+| `js/fishery-gfx.js` | geometry toolkit, canvas textures and every procedural model |
+| `js/fishery-world.js` | snow, cracked-ice lake, log-fenced yard, trees, production lines |
+| `js/fishery-view.js` | renderer, camera, lights, effects, sim → 3D sync |
+| `js/fishery-fx.js` | instanced particle pool + GPU snowfall |
+| `js/fishery-audio.js` | Web Audio synthesis: effects and a soundtrack |
+| `js/fishery-ui.js` | HUD, joystick, menu, hints, game loop, save/resume |
+| `js/app-shell.js` | Fishery ⇄ City ⇄ Clash switching |
 
-World audit: `node tools/world-audit.mjs` — headless scene census + integrity
-checks (placement, melt colors, frozen tint, event props, light/snow levels).
-`--faces` renders **only the character faces** (per-survivor table + ASCII
-portraits), with `--storm`, `--night`, `--pop=N`, `--seed=N`, `--json`
-scenario options.
+Rendering notes: linear-light workflow with sRGB output, soft shadows, a procedural sky
+reflection map, instanced crowd/steaks/cash/logs, a cooking shader (the fish colours change as
+they pass the arch plane) and per-line clip planes at the slicer mouth. Resolution adapts to
+the device's frame rate. Falls back to a message + the City if WebGL is unavailable.
+
+## ✅ Tests & tools
+
+```
+node test/fishery-sim.js     # economy, collisions, pipeline, persistence (scripted player)
+node test/app-shell.js       # mode switching and rewards
+node test/android-assets.js  # Android WebView payload matches the web game
+node test/smoke.js           # City: 300 s simulation and economy
+node test/systems.js         # City: heroes, expeditions, raids, events
+node test/fishing.js         # City: ice fishing, treasure
+node test/render3d.js        # City: 3D renderer logic
+node test/clashgame.js       # Clash rules
+
+node tools/fishery-qa.mjs [minutes]   # real page in headless Chrome: fast-forward play, leak/error check
+node tools/fishery-economy.js [min]   # prints when a scripted player buys each pad (balance tool)
+node tools/shot.mjs index.html out.png --w=1280 --h=720   # screenshot helper (also --drag, --touch)
+node tools/store-shots.mjs            # regenerates the 5 Play Store screenshots from the real game
+node tools/android-qa.mjs --serial=emulator-5554 --install --swipe="300 560 420 440 1800"   # on-device WebView check (debug build)
+node tools/serve.mjs                  # tiny static server;  tools/fishery-dev.html is a HUD-less dev harness
+node tools/sync-android.mjs           # mirror the web game into the Android assets
+node tools/world-audit.mjs            # City scene audit
+```
 
 ## 📱 Android / Google Play
 
-The `android/` folder contains a dependency-free WebView wrapper
-(`io.emberhold.game`, offline, zero permissions) that packages this game as a
-signed App Bundle ready for Google Play. On phones the side panel becomes a
-bottom sheet (📋 button, auto-opens when you tap a building) and the top bars
-become scrollable rows.
+The `android/` folder is a dependency-free WebView wrapper (`io.emberhold.game`, offline, zero
+permissions, landscape). Gradle copies the web files into the WebView assets before packaging:
+`cd android && .\gradlew.bat bundleRelease` (SDK 36 + JDK 17). See `play-store/PUBLISHING.md`.
 
-Build: `cd android && .\gradlew.bat bundleRelease` (SDK 36 + JDK 17).
-See `play-store/PUBLISHING.md` for the full release checklist.
-
+`legacy/` keeps the original tap-to-catch dock prototype for reference; it is not loaded.

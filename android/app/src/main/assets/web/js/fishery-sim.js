@@ -1,0 +1,847 @@
+/* Emberhold Fishery — pure simulation (no DOM / WebGL), unit-testable in Node.
+ *
+ * The loop (as in the reference footage): walk onto the frozen lake, saw giant
+ * fish free from the ice, a harpoon winch hauls each catch ashore, it rides a
+ * conveyor through a grill arch (cooking as it passes) into a saw slicer, the
+ * steaks pile up, a crowd of customers buys them, and the cash piles up on a
+ * pad where the player collects it, stacked on their back. Cash is spent by
+ * standing on floor pads: upgrades, helpers and whole new production lines.
+ *
+ * World: x = east, z = south, y = up (metres). Production lines run west→east
+ * from the lake shore (west) to the customers (east) and are stacked northward.
+ */
+(function (root, factory) {
+  'use strict';
+  const api = factory();
+  if (typeof module === 'object' && module.exports) module.exports = api;
+  if (root) root.EmberholdFisherySim = api;
+})(typeof window !== 'undefined' ? window : globalThis, function () {
+  'use strict';
+
+  const SAVE_KEY = 'emberhold.fishery.v1';
+  const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+  const lerp = (a, b, t) => a + (b - a) * t;
+  const TAU = Math.PI * 2;
+  function angleDiff(a, b) {            // shortest signed a→b
+    let d = (b - a) % TAU;
+    if (d > Math.PI) d -= TAU;
+    if (d < -Math.PI) d += TAU;
+    return d;
+  }
+  function mulberry32(seed) {
+    let a = seed >>> 0;
+    return function () {
+      a = (a + 0x6D2B79F5) >>> 0;
+      let t = a;
+      t = Math.imul(t ^ (t >>> 15), t | 1);
+      t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    };
+  }
+
+  // ---------------------------------------------------------------- layout
+  const LINE_DZ = 8.5;                    // z distance between production lines
+  const MAX_LINES = 4;
+  const X = {
+    west: -9.8,       // shore: ice to the west, yard to the east
+    belt0: -9.3,      // visual start of the conveyor
+    land: -8.0,       // fish head lands here (belt origin)
+    arch: -3.6,       // grill arch centre
+    mouth: 3.2,       // slicer mouth plane
+    slicer1: 6.4,     // slicer far face
+    pile: 8.2,        // steak pile centre
+    cash: 5.0,        // cash pad centre
+    fence: 10.0,      // customer-side fence (solid)
+    queue: 11.4,      // front row of the customer crowd
+    spawn: 27,        // customers appear here
+    winch: -8.7,
+  };
+  const Z = { south: 9.0, cash: 3.0, winch: 2.3, padRow: 5.7, plotHalf: 4.25 };
+  const lineZ = k => -LINE_DZ * k;
+  const PLAYER_R = 0.42;
+  const LAKE = { x0: -45, x1: X.west, z0: -40, z1: 20 };
+
+  // ------------------------------------------------------------- fish tiers
+  const TIERS = Object.freeze([
+    { id: 'char', name: 'Arctic Char', min: 25, max: 55, len: 3.8, minWinch: 1, body: 'slim' },
+    { id: 'trout', name: 'Glacier Trout', min: 80, max: 120, len: 5.0, minWinch: 1, body: 'tuna' },
+    { id: 'tuna', name: 'Frost Tuna', min: 160, max: 260, len: 6.4, minWinch: 2, body: 'tuna' },
+    { id: 'jaw', name: 'Frostjaw', min: 400, max: 600, len: 8.2, minWinch: 4, body: 'giant' },
+    { id: 'leviathan', name: 'Leviathan', min: 950, max: 1500, len: 10, minWinch: 6, body: 'giant' },
+    { id: 'whale', name: 'Glacier Whale', min: 2400, max: 3800, len: 12, minWinch: 8, body: 'giant' },
+    { id: 'abyss', name: 'Abyss King', min: 7000, max: 10000, len: 14, minWinch: 11, body: 'giant' },
+  ]);
+  const WINCH_CAP = [0, 140, 270, 480, 760, 1150, 1700, 2500, 3800, 5600, 8200, 11000, 15000];
+  const PRICE = [0, 2, 3, 4, 5, 7, 9, 12, 16, 21, 28, 37, 49, 65];
+  const crowdMult = s => 1 + 0.12 * s.stats.pads;   // a thriving fishery draws bigger orders
+
+  // ----------------------------------------------------------- upgrade table
+  function ladder(base, growth, n) {          // tidy geometric cost ladder
+    return Array.from({ length: n }, (_, i) => {
+      const v = base * Math.pow(growth, i);
+      if (v < 100) return Math.round(v / 5) * 5;
+      const mag = Math.pow(10, Math.floor(Math.log10(v)) - 1);
+      return Math.round(v / mag) * mag;
+    });
+  }
+  const UPGRADES = Object.freeze({
+    winch: { name: 'Winch power', max: 12, costs: ladder(20, 2.5, 11) },
+    slicer: { name: 'Slicer speed', max: 12, costs: ladder(20, 2.45, 11) },
+    saw: { name: 'Ice saw', max: 10, costs: ladder(30, 2.5, 9) },
+    price: { name: 'Steak price', max: 12, costs: ladder(45, 2.55, 11) },
+    boots: { name: 'Boots', max: 5, costs: [80, 400, 2000, 10000] },
+    magnet: { name: 'Cash magnet', max: 4, costs: [100, 700, 5000] },
+    helper: { name: 'Hire cutter', max: 4, costs: [180, 2000, 20000] },
+    line: { name: 'New line', max: MAX_LINES, costs: [60, 600, 8000] },
+    lake: { name: 'New lake', max: Infinity, costs: [] },        // prestige: cost grows with every lake (see padCost)
+  });
+  const LAKE_BASE = 1e6, LAKE_GROWTH = 3, LAKE_BONUS = 1.5;
+  const lakeCost = s => LAKE_BASE * Math.pow(LAKE_GROWTH, s.prestige || 0);
+  // Pads sit in a tidy row on the yard's south apron; `line` pads sit at the
+  // rope boundary of the next plot instead.
+  const PAD_SLOT = {
+    winch: [-7.2, Z.padRow], saw: [-4.5, Z.padRow], slicer: [-1.8, Z.padRow],
+    price: [0.9, Z.padRow], boots: [3.6, Z.padRow], magnet: [6.3, Z.padRow], helper: [8.4, Z.padRow],
+    lake: [-4.5, 3.0],
+  };
+  // Reveal rules keep the first minute uncluttered (a few cheap pads at a time).
+  const REVEAL = {
+    winch: () => true,
+    slicer: () => true,
+    line: s => s.earned >= 30 || s.stats.pads >= 1,
+    saw: s => s.earned >= 45 || s.stats.pads >= 2,
+    price: s => s.earned >= 110 || s.stats.pads >= 3,
+    boots: s => s.earned >= 260,
+    magnet: s => s.earned >= 420 || s.lines >= 2,
+    helper: s => s.earned >= 600,
+    lake: s => s.lines >= MAX_LINES && s.levels.winch >= 8,
+  };
+
+  // ---------------------------------------------------------- derived stats
+  const D = {
+    walkSpeed: s => 5.4 * (1 + 0.1 * (s.levels.boots - 1)),
+    winchCap: s => WINCH_CAP[Math.min(s.levels.winch, WINCH_CAP.length - 1)],
+    haulSpeed: (s, f) => 4.4 * (1 + 0.17 * (s.levels.winch - 1)) * (1 - 0.32 * clamp(f.weight / D.winchCap(s), 0, 1)),
+    beltSpeed: s => 2.6 * (1 + 0.1 * (s.levels.slicer - 1)),
+    sliceRate: s => 3.2 * (1 + 0.45 * (s.levels.slicer - 1)),
+    sawMult: s => 1 + 0.45 * (s.levels.saw - 1),
+    cutTime: (s, f) => (1 + 0.5 * Math.sqrt(f.weight / 10)) / D.sawMult(s),
+    price: s => Math.round(PRICE[Math.min(s.levels.price, PRICE.length - 1)] * Math.pow(LAKE_BONUS, s.prestige || 0)),
+    magnet: s => (s.levels.magnet - 1) * 1.6,
+    steaks: f => Math.max(2, Math.round(f.weight / 10)),
+  };
+
+  // --------------------------------------------------------------- the sim
+  function freshState() {
+    return {
+      v: 1, cash: 0, earned: 0, lines: 1, helpers: 0, prestige: 0,
+      levels: { winch: 1, slicer: 1, saw: 1, price: 1, boots: 1, magnet: 1 },
+      stats: { cut: 0, steaks: 0, served: 0, pads: 0, spent: 0, playTime: 0 },
+      starter: true, income: 0, savedAt: 0, carry: [],
+    };
+  }
+  function sanitize(raw) {
+    const s = freshState();
+    if (!raw || typeof raw !== 'object') return s;
+    const n = (v, lo, hi, d) => (Number.isFinite(v) ? clamp(Math.floor(v), lo, hi) : d);
+    s.cash = n(raw.cash, 0, 1e12, 0);
+    s.earned = n(raw.earned, 0, 1e13, 0);
+    s.lines = n(raw.lines, 1, MAX_LINES, 1);
+    s.helpers = n(raw.helpers, 0, 3, 0);
+    s.prestige = n(raw.prestige, 0, 50, 0);
+    for (const k of Object.keys(s.levels)) s.levels[k] = n(raw.levels && raw.levels[k], 1, UPGRADES[k].max, 1);
+    for (const k of Object.keys(s.stats)) s.stats[k] = n(raw.stats && raw.stats[k], 0, 1e13, 0);
+    s.starter = raw.starter === undefined ? false : !!raw.starter;
+    s.income = Number.isFinite(raw.income) ? clamp(raw.income, 0, 1e9) : 0;
+    s.savedAt = Number.isFinite(raw.savedAt) ? raw.savedAt : 0;
+    if (Array.isArray(raw.carry)) s.carry = raw.carry.slice(0, MAX_LINES).map(c => ({
+      pile: n(c && c.pile, 0, 120, 0), cash: n(c && c.cash, 0, 1e9, 0),
+    }));
+    return s;
+  }
+
+  function create(options) {
+    options = options || {};
+    const rand = typeof options.random === 'function' ? options.random : mulberry32(options.seed === undefined ? 12345 : options.seed);
+    const storage = options.storage || null;
+    let S = freshState();
+    if (storage) {
+      try { const raw = storage.getItem(SAVE_KEY); if (raw) S = sanitize(JSON.parse(raw)); } catch (_) { /* private mode */ }
+    }
+    if (options.state) S = sanitize(options.state);
+
+    const sim = {
+      S, t: 0, events: [], fish: [], customers: [], helpers: [], lines: [], pads: [],
+      player: { x: -6.0, z: 3.4, vx: 0, vz: 0, heading: Math.PI * 0.25, speed: 0, cutId: 0, sawing: false },
+      nextId: 1, autosave: 0, spawnTimer: 0, trophyTimer: 6, lastCutTick: 0, idle: 0,
+      colliders: [], offlineGain: 0, incomeAcc: 0, incomeClock: 0,
+    };
+    const emit = (type, data) => { const e = data || {}; e.type = type; sim.events.push(e); if (sim.events.length > 600) sim.events.shift(); };
+
+    // ---- lines -------------------------------------------------------------
+    function makeLine(k) {
+      return {
+        k, z0: lineZ(k), builtAt: sim.t,
+        winch: { state: 'idle', fish: null, t: 0, rope: 0, ax: X.winch, az: lineZ(k) + Z.winch },
+        belt: [],
+        slicer: { fish: null, jam: false, spin: 0, wake: 0 },
+        pile: { count: 0, flights: [] },
+        cash: { amount: 0, flights: [], acc: 0 },
+        queue: [], nextArrival: 1.2 + k * 0.5,
+      };
+    }
+    function rebuildLines() {
+      while (sim.lines.length < S.lines) sim.lines.push(makeLine(sim.lines.length));
+      refreshColliders();
+      refreshPads();
+    }
+
+    // ---- collision geometry (axis-aligned boxes; circle player) -------------
+    function refreshColliders() {
+      const c = [];
+      const box = (x0, x1, z0, z1, tag) => c.push({ x0, x1, z0, z1, tag });
+      const zNorth = lineZ(S.lines - 1) - Z.plotHalf;
+      // The world outside the lake and yard is solid.
+      box(LAKE.x0 - 6, LAKE.x0, LAKE.z0 - 6, LAKE.z1 + 8, 'wall');
+      box(LAKE.x0 - 6, X.fence + 10, LAKE.z0 - 8, LAKE.z0, 'wall');
+      box(LAKE.x0 - 6, X.west, LAKE.z1, LAKE.z1 + 8, 'wall');
+      box(X.west, X.fence + 10, Z.south, LAKE.z1 + 8, 'fence');        // south fence + beyond
+      box(X.fence - 0.2, X.fence + 10, LAKE.z0 - 8, LAKE.z1 + 8, 'fence'); // customer-side fence + beyond
+      if (zNorth > LAKE.z0) box(X.west, X.fence, LAKE.z0, zNorth, 'locked'); // roped-off plots to the north
+      for (const L of sim.lines) {
+        const z0 = L.z0;
+        box(X.mouth, X.slicer1, z0 - 1.55, z0 + 1.55, 'slicer');
+        box(X.slicer1, X.fence, z0 - 1.55, z0 + 1.55, 'pile');
+        box(X.arch - 0.6, X.arch + 0.6, z0 - 2.65, z0 - 1.35, 'arch');
+        box(X.arch - 0.6, X.arch + 0.6, z0 + 1.35, z0 + 2.65, 'arch');
+        box(X.winch - 0.75, X.winch + 0.75, z0 + Z.winch - 0.75, z0 + Z.winch + 0.75, 'winch');
+      }
+      sim.colliders = c;
+    }
+    function hitsBox(x, z, r) {
+      for (const b of sim.colliders) {
+        const dx = Math.max(b.x0 - x, 0, x - b.x1), dz = Math.max(b.z0 - z, 0, z - b.z1);
+        if (dx * dx + dz * dz < r * r) return true;
+      }
+      return false;
+    }
+
+    // ---- pads --------------------------------------------------------------
+    function padCost(type) {
+      if (type === 'lake') return lakeCost(S);
+      const lvl = type === 'helper' ? S.helpers + 1 : type === 'line' ? S.lines : S.levels[type];
+      return UPGRADES[type].costs[lvl - 1];
+    }
+    function padMaxed(type) {
+      if (type === 'lake') return false;
+      if (type === 'helper') return S.helpers >= 3;
+      if (type === 'line') return S.lines >= MAX_LINES;
+      return S.levels[type] >= UPGRADES[type].max;
+    }
+    function refreshPads() {
+      const keep = new Map(sim.pads.map(p => [p.type, p]));
+      const out = [];
+      let shown = 0;
+      for (const type of Object.keys(UPGRADES)) {
+        if (padMaxed(type)) continue;
+        const cost = padCost(type);
+        let p = keep.get(type);
+        const revealed = (p && p.revealed) || REVEAL[type](S);
+        if (!revealed) continue;
+        if (p && p.cost === cost) { out.push(p); shown++; continue; }
+        const slot = type === 'line'
+          ? [-6.0, lineZ(S.lines - 1) - Z.plotHalf + 1.9]
+          : PAD_SLOT[type];
+        p = { id: sim.nextId++, type, x: slot[0], z: slot[1], w: 2.1, cost, paid: 0, revealed: true,
+          level: type === 'lake' ? S.prestige + 2 : type === 'helper' ? S.helpers + 1 : type === 'line' ? S.lines + 1 : S.levels[type] + 1,
+          acc: 0, born: sim.t,
+          // a fresh pad (the next level of one just bought) stays inert until the player steps off it
+          armed: !(Math.abs(sim.player.x - slot[0]) <= 1.15 && Math.abs(sim.player.z - slot[1]) <= 1.15) };
+        out.push(p); shown++;
+        emit('reveal', { pad: p });
+      }
+      sim.pads = out;
+    }
+
+    // ---- fish --------------------------------------------------------------
+    function tierWeights() {
+      const lvl = S.levels.winch;
+      const allowed = TIERS.filter(t => t.minWinch <= lvl);
+      const top = allowed.length;
+      return allowed.map((t, i) => ({ t, w: i >= top - 2 ? 3 : 1 }));
+    }
+    function pickTier() {
+      const list = tierWeights();
+      let total = 0;
+      for (const e of list) total += e.w;
+      let r = rand() * total;
+      for (const e of list) { r -= e.w; if (r <= 0) return e.t; }
+      return list[list.length - 1].t;
+    }
+    function makeFish(tier, x, z, heading, opts) {
+      const weight = Math.round(lerp(tier.min, tier.max, rand()) / 5) * 5;
+      const f = {
+        id: sim.nextId++, tier: tier.id, body: tier.body, name: tier.name, weight,
+        len: tier.len * lerp(0.94, 1.06, rand()), x, z, h: heading, state: 'frozen',
+        cut: 0, cutIdle: 0, line: -1, spawn: 0, locked: weight > D.winchCap(S),
+        headX: 0, sliceP: 0, steaks: 0, emitted: 0, trophy: !!(opts && opts.trophy), seed: rand(), born: sim.t,
+      };
+      f.hw = f.len * 0.13;                       // half-width (z) used for reach tests
+      sim.fish.push(f);
+      emit('spawnFish', { fish: f });
+      return f;
+    }
+    function fishHead(f) { return [f.x + Math.cos(f.h) * f.len / 2, f.z + Math.sin(f.h) * f.len / 2]; }
+    function setHead(f, hx, hz) { f.x = hx - Math.cos(f.h) * f.len / 2; f.z = hz - Math.sin(f.h) * f.len / 2; }
+    function distToFish(f, px, pz) {
+      const dx = px - f.x, dz = pz - f.z;
+      const c = Math.cos(f.h), s = Math.sin(f.h);
+      const u = dx * c + dz * s, v = -dx * s + dz * c;
+      const a = Math.max(Math.abs(u) - f.len * 0.46, 0), b = Math.max(Math.abs(v) - f.hw, 0);
+      return Math.hypot(a, b);
+    }
+    function frozenCount() { let n = 0; for (const f of sim.fish) if (f.state === 'frozen' && !f.trophy) n++; return n; }
+    function targetFish() { return Math.min(12, 6 + (S.lines - 1) * 2); }
+    function findSpot(len, nearLine, minFromPlayer) {
+      for (let i = 0; i < 40; i++) {
+        const L = sim.lines[nearLine === undefined ? Math.floor(rand() * sim.lines.length) : nearLine] || sim.lines[0];
+        const x = lerp(-31 - len * 0.2, -11.6 - len * 0.5, rand());   // big fish stay clear of the shore
+        const z = L.z0 + lerp(-7.5, 10, rand());
+        if (z < LAKE.z0 + 3 || z > LAKE.z1 - 3) continue;
+        const ph = Math.hypot(x - sim.player.x, z - sim.player.z);
+        if (ph < (minFromPlayer || 5)) continue;
+        let ok = true;
+        for (const g of sim.fish) {
+          if (g.state === 'belt' || g.state === 'slicing') continue;
+          if (Math.hypot(g.x - x, g.z - z) < (g.len + len) * 0.5 * 0.9 + 1.2) { ok = false; break; }
+        }
+        if (ok) return [x, z];
+      }
+      return null;
+    }
+    function spawnRegular(first) {
+      const tier = first ? TIERS[0] : pickTier();
+      const len = tier.len;
+      const spot = first || findSpot(len);
+      if (!spot) return null;
+      const f = makeFish(tier, spot[0], spot[1], rand() * TAU);
+      if (first) { f.weight = 60; f.len = tier.len * 1.1; f.hw = f.len * 0.13; f.locked = false; }
+      return f;
+    }
+    function spawnTrophy() {
+      const next = TIERS.find(t => t.minWinch > S.levels.winch + 0 && WINCH_CAP[S.levels.winch] < t.max);
+      if (!next) return null;
+      if (sim.fish.some(f => f.trophy)) return null;
+      const L = sim.lines[0];
+      const spot = [lerp(-36, -30, rand()), L.z0 + lerp(-6, 5, rand())];
+      const f = makeFish(next, spot[0], spot[1], rand() * TAU, { trophy: true });
+      f.locked = true;
+      return f;
+    }
+    function populate() {
+      if (!sim.fish.length) {
+        const first = findSpot(TIERS[0].len, 0, 0) || [-15.5, 1.2];
+        const f = spawnRegular([-13.4, 3.6]);
+        if (f) f.h = Math.PI * 0.1;
+        void first;
+        while (frozenCount() < targetFish()) if (!spawnRegular()) break;
+      }
+    }
+
+    // ---- winch / belts / slicers --------------------------------------------
+    function canLand(L) {
+      const last = L.belt[L.belt.length - 1];
+      return !last || last.headX - last.len >= X.land + 0.7;
+    }
+    function updateWinch(L, h) {
+      const w = L.winch;
+      if (w.state === 'idle') {
+        let best = null, bd = 1e9;
+        for (const f of sim.fish) {
+          if (f.state !== 'free') continue;
+          const d = Math.hypot(f.x - w.ax, f.z - w.az);
+          if (d < bd) { bd = d; best = f; }
+        }
+        if (best) {
+          w.fish = best; best.state = 'claimed'; best.line = L.k; w.state = 'aim'; w.t = 0; w.rope = 0;
+          emit('aim', { line: L.k, fish: best });
+        }
+      } else if (w.state === 'aim') {
+        w.t += h;
+        if (w.t >= 0.32) { w.state = 'fire'; w.t = 0; emit('harpoon', { line: L.k, fish: w.fish }); }
+      } else if (w.state === 'fire') {
+        w.t += h; w.rope = clamp(w.t / 0.24, 0, 1);
+        if (w.t >= 0.24) { w.state = 'haul'; w.t = 0; w.rope = 1; w.fish.state = 'hauling'; emit('hooked', { line: L.k, fish: w.fish }); }
+      } else if (w.state === 'haul') {
+        const f = w.fish;
+        let [hx, hz] = fishHead(f);
+        const tx = X.land, tz = L.z0;
+        const dx = tx - hx, dz = tz - hz, dist = Math.hypot(dx, dz);
+        const blocked = !canLand(L);
+        if (dist < 0.3 && !blocked) {
+          f.state = 'belt'; f.line = L.k; f.headX = hx; L.belt.push(f);
+          w.state = 'retract'; w.t = 0; w.fish = null;
+          emit('landed', { line: L.k, fish: f });
+          return;
+        }
+        if (!(blocked && dist < 1.6)) {
+          const desired = Math.atan2(dz, dx);
+          const turn = 2.8 * h;
+          f.h += clamp(angleDiff(f.h, desired), -turn, turn);
+          const v = Math.min(D.haulSpeed(S, f), dist / Math.max(h, 1e-4));
+          hx += (dx / (dist || 1)) * v * h; hz += (dz / (dist || 1)) * v * h;
+          setHead(f, hx, hz);
+          f.towSpeed = v;
+        } else f.towSpeed = 0;
+      } else if (w.state === 'retract') {
+        w.t += h; w.rope = clamp(1 - w.t / 0.3, 0, 1);
+        if (w.t >= 0.3) { w.state = 'idle'; w.rope = 0; }
+      }
+    }
+    function updateBelt(L, h) {
+      const speed = D.beltSpeed(S);
+      for (let i = 0; i < L.belt.length; i++) {
+        const f = L.belt[i];
+        // settle the heading and lateral position onto the belt
+        f.h += clamp(angleDiff(f.h, 0), -4 * h, 4 * h);
+        if (f.state === 'slicing') continue;
+        const limit = i === 0 ? X.mouth : L.belt[i - 1].headX - L.belt[i - 1].len - 0.55;
+        let hx = f.headX;
+        const hz = lerp(fishHead(f)[1], L.z0, clamp(6 * h, 0, 1));
+        hx = Math.min(limit, hx + speed * h);
+        f.headX = hx;
+        setHead(f, hx, hz);
+        if (i === 0 && !L.slicer.fish && hx >= X.mouth - 0.001 && Math.abs(angleDiff(f.h, 0)) < 0.25) {
+          L.slicer.fish = f; f.state = 'slicing'; f.sliceP = 0; f.steaks = D.steaks(f); f.emitted = 0;
+          emit('sliceStart', { line: L.k, fish: f });
+        }
+      }
+    }
+    const PILE_CAP = 120;
+    function updateSlicer(L, h) {
+      const sl = L.slicer;
+      sl.wake = Math.max(0, sl.wake - h);
+      const waiting = L.belt[0] && L.belt[0].headX > X.mouth - 2.5;
+      sl.spin = lerp(sl.spin, sl.fish || waiting ? 1 : 0, clamp(3 * h, 0, 1));
+      const f = sl.fish;
+      if (!f) { sl.jam = false; return; }
+      const full = L.pile.count + L.pile.flights.length >= PILE_CAP;
+      if (full) { if (!sl.jam) emit('jam', { line: L.k }); sl.jam = true; return; }
+      sl.jam = false;
+      f.sliceP = Math.min(1, f.sliceP + (D.sliceRate(S) / f.steaks) * h);
+      f.headX = X.mouth + f.sliceP * f.len;
+      setHead(f, f.headX, L.z0);
+      const due = Math.min(f.steaks, Math.floor(f.sliceP * f.steaks + 1e-6));
+      while (f.emitted < due) {
+        f.emitted++;
+        L.pile.flights.push({ t: 0, dur: 0.42 });
+        S.stats.steaks++;
+        sl.wake = 0.18;
+        emit('steak', { line: L.k, fish: f, j: f.emitted, total: f.steaks });
+      }
+      if (f.sliceP >= 1) {
+        sl.fish = null;
+        L.belt.splice(L.belt.indexOf(f), 1);
+        sim.fish.splice(sim.fish.indexOf(f), 1);
+        emit('sliced', { line: L.k, fish: f });
+      }
+    }
+    function updateFlights(L, h) {
+      const keep = [];
+      for (const fl of L.pile.flights) {
+        fl.t += h;
+        if (fl.t >= fl.dur) { L.pile.count++; emit('stock', { line: L.k }); } else keep.push(fl);
+      }
+      L.pile.flights = keep;
+      const kc = [];
+      for (const fl of L.cash.flights) {
+        fl.t += h;
+        if (fl.t >= fl.dur) { L.cash.amount += fl.amount; emit('cashLand', { line: L.k, amount: fl.amount }); } else kc.push(fl);
+      }
+      L.cash.flights = kc;
+    }
+
+    // ---- customers ----------------------------------------------------------
+    const COLS = [0, -1, 1, -2, 2];              // a wide crowd: five abreast, the front row is served together
+    const NC = COLS.length;
+    function slotPos(L, i) {
+      const row = Math.floor(i / NC), col = COLS[i % NC];
+      return [X.queue + row * 0.95, L.z0 + col * 0.86];
+    }
+    const QUEUE_CAP = 25;
+    function spawnCustomer(L) {
+      const i = L.queue.length;
+      const [sx, sz] = slotPos(L, i);
+      const need = Math.max(1, Math.round([1, 1, 2, 2, 3][Math.floor(rand() * 5)] * crowdMult(S)));
+      const c = { id: sim.nextId++, line: L.k, x: X.spawn + rand() * 1.5, z: sz, vx: 0, vz: 0, heading: Math.PI,
+        state: 'queue', need, got: 0, take: 0, tint: rand(), side: 0, path: null, bubble: 0, born: sim.t, seed: rand() };
+      L.queue.push(c);
+      sim.customers.push(c);
+      emit('customer', { customer: c });
+      return c;
+    }
+    function moveToward(c, tx, tz, speed, h) {
+      const dx = tx - c.x, dz = tz - c.z, d = Math.hypot(dx, dz);
+      if (d < 1e-4) { c.vx = c.vz = 0; return true; }
+      const step = Math.min(d, speed * h);
+      c.x += (dx / d) * step; c.z += (dz / d) * step;
+      c.vx = (dx / d) * speed; c.vz = (dz / d) * speed;
+      c.heading = Math.atan2(dz, dx);
+      return d - step < 0.04;
+    }
+    function updateCustomers(L, h) {
+      L.nextArrival -= h;
+      if (L.nextArrival <= 0) {
+        L.nextArrival = lerp(0.35, 0.9, rand());
+        if (L.queue.length < QUEUE_CAP) spawnCustomer(L);
+      }
+      for (let i = 0; i < L.queue.length; i++) {
+        const c = L.queue[i];
+        const [sx, sz] = slotPos(L, i);
+        const arrived = moveToward(c, sx, sz, 3.6, h);
+        c.slot = i;
+        c.vx = arrived ? 0 : c.vx; c.vz = arrived ? 0 : c.vz;
+        if (arrived) c.heading = Math.PI;
+        c.bubble = i < NC ? 1 : 0;
+        if (i < NC && arrived) {
+          c.take -= h;
+          if (c.got < c.need && c.take <= 0 && L.pile.count > 0) {
+            c.take = 0.2 / Math.min(3, Math.sqrt(crowdMult(S)));
+            L.pile.count--; c.got++;
+            const price = D.price(S);
+            L.cash.flights.push({ t: 0, dur: 0.5, amount: price, fx: c.x, fz: c.z });
+            emit('take', { line: L.k, customer: c });
+            emit('pay', { line: L.k, customer: c, amount: price });
+          }
+          if (c.got >= c.need) {
+            c.state = 'leaving'; S.stats.served++;
+            const col = COLS[i % NC], side = col < 0 ? -1 : col > 0 ? 1 : (rand() < 0.5 ? -1 : 1);
+            c.path = [[c.x, L.z0 + side * 3.2], [X.spawn + 4, L.z0 + side * 3.2]];
+            emit('served', { line: L.k, customer: c });
+            L.queue.splice(i, 1); i--;
+          }
+        }
+      }
+      // light separation so a crowd never overlaps
+      const all = sim.customers;
+      for (let i = 0; i < all.length; i++) {
+        const a = all[i];
+        if (a.line !== L.k) continue;
+        for (let j = i + 1; j < all.length; j++) {
+          const b = all[j];
+          if (b.line !== L.k) continue;
+          const dx = b.x - a.x, dz = b.z - a.z, d2 = dx * dx + dz * dz;
+          if (d2 > 0.0001 && d2 < 0.5) {
+            const d = Math.sqrt(d2), push = (0.707 - d) * 0.5 * clamp(10 * h, 0, 1);
+            a.x -= dx / d * push; a.z -= dz / d * push; b.x += dx / d * push; b.z += dz / d * push;
+          }
+        }
+      }
+    }
+    function updateLeavers(h) {
+      for (let i = sim.customers.length - 1; i >= 0; i--) {
+        const c = sim.customers[i];
+        if (c.state !== 'leaving') continue;
+        if (!c.path.length) { sim.customers.splice(i, 1); emit('customerGone', { customer: c }); continue; }
+        if (moveToward(c, c.path[0][0], c.path[0][1], 3.9, h)) c.path.shift();
+      }
+    }
+
+    // ---- player ---------------------------------------------------------------
+    // If the player ever ends up inside a solid (e.g. a plot opens under their feet), step out to the nearest free spot.
+    function unstick(p) {
+      for (let r = 0.5; r <= 4; r += 0.5) for (let a = 0; a < 16; a++) {
+        const x = p.x + Math.cos(a / 16 * TAU) * r, z = p.z + Math.sin(a / 16 * TAU) * r;
+        if (!hitsBox(x, z, PLAYER_R)) { p.x = x; p.z = z; p.vx = p.vz = 0; return; }
+      }
+    }
+    function movePlayer(h, move) {
+      const p = sim.player;
+      let mx = move ? move.x : 0, mz = move ? move.z : 0;
+      const m = Math.hypot(mx, mz);
+      if (m > 1) { mx /= m; mz /= m; }
+      if (hitsBox(p.x, p.z, PLAYER_R * 0.8)) unstick(p);
+      const sp = D.walkSpeed(S);
+      p.vx += (mx * sp - p.vx) * clamp(14 * h, 0, 1);
+      p.vz += (mz * sp - p.vz) * clamp(14 * h, 0, 1);
+      let nx = p.x + p.vx * h, nz = p.z + p.vz * h;
+      if (hitsBox(nx, p.z, PLAYER_R)) { nx = p.x; p.vx = 0; }
+      if (hitsBox(nx, nz, PLAYER_R)) { nz = p.z; p.vz = 0; }
+      if (hitsBox(nx, nz, PLAYER_R)) { nx = p.x; nz = p.z; }
+      p.x = nx; p.z = nz;
+      p.speed = Math.hypot(p.vx, p.vz);
+      if (p.speed > 0.35) p.heading = Math.atan2(p.vz, p.vx);
+    }
+
+    // ---- cutting (the player and the hired cutters share these rules) -------
+    function nearestInReach(px, pz, reach, skipId) {
+      let best = null, bd = reach;
+      for (const f of sim.fish) {
+        if (f.state !== 'frozen' || f.id === skipId) continue;
+        const d = distToFish(f, px, pz);
+        if (d < bd) { bd = d; best = f; }
+      }
+      return best;
+    }
+    function freeWaiting() {
+      let n = 0;
+      for (const f of sim.fish) if (f.state === 'free' || f.state === 'claimed') n++;
+      return n;
+    }
+    function sawFish(f, h, rate) {
+      f.cut = Math.min(1, f.cut + h * rate / D.cutTime(S, f));
+      f.cutIdle = 0;
+      if (f.cut >= 1) {
+        f.state = 'free'; f.cutDoneAt = sim.t; S.stats.cut++;
+        emit('freed', { fish: f });
+        return true;
+      }
+      return false;
+    }
+    function updateCutting(h) {
+      const p = sim.player;
+      const f = nearestInReach(p.x, p.z, 1.5);
+      let sawing = false;
+      if (f) {
+        f.locked = f.weight > D.winchCap(S);
+        const busy = freeWaiting() >= sim.lines.length * 2;
+        if (f.locked) { if (sim.t - (f.lockedNote || -9) > 2.5) { f.lockedNote = sim.t; emit('tooHeavy', { fish: f }); } }
+        else if (busy) { if (sim.t - (f.busyNote || -9) > 2.5) { f.busyNote = sim.t; emit('lineBusy', { fish: f }); } }
+        else {
+          sawing = true;
+          if (p.cutId !== f.id) { p.cutId = f.id; emit('cutStart', { fish: f }); }
+          f.hand = true;
+          sawFish(f, h, 1);
+        }
+      }
+      if (!sawing && p.cutId) { emit('cutStop', { id: p.cutId }); p.cutId = 0; }
+      p.sawing = sawing;
+      for (const g of sim.fish) {
+        if (g.state !== 'frozen' || g.cut <= 0) continue;
+        if (sawing && g.id === p.cutId) continue;
+        if (g.workedBy) continue;
+        g.cutIdle += h;
+        if (g.cutIdle > 1.8) g.cut = Math.max(0, g.cut - 0.3 * h);
+      }
+    }
+    function updateHelpers(h) {
+      while (sim.helpers.length < S.helpers) {
+        sim.helpers.push({ id: sim.nextId++, x: -12.5 - sim.helpers.length * 1.5, z: 4.5 - sim.helpers.length * 3.2,
+          vx: 0, vz: 0, heading: Math.PI, state: 'idle', target: 0, sawing: false });
+      }
+      for (const g of sim.fish) g.workedBy = 0;
+      for (const hp of sim.helpers) {
+        let f = sim.fish.find(x => x.id === hp.target && x.state === 'frozen');
+        if (!f) {
+          hp.target = 0; hp.sawing = false;
+          let bd = 1e9;
+          for (const g of sim.fish) {
+            if (g.state !== 'frozen' || g.locked || g.workedBy) continue;
+            if (sim.helpers.some(o => o !== hp && o.target === g.id)) continue;
+            const d = Math.hypot(g.x - hp.x, g.z - hp.z) + (g.id === sim.player.cutId ? 50 : 0);
+            if (d < bd) { bd = d; f = g; }
+          }
+          if (f) hp.target = f.id;
+        }
+        if (!f) { hp.vx *= 0.8; hp.vz *= 0.8; continue; }
+        f.workedBy = hp.id;
+        const d = distToFish(f, hp.x, hp.z);
+        if (d > 1.0) {
+          // walk toward the fish's near flank
+          const dx = f.x - hp.x, dz = f.z - hp.z, dd = Math.hypot(dx, dz) || 1;
+          const sp = 4.4;
+          hp.vx = dx / dd * sp; hp.vz = dz / dd * sp;
+          hp.x += hp.vx * h; hp.z += hp.vz * h;
+          hp.heading = Math.atan2(dz, dx); hp.sawing = false;
+        } else {
+          hp.vx = hp.vz = 0; hp.sawing = true; hp.heading = Math.atan2(f.z - hp.z, f.x - hp.x);
+          if (freeWaiting() < sim.lines.length * 2) {
+            if (sawFish(f, h, 0.7)) { hp.sawing = false; hp.target = 0; }
+          }
+        }
+      }
+    }
+
+    // ---- cash + pads ------------------------------------------------------------
+    function cashRect(L) { return { x0: X.cash - 1.3, x1: X.cash + 1.3, z0: L.z0 + Z.cash - 1.15, z1: L.z0 + Z.cash + 1.15 }; }
+    function distToRect(r, x, z) { return Math.hypot(Math.max(r.x0 - x, 0, x - r.x1), Math.max(r.z0 - z, 0, z - r.z1)); }
+    function updateCash(L, h) {
+      const c = L.cash;
+      if (c.amount <= 0) { c.acc = 0; return; }
+      const reach = distToRect(cashRect(L), sim.player.x, sim.player.z);
+      if (reach > D.magnet(S)) return;
+      c.acc += Math.max(24, c.amount * 3) * h;
+      const take = Math.min(c.amount, Math.floor(c.acc));
+      if (take > 0) {
+        c.acc -= take; c.amount -= take;
+        S.cash += take; S.earned += take; sim.incomeAcc += take;
+        emit('collect', { line: L.k, amount: take });
+      }
+    }
+    function updatePads(h) {
+      const p = sim.player;
+      for (const pad of sim.pads) {
+        const inside = Math.abs(p.x - pad.x) <= pad.w / 2 + 0.1 && Math.abs(p.z - pad.z) <= pad.w / 2 + 0.1;
+        pad.active = inside && pad.armed;
+        if (!inside) { pad.acc = 0; pad.armed = true; continue; }
+        if (!pad.armed) continue;
+        const remaining = pad.cost - pad.paid;
+        if (remaining <= 0) continue;
+        if (S.cash <= 0) {
+          pad.broke = (pad.broke || 0) + h;
+          if (pad.broke > 0.45 && sim.t - (pad.brokeNote || -9) > 3) { pad.brokeNote = sim.t; emit('padBroke', { pad }); }
+          continue;
+        }
+        pad.broke = 0;
+        // the lake pad is a big decision: it fills over ~4 s so nobody resets by walking across it
+        pad.acc += (pad.type === 'lake' ? pad.cost * 0.25 : Math.max(20, pad.cost * 1.1)) * h;
+        const take = Math.min(remaining, S.cash, Math.floor(pad.acc));
+        if (take > 0) {
+          pad.acc -= take; pad.paid += take; S.cash -= take; S.stats.spent += take;
+          emit('padPay', { pad, amount: take });
+        }
+        if (pad.paid >= pad.cost) { completePad(pad); break; }
+      }
+    }
+    function completePad(pad) {
+      S.stats.pads++;
+      const t = pad.type;
+      if (t === 'lake') {
+        // Prestige: move to a fresh, richer lake. Everything resets except stats; steaks sell for 1.5× more per lake.
+        S.prestige++;
+        const keep = { prestige: S.prestige, stats: S.stats, savedAt: S.savedAt };
+        Object.assign(S, freshState(), keep, { starter: true, carry: [] });
+        // the new lake starts with a single line (the page reloads to rebuild the 3D world)
+        sim.lines.length = 0; sim.customers.length = 0; sim.helpers.length = 0;
+        sim.fish = sim.fish.filter(f => f.state === 'frozen');
+        sim.pads = [];
+        rebuildLines();
+        sim.lines[0].pile.count = 5; S.starter = false;
+        emit('padDone', { pad, level: pad.level });
+        emit('prestige', { level: S.prestige });
+        save();
+        return;
+      }
+      if (t === 'helper') S.helpers++;
+      else if (t === 'line') { S.lines++; rebuildLines(); }
+      else S.levels[t]++;
+      for (const f of sim.fish) f.locked = f.weight > D.winchCap(S);
+      emit('padDone', { pad, level: pad.level });
+      if (t === 'line') emit('lineBuilt', { k: S.lines - 1 });
+      sim.pads = sim.pads.filter(x => x !== pad);
+      refreshPads();
+      save();
+    }
+
+    // ---- objective pointer (tutorial arrow) --------------------------------------
+    function objective() {
+      let afford = null;
+      for (const pad of sim.pads) if (S.cash >= pad.cost - pad.paid && S.cash > 0 && (!afford || pad.cost < afford.cost)) afford = pad;
+      if (afford) return { type: 'pad', x: afford.x, z: afford.z, pad: afford, text: 'Step on the pad to upgrade!' };
+      let bestCash = null;
+      for (const L of sim.lines) if (L.cash.amount >= 4 && (!bestCash || L.cash.amount > bestCash.cash.amount)) bestCash = L;
+      if (bestCash) return { type: 'cash', x: X.cash, z: bestCash.z0 + Z.cash, text: 'Collect the cash!' };
+      const p = sim.player;
+      let bf = null, bd = 1e9;
+      for (const f of sim.fish) {
+        if (f.state !== 'frozen' || f.locked) continue;
+        const d = Math.hypot(f.x - p.x, f.z - p.z);
+        if (d < bd) { bd = d; bf = f; }
+      }
+      if (bf && freeWaiting() < sim.lines.length * 2) return { type: 'fish', x: bf.x, z: bf.z, fish: bf, text: 'Cut a frozen fish!' };
+      return { type: 'none', text: '' };
+    }
+
+    // ---- save / offline -------------------------------------------------------------
+    function save() {
+      if (!storage || sim.erased) return;                       // never resurrect a reset game
+      S.savedAt = Date.now();
+      // what is waiting on the serving plates and cash pads survives a reload too
+      S.carry = sim.lines.map(L => ({ pile: L.pile.count, cash: L.cash.amount }));
+      try { storage.setItem(SAVE_KEY, JSON.stringify(S)); } catch (_) { /* quota */ }
+    }
+    function applyOffline(seconds) {
+      const away = clamp(seconds, 0, 7200);
+      if (away < 30 || S.income <= 0.05) return 0;
+      const gain = Math.floor(S.income * away * 0.4);
+      if (gain > 0) { S.cash += gain; S.earned += gain; sim.offlineGain = gain; emit('offline', { amount: gain, seconds: away }); }
+      return gain;
+    }
+
+    // ---- main step ---------------------------------------------------------------------
+    function tick(h, move) {
+      sim.t += h; S.stats.playTime += h;
+      movePlayer(h, move);
+      updateHelpers(h);
+      updateCutting(h);
+      for (const L of sim.lines) {
+        updateWinch(L, h); updateBelt(L, h); updateSlicer(L, h); updateFlights(L, h);
+        updateCustomers(L, h); updateCash(L, h);
+      }
+      updateLeavers(h);
+      updatePads(h);
+      // keep the lake stocked (a new catch freezes in a couple of seconds after one is freed)
+      sim.spawnTimer -= h;
+      if (sim.spawnTimer <= 0) {
+        sim.spawnTimer = 1.2;
+        if (frozenCount() < targetFish()) spawnRegular();
+      }
+      sim.trophyTimer -= h;
+      if (sim.trophyTimer <= 0) { sim.trophyTimer = 8; spawnTrophy(); }
+      // reveal new pads as the economy grows
+      sim.padCheck = (sim.padCheck || 0) - h;
+      if (sim.padCheck <= 0) { sim.padCheck = 0.5; refreshPads(); }
+      // income estimate (cash earned per second, smoothed) for offline progress
+      sim.incomeClock += h;
+      if (sim.incomeClock >= 5) {
+        const rate = sim.incomeAcc / sim.incomeClock;
+        S.income = S.income === 0 ? rate : lerp(S.income, rate, 0.15);
+        sim.incomeAcc = 0; sim.incomeClock = 0;
+      }
+      sim.idle = (p => p.speed < 0.3 && !p.sawing)(sim.player) ? sim.idle + h : 0;
+      sim.autosave += h;
+      if (sim.autosave >= 6) { sim.autosave = 0; save(); }
+    }
+    function update(dt, move) {
+      dt = clamp(Number(dt) || 0, 0, 0.5);
+      const n = Math.max(1, Math.ceil(dt / (1 / 30)));
+      const h = dt / n;
+      for (let i = 0; i < n; i++) tick(h, move);
+    }
+
+    // seed the world
+    rebuildLines();
+    sim.lines.forEach((L, i) => {
+      const c = S.carry && S.carry[i];
+      if (c) { L.pile.count = c.pile; L.cash.amount = c.cash; }
+    });
+    if (S.starter) {
+      S.starter = false;
+      sim.lines[0].pile.count = 5;
+      sim.lines[0].cash.amount = 0;
+    }
+    populate();
+    spawnTrophy();
+    sim.refreshPads = refreshPads;
+
+    Object.assign(sim, {
+      update, objective, save, applyOffline, padCost, cashRect, distToFish, fishHead,
+      drainEvents() { const e = sim.events; sim.events = []; return e; },
+      /** Erase the saved game for good: later save() calls (pagehide, autosave) become no-ops. */
+      reset() {
+        sim.erased = true;
+        if (storage) {
+          try { storage.removeItem ? storage.removeItem(SAVE_KEY) : storage.setItem(SAVE_KEY, ''); } catch (_) { /* ignore */ }
+        }
+      },
+      derived: D, cap: { pile: PILE_CAP, queue: QUEUE_CAP },
+    });
+    return sim;
+  }
+
+  return {
+    create, SAVE_KEY, lakeCost, LAKE_BONUS, X, Z, LINE_DZ, MAX_LINES, LAKE, TIERS, UPGRADES, PRICE, WINCH_CAP, PAD_SLOT, PLAYER_R,
+    lineZ, angleDiff, mulberry32, sanitize, freshState, derived: D,
+    __test: { sanitize, freshState },
+  };
+});

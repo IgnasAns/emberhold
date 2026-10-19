@@ -1,0 +1,14 @@
+'use strict';
+// The files that make up the shipped web game (also what the Android WebView packages).
+// Browser files are canonical; android/app/src/main/assets/web mirrors them byte-for-byte.
+const scenes = ['furnace', 'hero', 'fishing', 'frontier', 'raid', 'hut'].map(name => `assets/scenes/${name}.png`);
+module.exports = [
+  'index.html',
+  'css/style.css', 'css/showcase.css', 'css/clashgame.css', 'css/fishery.css', 'css/app-shell.css',
+  'js/vendor/three.min.js',
+  'js/renderer3d.js', 'js/game.js', 'js/clashgame.js',
+  'js/fishery-sim.js', 'js/fishery-gfx.js', 'js/fishery-fx.js', 'js/fishery-world.js',
+  'js/fishery-view.js', 'js/fishery-audio.js', 'js/fishery-ui.js',
+  'js/app-shell.js',
+  ...scenes,
+];

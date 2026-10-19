@@ -68,6 +68,16 @@ S.pop = 12;                    // meet Bram's unlock condition
 run(5);                        // let unlock checks fire
 S.heroes.nyra = true;          // unlock remaining hero directly
 
+// --- hero selection keeps expeditions reachable in the focused scene ---
+F.act('heroes', {});
+if (!els['panel-body'].innerHTML.includes('panel-screen--heroes') || !els['panel-body'].innerHTML.includes('mission-card'))
+  throw new Error('focused hero expedition screen did not render');
+F.act('select-hero', { hero: 'bram' });
+if (!els['panel-body'].innerHTML.includes('hero-spotlight--bram') || !els['panel-body'].innerHTML.includes('data-hero="bram" data-mission="scout"'))
+  throw new Error('hero selection did not update the mission controls');
+F.act('home', {});
+if (!els['panel-body'].innerHTML.includes('panel-screen--home')) throw new Error('settlement panel did not reopen');
+
 // --- shared hero training ---
 const lvl0 = S.heroLvl;
 F.act('train', {});
@@ -129,6 +139,12 @@ F.act('overdrive', {});
 if (!S.overdrive) throw new Error('overdrive did not engage');
 F.act('overdrive', {});
 if (S.overdrive) throw new Error('overdrive did not disengage');
+F.click(7, 7);
+if (!els['panel-body'].innerHTML.includes('detail-view--furnace') || !els['panel-body'].innerHTML.includes('screen-art') ||
+    !els['panel-body'].innerHTML.includes('data-action="upgrade"')) throw new Error('furnace detail controls did not render');
+F.click(8, 6);
+if (!els['panel-body'].innerHTML.includes('worker-assignment') || !els['panel-body'].innerHTML.includes('worker-stepper'))
+  throw new Error('worker assignment controls did not render');
 
 // --- quests auto-complete ---
 run(20);
@@ -170,6 +186,11 @@ if (S.nodesDone < 2) throw new Error('nodesDone not tracked: ' + S.nodesDone);
 // world map overlay renders
 F.act('open-map', {});
 if (!els.worldmap.innerHTML.includes('Frozen Frontier')) throw new Error('world map did not render');
+if (!els.worldmap.innerHTML.includes('wm-layout') || !els.worldmap.innerHTML.includes('wm-info-card'))
+  throw new Error('world map scene and controls did not render');
+const mapMarkup = els.worldmap.innerHTML;
+run(10);                                         // live timer refresh must not rebuild map controls
+if (els.worldmap.innerHTML !== mapMarkup) throw new Error('world map rebuilt its controls during a live refresh');
 F.act('close-map', {});
 
 // --- defense pill visible in env bar ---

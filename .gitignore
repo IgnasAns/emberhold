@@ -5,3 +5,4 @@ android/app/build/
 android/*.out
 android/*.err
 android/local.properties
+play-store/qa/

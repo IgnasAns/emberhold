@@ -1,0 +1,271 @@
+'use strict';
+// Run with: node test/fishery-sim.js — headless economy/loop checks for the fishery sim.
+const assert = require('node:assert/strict');
+const Sim = require('../js/fishery-sim.js');
+const { X, Z, lineZ } = Sim;
+
+function memory() {
+  const values = new Map();
+  return { getItem: k => (values.has(k) ? values.get(k) : null), setItem: (k, v) => values.set(k, String(v)), values };
+}
+
+const { makeBot } = require('../tools/fishery-bot.js');
+
+function run(seconds, seed, opts = {}) {
+  const sim = Sim.create({ seed, storage: opts.storage });
+  const bot = makeBot(Sim);
+  const dt = 1 / 30;
+  const log = [];
+  let bought = [];
+  for (let t = 0; t < seconds; t += dt) {
+    sim.update(dt, bot(sim, dt));
+    for (const e of sim.drainEvents()) {
+      if (e.type === 'padDone') bought.push([Math.round(sim.t), e.type === 'padDone' ? e.pad.type : '', e.level]);
+    }
+    if (Math.round(t / dt) % (60 * 30) === 0) log.push(`${Math.round(t)}s cash=${sim.S.cash} earned=${sim.S.earned} steaks=${sim.S.stats.steaks} served=${sim.S.stats.served} fish=${sim.S.stats.cut} lv=${JSON.stringify(sim.S.levels)} lines=${sim.S.lines} help=${sim.S.helpers}`);
+  }
+  return { sim, log, bought };
+}
+
+// ---- basic invariants over a long run ------------------------------------------
+{
+  const { sim, log, bought } = run(600, 7);
+  console.log(log.join('\n'));
+  console.log('purchases:', bought.map(b => `${b[0]}s ${b[1]}→${b[2]}`).join(', '));
+  const S = sim.S;
+  assert.ok(S.earned > 200, 'bot earns money');
+  assert.ok(S.stats.cut >= 8, 'fish get cut');
+  assert.ok(S.stats.steaks >= 40, 'steaks get made');
+  assert.ok(S.stats.served >= 15, 'customers get served');
+  assert.ok(S.stats.pads >= 4, 'pads get purchased');
+  assert.ok(S.cash >= 0 && Number.isInteger(S.cash), 'cash is a non-negative integer');
+  for (const f of sim.fish) assert.ok(Number.isFinite(f.x) && Number.isFinite(f.z) && Number.isFinite(f.h), 'fish positions finite');
+  for (const L of sim.lines) {
+    assert.ok(L.pile.count >= 0 && L.cash.amount >= 0, 'no negative stock');
+    assert.ok(L.queue.length <= sim.cap.queue, 'queue is capped');
+    for (let i = 1; i < L.belt.length; i++) assert.ok(L.belt[i].headX <= L.belt[i - 1].headX - L.belt[i - 1].len + 1e-6, 'belt fish never overlap');
+  }
+  const fishCount = sim.fish.length;
+  assert.ok(fishCount >= 4 && fishCount <= 30, 'lake stays stocked, got ' + fishCount);
+}
+
+// ---- determinism ------------------------------------------------------------------
+{
+  const a = run(90, 3).sim.S, b = run(90, 3).sim.S;
+  assert.deepEqual(a.stats, b.stats, 'same seed, same outcome');
+}
+
+// ---- persistence round-trip ----------------------------------------------------------
+{
+  const storage = memory();
+  const { sim } = run(120, 5, { storage });
+  sim.save();
+  const saved = JSON.parse(storage.values.get(Sim.SAVE_KEY));
+  const again = Sim.create({ seed: 5, storage });
+  assert.equal(again.S.cash, saved.cash);
+  assert.deepEqual(again.S.levels, saved.levels);
+  assert.equal(again.S.lines, saved.lines);
+  storage.setItem(Sim.SAVE_KEY, JSON.stringify({ cash: -5, lines: 99, levels: { winch: 999, saw: 'x' }, helpers: 9 }));
+  const hostile = Sim.create({ seed: 1, storage });
+  assert.equal(hostile.S.cash, 0);
+  assert.equal(hostile.S.lines, Sim.MAX_LINES);
+  assert.equal(hostile.S.levels.winch, Sim.UPGRADES.winch.max);
+  assert.equal(hostile.S.levels.saw, 1);
+  assert.equal(hostile.S.helpers, 3);
+  storage.setItem(Sim.SAVE_KEY, '{not json');
+  assert.equal(Sim.create({ seed: 1, storage }).S.cash, 0, 'corrupt save falls back to a fresh game');
+}
+
+// ---- mechanics in isolation ------------------------------------------------------------
+{
+  const sim = Sim.create({ seed: 11 });
+  // collisions: the world outside the yard and lake is solid, the slicer is solid.
+  sim.player.x = 1; sim.player.z = 0.2;
+  for (let i = 0; i < 60; i++) sim.update(1 / 30, { x: 1, z: 0 });
+  assert.ok(sim.player.x < X.mouth, 'slicer blocks the player');
+  sim.player.x = 9; sim.player.z = 5;
+  for (let i = 0; i < 90; i++) sim.update(1 / 30, { x: 1, z: 0 });
+  assert.ok(sim.player.x < X.fence, 'fence blocks the player');
+  sim.player.x = 0; sim.player.z = 7;
+  for (let i = 0; i < 90; i++) sim.update(1 / 30, { x: 0, z: 1 });
+  assert.ok(sim.player.z < Z.south, 'south fence blocks the player');
+  sim.player.x = -20; sim.player.z = -8;
+  for (let i = 0; i < 200; i++) sim.update(1 / 30, { x: 1, z: 0 });
+  assert.ok(sim.player.x < X.west, 'locked plots stay roped off from the ice side');
+}
+{
+  // a single fish, cut → winch → belt → slicer → pile
+  const sim = Sim.create({ seed: 2 });
+  sim.fish.length = 0;
+  const L = sim.lines[0];
+  L.pile.count = 0;
+  const f = { id: 999, tier: 'trout', body: 'tuna', name: 'Glacier Trout', weight: 100, len: 4.2, x: -15, z: 0, h: 0,
+    state: 'frozen', cut: 0, cutIdle: 0, line: -1, spawn: 0, locked: false, headX: 0, sliceP: 0, steaks: 0, emitted: 0, hw: 0.5, seed: 1 };
+  sim.fish.push(f);
+  sim.player.x = -15; sim.player.z = 1.4;
+  const seen = new Set();
+  for (let i = 0; i < 30 * 40; i++) {
+    sim.update(1 / 30, { x: 0, z: 0 });
+    for (const e of sim.drainEvents()) seen.add(e.type);
+    if (!sim.fish.includes(f)) break;
+    // keep other fish from spawning during this isolated check
+    sim.fish = sim.fish.filter(x => x === f);
+  }
+  for (const t of ['cutStart', 'freed', 'aim', 'harpoon', 'hooked', 'landed', 'sliceStart', 'steak', 'sliced'])
+    assert.ok(seen.has(t), `fish pipeline emits ${t}`);
+  assert.equal(f.emitted, 10, '100 lb → 10 steaks');
+  assert.ok(!sim.fish.includes(f), 'sliced fish is consumed');
+  for (let i = 0; i < 30; i++) sim.update(1 / 30, { x: 0, z: 0 });
+  assert.equal(L.pile.count + L.cash.flights.length + sim.S.stats.served * 0, L.pile.count, 'flights resolve');
+}
+{
+  // heavy fish refuse to be cut until the winch is upgraded
+  const sim = Sim.create({ seed: 4 });
+  sim.fish.length = 0;
+  const f = { id: 1000, tier: 'jaw', body: 'giant', name: 'Frostjaw', weight: 500, len: 7.4, x: -18, z: 0, h: 0,
+    state: 'frozen', cut: 0, cutIdle: 0, line: -1, spawn: 0, locked: true, headX: 0, sliceP: 0, steaks: 0, emitted: 0, hw: 0.9, seed: 1 };
+  sim.fish.push(f);
+  sim.player.x = -18; sim.player.z = 1.6;
+  const seen = new Set();
+  for (let i = 0; i < 90; i++) { sim.update(1 / 30, { x: 0, z: 0 }); sim.fish = sim.fish.filter(x => x === f); for (const e of sim.drainEvents()) seen.add(e.type); }
+  assert.equal(f.cut, 0, 'locked fish does not take damage');
+  assert.ok(seen.has('tooHeavy'), 'player is told it is too heavy');
+}
+{
+  // pads: pay from the wallet, partial payments persist, effect applies
+  const sim = Sim.create({ seed: 5 });
+  sim.fish.length = 0;
+  const pad = sim.pads.find(p => p.type === 'winch');
+  assert.ok(pad, 'winch pad is available from the start');
+  assert.equal(pad.cost, 20);
+  sim.S.cash = 12;
+  sim.player.x = pad.x; sim.player.z = pad.z;
+  for (let i = 0; i < 60; i++) sim.update(1 / 30, { x: 0, z: 0 });
+  assert.equal(pad.paid, 12);
+  assert.equal(sim.S.cash, 0);
+  sim.player.x = 0; sim.player.z = 0;
+  sim.update(1 / 30, { x: 0, z: 0 });
+  assert.equal(pad.paid, 12, 'partial payment persists');
+  sim.S.cash = 50;
+  sim.player.x = pad.x; sim.player.z = pad.z;
+  for (let i = 0; i < 60; i++) sim.update(1 / 30, { x: 0, z: 0 });
+  assert.equal(sim.S.levels.winch, 2);
+  assert.equal(sim.S.cash, 42);
+  const next = sim.pads.find(p => p.type === 'winch');
+  assert.ok(next.cost > 20 && next.cost === sim.padCost('winch'), 'next level costs more');
+}
+{
+  // offline earnings
+  const sim = Sim.create({ seed: 6, state: { cash: 10, income: 5 } });
+  const g = sim.applyOffline(1000);
+  assert.equal(g, Math.floor(5 * 1000 * 0.4));
+  assert.equal(sim.applyOffline(5), 0, 'short absences earn nothing');
+}
+
+{
+  // standing on a pad with no cash tells the player (rate-limited) and never goes negative
+  const sim = Sim.create({ seed: 8 });
+  const pad = sim.pads[0];
+  sim.player.x = pad.x; sim.player.z = pad.z;
+  const seen = [];
+  for (let i = 0; i < 30 * 8; i++) {
+    sim.update(1 / 30, { x: 0, z: 0 });
+    sim.fish = sim.fish.filter(f => f.state === 'frozen');
+    for (const e of sim.drainEvents()) if (e.type === 'padBroke') seen.push(e);
+  }
+  assert.ok(seen.length >= 2 && seen.length <= 3, 'padBroke is rate limited, got ' + seen.length);
+  assert.equal(sim.S.cash, 0);
+}
+{
+  // a player who ends up inside a solid is pushed out
+  const sim = Sim.create({ seed: 9 });
+  sim.player.x = 5; sim.player.z = 0.2;
+  sim.update(1 / 30, { x: 0, z: 0 });
+  assert.ok(!(sim.player.x > 3.2 && sim.player.x < 6.4 && Math.abs(sim.player.z) < 1.5), 'player is moved out of the slicer');
+}
+{
+  // helpers cut fish on their own and the line busy gate holds back runaway cutting
+  const sim = Sim.create({ seed: 10, state: { helpers: 1 } });
+  sim.player.x = 5; sim.player.z = 6;               // the player stays out of the way
+  for (let i = 0; i < 30 * 40; i++) sim.update(1 / 30, { x: 0, z: 0 });
+  assert.equal(sim.helpers.length, 1);
+  assert.ok(sim.S.stats.cut >= 3, 'a hired cutter frees fish by itself, cut=' + sim.S.stats.cut);
+  const waiting = sim.fish.filter(f => f.state === 'free' || f.state === 'claimed').length;
+  assert.ok(waiting <= sim.lines.length * 2 + 1, 'free fish queue stays bounded');
+}
+{
+  // the saw bites whenever a fish is within reach — even at a run — but only while you stay near it
+  const sim = Sim.create({ seed: 11 });
+  sim.fish.length = 0;
+  const f = { id: 2001, tier: 'trout', body: 'tuna', name: 'Glacier Trout', weight: 100, len: 5, x: -18, z: 0, h: 0, state: 'frozen', cut: 0, cutIdle: 0, line: -1, spawn: 0,
+    locked: false, headX: 0, sliceP: 0, steaks: 0, emitted: 0, hw: 0.65, seed: 1 };
+  sim.fish.push(f);
+  sim.player.x = -18; sim.player.z = 1.3; sim.player.vx = sim.player.vz = 0;
+  for (let i = 0; i < 20; i++) { sim.update(1 / 30, { x: 1, z: 0 }); sim.fish = [f]; }   // running along the fish at full speed
+  assert.ok(f.cut > 0.05, 'standing/running beside it cuts');
+  const mid = f.cut;
+  sim.player.x = -30; sim.player.z = 8;                                                   // walk away
+  for (let i = 0; i < 30 * 6; i++) { sim.update(1 / 30, { x: 0, z: 0 }); sim.fish = [f]; }
+  assert.ok(f.cut < mid, 'abandoned cuts slowly heal');
+}
+{
+  // what is waiting on the plate / cash pad survives a save → load
+  const storage = memory();
+  const a = Sim.create({ seed: 12, storage });
+  a.lines[0].pile.count = 37; a.lines[0].cash.amount = 640;
+  a.S.cash = 55; a.S.levels.saw = 3;
+  a.save();
+  const b = Sim.create({ seed: 12, storage });
+  assert.equal(b.S.cash, 55);
+  assert.equal(b.lines[0].pile.count, 37, 'serving plate restored');
+  assert.equal(b.lines[0].cash.amount, 640, 'cash pad restored');
+  assert.equal(b.S.starter, false, 'the starter pile is only ever granted once');
+  // hostile carry data is clamped
+  storage.setItem(Sim.SAVE_KEY, JSON.stringify({ carry: [{ pile: 1e9, cash: -4 }, 'x', null, { pile: 'a' }, {}, {}, {}] }));
+  const c = Sim.create({ seed: 12, storage });
+  assert.ok(c.lines[0].pile.count <= 120 && c.lines[0].cash.amount >= 0, 'carry is sanitized');
+}
+{
+  // "Reset progress" really erases: nothing (pagehide, autosave) may write the old game back
+  const storage = memory();
+  const a = Sim.create({ seed: 13, storage });
+  a.S.levels.winch = 5; a.S.earned = 9999; a.save();
+  assert.ok(storage.getItem(Sim.SAVE_KEY), 'a save exists');
+  a.reset();
+  a.save();
+  for (let i = 0; i < 30 * 8; i++) a.update(1 / 30, { x: 0, z: 0 });      // autosave ticks
+  assert.ok(!storage.getItem(Sim.SAVE_KEY), 'no save is written after a reset');
+  const b = Sim.create({ seed: 13, storage });
+  assert.equal(b.S.levels.winch, 1);
+  assert.equal(b.S.earned, 0);
+  assert.equal(b.lines[0].pile.count, 5, 'a fresh game starts with the starter steaks again');
+}
+
+{
+  // prestige: the "New lake" pad appears late, fills slowly, resets progress and boosts steak prices
+  const storage = memory();
+  const sim = Sim.create({ seed: 14, storage, state: { lines: 4, levels: { winch: 8, price: 3 }, cash: 5e6, earned: 9e6, stats: { cut: 77, pads: 40 } } });
+  sim.refreshPads();
+  const pad = sim.pads.find(p => p.type === 'lake');
+  assert.ok(pad, 'lake pad revealed once all lines are built');
+  assert.equal(pad.cost, Sim.lakeCost({ prestige: 0 }));
+  const priceBefore = Sim.derived.price(sim.S);
+  sim.player.x = pad.x; sim.player.z = pad.z;
+  sim.fish.length = 0;
+  for (let i = 0; i < 30; i++) sim.update(1 / 30, { x: 0, z: 0 });
+  assert.equal(sim.S.prestige, 0, 'one second on the pad is not enough');
+  const seen = [];
+  for (let i = 0; i < 30 * 5; i++) { sim.update(1 / 30, { x: 0, z: 0 }); for (const e of sim.drainEvents()) seen.push(e.type); }
+  assert.ok(seen.includes('prestige'));
+  assert.equal(sim.S.prestige, 1);
+  assert.equal(sim.S.lines, 1); assert.equal(sim.S.levels.winch, 1); assert.equal(sim.S.cash, 0);
+  assert.equal(sim.S.stats.cut, 77, 'lifetime stats are kept');
+  const fresh = Sim.create({ seed: 14, storage });
+  assert.equal(fresh.S.prestige, 1, 'prestige is saved');
+  assert.equal(fresh.lines.length, 1);
+  assert.equal(Sim.derived.price(fresh.S), Math.round(2 * 1.5), 'steaks sell for 1.5x on lake #2');
+  assert.ok(priceBefore > 0);
+  assert.ok(Sim.lakeCost({ prestige: 1 }) > Sim.lakeCost({ prestige: 0 }), 'each lake costs more');
+}
+
+console.log('FISHERY SIM OK');

@@ -1,0 +1,70 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><title>Fishery model viewer</title>
+<style>html,body{margin:0;height:100%;background:#dde6f3;overflow:hidden}canvas{display:block}</style></head>
+<body>
+<script src="../js/vendor/three.min.js"></script>
+<script src="../js/fishery-gfx.js"></script>
+<script>
+const T = THREE, G = EmberholdGfx;
+const params = new URLSearchParams(location.search);
+const renderer = new T.WebGLRenderer({ antialias: true });
+renderer.setPixelRatio(1);
+renderer.setSize(innerWidth, innerHeight);
+renderer.outputEncoding = T.sRGBEncoding;
+renderer.shadowMap.enabled = true; renderer.shadowMap.type = T.PCFSoftShadowMap;
+document.body.appendChild(renderer.domElement);
+const scene = new T.Scene(); scene.background = G.col(0xdfe7f4);
+scene.environment = G.envCube();
+const cam = new T.PerspectiveCamera(30, innerWidth / innerHeight, 0.1, 200);
+scene.add(new T.HemisphereLight(0xeaf3ff, 0xb4c6e0, 0.8));
+const sun = new T.DirectionalLight(0xfff4e2, 0.9); sun.position.set(-8, 14, -6); sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048);
+Object.assign(sun.shadow.camera, { left: -16, right: 16, top: 16, bottom: -16 }); scene.add(sun);
+const floor = new T.Mesh(new T.PlaneGeometry(80, 80), new T.MeshLambertMaterial({ color: G.col(0xeef2fb) })); floor.rotation.x = -Math.PI / 2; floor.receiveShadow = true; scene.add(floor);
+const mats = {
+  lit: new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.62, metalness: 0, envMapIntensity: 0.5 }),
+  metal: new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.3, metalness: 0.5, envMapIntensity: 0.9 }),
+  gloss: new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.28, metalness: 0.05, envMapIntensity: 0.9 }),
+};
+function mesh(geo, mat, x, y, z, s) { const m = new T.Mesh(geo, mat || mats.lit); m.position.set(x, y, z); if (s) m.scale.setScalar(s); m.castShadow = m.receiveShadow = true; scene.add(m); return m; }
+// row 1: fish kinds frozen
+mesh(G.models.fish('slim'), mats.gloss, -9, 0.6, 6, 3);
+mesh(G.models.fish('tuna'), mats.gloss, -2, 0.8, 6, 5);
+mesh(G.models.fish('giant'), mats.gloss, 7, 0.9, 6, 6);
+// cooked variant via colorB swap
+const cooked = G.models.fish('tuna'); cooked.setAttribute('color', cooked.attributes.colorB);
+mesh(cooked, mats.gloss, -2, 0.8, 11, 5);
+// machines
+const arch = G.models.arch(); mesh(arch.arch, mats.metal, -8, 0, -2); mesh(G.models.archBase(), mats.lit, -8, 0, -3.7); mesh(G.models.archBase(), mats.lit, -8, 0, -0.3);
+mesh(G.models.slicerBody(), mats.gloss, -3, 0, -2);
+const blade = mesh(G.models.sawBlade(), mats.metal, -3.1, 2.2, -3.0);
+mesh(G.models.sawBlade(), mats.metal, -3.1, 1.7, -0.9);
+mesh(G.models.conveyorFrame(8), mats.lit, 3, 0, -2);
+const winch = G.models.winch(mats); winch.position.set(11, 0, -2); scene.add(winch);
+// props
+for (let i = 0; i < 6; i++) mesh(G.models.log(), mats.lit, -10 + i * 0.42, 0, 12);
+mesh(G.models.pine(0), mats.lit, 12, 0, 9, 1); mesh(G.models.pine(1), mats.lit, 15, 0, 9, 1);
+mesh(G.models.rock(), mats.lit, 12, 0, 12, 1.2);
+mesh(G.models.steak(), mats.lit, 6, 0.1, 12, 1.4); mesh(G.models.bundle(), mats.lit, 8, 0, 12, 1.4); mesh(G.models.bill(), mats.lit, 9.5, 0, 12, 1.4);
+mesh(G.models.customer(), mats.lit, 2, 0, 9, 1.4);
+const player = G.models.player(mats); player.position.set(4, 0, 9); player.scale.setScalar(1.4); scene.add(player);
+player.getObjectByName('saw').visible = params.has('saw');
+// labels
+const tl = G.textSprite('100 lb'); const spr = new T.Sprite(new T.SpriteMaterial({ map: tl.texture, transparent: true })); spr.scale.set(2 * tl.aspect, 2, 1); spr.position.set(12, 2, 2); scene.add(spr);
+const pc = G.padCanvas(); G.drawPad(pc, 'slicer', 20, {}); const pt = G.tex(pc);
+const pad = new T.Mesh(new T.PlaneGeometry(2.6, 2.6), new T.MeshBasicMaterial({ map: pt, transparent: true })); pad.rotation.x = -Math.PI / 2; pad.position.set(8, 0.03, 4); scene.add(pad);
+const types = ['winch', 'saw', 'price', 'boots', 'magnet', 'helper', 'line'];
+types.forEach((tp, i) => { const c = G.padCanvas(); G.drawPad(c, tp, [20, 45, 120, 300, 800, 12000, 125000][i], { afford: i % 2 }); const m = new T.Mesh(new T.PlaneGeometry(2.6, 2.6), new T.MeshBasicMaterial({ map: G.tex(c), transparent: true })); m.rotation.x = -Math.PI / 2; m.position.set(-10 + i * 2.8, 0.03, 16); scene.add(m); });
+// camera
+const view = params.get('view') || 'all';
+const views = { all: [2, 0, 7, 30, 48], fish: [-2, 0.5, 7, 12, 40], slicer: [-4, 1, -2, 10, 42], chars: [4, 1, 10, 7, 42], pads: [0, 0, 14, 12, 50], tail: [9, 1, 9, 9, 44] };
+const [tx, ty, tz, dist, pitch] = views[view] || views.all;
+const yaw = Math.PI / 4 * 3; // look from SW toward NE for parity with the game
+const pr = pitch * Math.PI / 180;
+cam.position.set(tx - Math.cos(yaw) * dist * Math.cos(pr) * 1, ty + Math.sin(pr) * dist, tz + Math.sin(yaw) * dist * Math.cos(pr));
+cam.position.set(tx - dist * Math.cos(pr) * 0.7071, ty + dist * Math.sin(pr), tz + dist * Math.cos(pr) * 0.7071);
+cam.lookAt(tx, ty, tz);
+let t0 = 0;
+function frame(t) { blade.rotation.y = t / 300; renderer.render(scene, cam); window.__frames = (window.__frames || 0) + 1; requestAnimationFrame(frame); }
+requestAnimationFrame(frame);
+window.addEventListener('error', e => { document.title = 'ERR ' + e.message; });
+</script></body></html>

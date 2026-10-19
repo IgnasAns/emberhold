@@ -41,8 +41,8 @@ function create(api) {
     const m = new T.Mesh(new T.BoxGeometry(w, h, d), lam(c, em));
     m.position.set(x, y, z); return sh(m);
   }
-  function cyl(rt, rb, h, sg, c, x = 0, y = 0, z = 0) {
-    const m = new T.Mesh(new T.CylinderGeometry(rt, rb, h, sg), lam(c));
+  function cyl(rt, rb, h, sg, c, x = 0, y = 0, z = 0, em) {
+    const m = new T.Mesh(new T.CylinderGeometry(rt, rb, h, sg), lam(c, em));
     m.position.set(x, y, z); return sh(m);
   }
   function cone(r, h, sg, c, x = 0, y = 0, z = 0) {
@@ -72,23 +72,26 @@ function create(api) {
     return g;
   }
 
-  // log cabin, sample-style: log courses, corner logs, fat snow roof, warm windows
+  // Broad snow roofs and amber windows make each hut legible at phone scale.
   function cabin(w, h, d, wallC) {
     const g = new T.Group();
     for (let i = 0; i < 3; i++) g.add(bx(w, h / 3, d, wallC, 0, h / 6 + (h / 3) * i, 0));
     const cs = Math.min(w, d) * 0.14;
     [[-1, -1], [1, -1], [-1, 1], [1, 1]].forEach(([sx, sz]) =>
-      g.add(bx(cs, h + .04, cs, 0x6b4a2f, sx * w / 2, h / 2, sz * d / 2)));
-    const roof = gable(w * 1.3, h * 0.85, d * 1.35, 0xf0f5fc);
+      g.add(bx(cs, h + .04, cs, 0x76523a, sx * w / 2, h / 2, sz * d / 2)));
+    g.add(bx(w * 1.02, .055, d * 1.02, 0x76523a, 0, .035, 0));
+    const roof = gable(w * 1.28, h * 0.9, d * 1.32, 0xf8fbff);
     roof.position.y = h; g.add(roof);
-    g.add(bx(.09, .26, .09, 0x5d5248, w * .28, h + h * .55, -d * .18));          // chimney
-    g.add(bx(.13, .08, .13, 0xf0f5fc, w * .28, h + h * .55 + .15, -d * .18));    // chimney snow
-    g.add(bx(w * .18, h * .55, .03, 0xd86a28, 0, h * .28, d / 2 + .01));         // orange door
-    g.add(bx(w * .30, .05, .12, 0x9aa3b5, 0, .025, d / 2 + .07));                // stone step
+    g.add(bx(.09, .25, .09, 0x6f5142, w * .28, h + h * .55, -d * .18));
+    g.add(bx(.14, .075, .14, 0xf8fbff, w * .28, h + h * .55 + .14, -d * .18));
+    g.add(bx(w * .22, h * .60, .035, 0x523d32, 0, h * .30, d / 2 + .015));
+    g.add(bx(w * .32, .06, .16, 0x8e9aae, 0, .03, d / 2 + .10));
     for (const sx of [-1, 1]) {                                                  // white-framed windows
-      g.add(bx(.14, .14, .03, 0xf0f5fc, sx * w * .3, h * .58, d / 2 + .005));
-      g.add(bx(.11, .11, .04, 0x3f7fd0, sx * w * .3, h * .58, d / 2 + .008, 0x9fc8ff));
+      g.add(bx(.18, .19, .035, 0xf6ead6, sx * w * .32, h * .61, d / 2 + .02));
+      g.add(bx(.13, .14, .045, 0xffd365, sx * w * .32, h * .61, d / 2 + .045, 0xffa332));
     }
+    g.add(bx(.04, .19, .18, 0xf6ead6, w / 2 + .02, h * .61, -.05));
+    g.add(bx(.045, .14, .13, 0xffd365, w / 2 + .045, h * .61, -.05, 0xffa332));
     return g;
   }
 
@@ -96,24 +99,42 @@ function create(api) {
   const FACTORIES = {
     furnace(b, on) {
       const g = new T.Group();
-      g.add(cyl(.54, .60, .22, 12, 0x3a3f4a, 0, .11, 0));                          // stone base
-      g.add(bx(.16, .16, .04, 0x1a120c, 0, .13, .54, on ? 0xffc93c : 0x000000));   // firebox
-      g.add(cyl(.34, .41, .72, 12, 0xe8622a, 0, .57, 0));                          // orange tower
-      g.add(cyl(.38, .38, .08, 12, 0x3a3f4a, 0, .34, 0));                          // iron band low
-      g.add(cyl(.36, .36, .08, 12, 0x3a3f4a, 0, .76, 0));                          // iron band high
-      g.add(cyl(.39, .34, .10, 12, 0x2f333d, 0, .98, 0));                          // rim
-      const core = cyl(.30, .30, .06, 12, 0x14100c, 0, 1.03, 0, on ? 0xffc93c : 0x000000);
-      g.add(core);                                                                 // glowing mouth
-      if (b.level >= 3) g.add(cyl(.44, .44, .06, 12, 0x555b66, 0, .55, 0));        // extra band
-      if (b.level >= 5) g.add(cyl(.05, .12, .30, 6, 0x8a93a5, 0, 1.2, -.2));       // exhaust spike
+      // A tall faceted heater with a clear firebox, as in the home and upgrade references.
+      g.add(cyl(.52, .57, .17, 8, 0x414b5a, 0, .23, 0));
+      for (const [sx, sz] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) {
+        const leg = bx(.17, .34, .19, 0x525968, sx * .43, .16, sz * .43);
+        leg.rotation.z = -sx * .22; leg.rotation.x = sz * .22; g.add(leg);
+      }
+      const lower = cyl(.45, .48, .27, 10, 0xe44912, 0, .44, 0, 0x9f1d04);
+      lower.material.emissiveIntensity = .46; g.add(lower);
+      const barrel = cyl(.38, .42, 1.05, 10, 0xff5616, 0, 1.08, 0, 0x9f1d04);
+      barrel.material.emissiveIntensity = .46; g.add(barrel);
+      g.add(cyl(.42, .42, .10, 10, 0x444b58, 0, 1.22, 0));
+      const neck = cyl(.24, .28, .43, 10, 0xf05b19, 0, 1.82, 0, 0x8f2506);
+      neck.material.emissiveIntensity = .40; g.add(neck);
+      g.add(cyl(.29, .29, .12, 10, 0x3d4655, 0, 2.08, 0));
+      // Recessed amber opening faces the player's camera (+z).
+      g.add(bx(.42, .59, .065, 0x394250, 0, .72, .425));
+      g.add(bx(.32, .48, .07, 0x653820, 0, .72, .466));
+      const core = new T.Mesh(new T.BoxGeometry(.26, .41, .075),
+        new T.MeshBasicMaterial({ color: on ? 0xffd348 : 0x322a29, toneMapped: false }));
+      core.position.set(0, .71, .505);
+      g.add(core);
+      g.add(bx(.49, .10, .18, 0x525968, 0, .39, .47));
+      const fireBed = cyl(.21, .21, .045, 10, 0x31241e, 0, 2.16, 0, on ? 0xff7b2f : 0x000000);
+      fireBed.material.emissiveIntensity = on ? 1.2 : 0;
+      g.add(fireBed);
+      if (b.level >= 3) g.add(cyl(.46, .46, .075, 10, 0x5b6471, 0, 1.55, 0));
+      if (b.level >= 5) g.add(cyl(.31, .31, .07, 10, 0xfbaa62, 0, 1.87, 0));
       g.userData.core = core;
+      g.userData.fireBed = fireBed;
       return g;
     },
     tent() {
-      return cabin(0.55, 0.34, 0.50, 0x8a6242);
+      return cabin(0.74, 0.43, 0.66, 0x82583e);
     },
     sawmill() {
-      const g = cabin(0.62, 0.36, 0.55, 0x7a5c3e);
+      const g = cabin(0.78, 0.46, 0.68, 0x745239);
       const l1 = cyl(.06, .06, .50, 6, 0x8a6a48, .12, .07, .38); l1.rotation.z = Math.PI / 2; g.add(l1);
       const l2 = cyl(.06, .06, .50, 6, 0x96754e, .12, .19, .38); l2.rotation.z = Math.PI / 2; g.add(l2);
       return g;
@@ -128,13 +149,13 @@ function create(api) {
       return g;
     },
     hunter() {
-      const g = cabin(0.55, 0.32, 0.50, 0x6e5a41);
+      const g = cabin(0.72, 0.42, 0.64, 0x6f543d);
       const a1 = cyl(.025, .025, .50, 5, 0x8a6a48, 0, .72, -.15); a1.rotation.z = Math.PI / 2; g.add(a1);
       const a2 = cyl(.025, .025, .50, 5, 0x8a6a48, 0, .72, -.15); a2.rotation.x = Math.PI / 2; g.add(a2);
       return g;
     },
     clinic() {
-      const g = cabin(0.58, 0.34, 0.52, 0xcfd6e4);
+      const g = cabin(0.76, 0.44, 0.66, 0xc7d2df);
       g.add(bx(.16, .05, .04, 0xd64545, 0, .42, .28));                   // red cross
       g.add(bx(.05, .16, .04, 0xd64545, 0, .42, .28));
       return g;
@@ -166,7 +187,7 @@ function create(api) {
       return g;
     },
     workshop() {
-      const g = cabin(0.58, 0.32, 0.50, 0x7a6a55);
+      const g = cabin(0.75, 0.43, 0.66, 0x89755d);
       const gear = new T.Mesh(new T.TorusGeometry(.09, .03, 6, 10), lam(0x8a93a5));
       gear.position.set(0, .20, .30); sh(gear); g.add(gear);
       return g;
@@ -185,7 +206,7 @@ function create(api) {
       return g;
     },
     fishery() {
-      const g = cabin(0.50, 0.30, 0.45, 0x6e7a8a);
+      const g = cabin(0.70, 0.41, 0.62, 0x748b9c);
       const hole = new T.Mesh(new T.CircleGeometry(.10, 10), lam(0x1d3a5c));
       hole.rotation.x = -Math.PI / 2; hole.position.set(.30, .005, .32); g.add(hole);
       const rod = cyl(.012, .012, .32, 4, 0x6b4a2f, .30, .16, .32); rod.rotation.z = .5; g.add(rod);
@@ -200,15 +221,15 @@ function create(api) {
   }
   function makeDecor(x, y) {
     const g = new T.Group();
-    if (seedf(x, y, 0) >= 0.45) {                          // pine on ~55% of frozen tiles
+    if (seedf(x, y, 0) < 0.14) {                          // wooded perimeter around the warm settlement
       const ox = (seedf(x, y, 1) - .5) * .5, oz = (seedf(x, y, 2) - .5) * .5;
       g.add(cyl(.04, .05, .18, 5, 0x6b4a2f, ox, .09, oz));
-      g.add(cone(.22, .36, 6, 0x2e5d46, ox, .34, oz));
-      g.add(cone(.17, .10, 6, 0xeef4fb, ox, .45, oz));      // snow band
-      g.add(cone(.13, .24, 6, 0x386e54, ox, .55, oz));
-      g.add(cone(.07, .12, 6, 0xeef4fb, ox, .68, oz));      // snowy tip
+      g.add(cone(.24, .40, 6, 0x25695a, ox, .37, oz));
+      g.add(cone(.19, .11, 6, 0xf7fbff, ox, .50, oz));
+      g.add(cone(.15, .28, 6, 0x307e66, ox, .61, oz));
+      g.add(cone(.09, .16, 6, 0xf7fbff, ox, .78, oz));
     }
-    if (seedf(x, y, 3) >= 0.4) {                           // snowdrifts on ~60%
+    if (seedf(x, y, 3) < 0.11) {                           // quiet drifts, not visual noise
       const mounds = 1 + Math.floor(seedf(x, y, 4) * 2);
       for (let i = 0; i < mounds; i++) {
         const mx = (seedf(x, y, 5 + i * 2) - .5) * .7, mz = (seedf(x, y, 6 + i * 2) - .5) * .7;
@@ -238,40 +259,42 @@ function create(api) {
   // ---------- scene setup ----------
   function init() {
     renderer = new T.WebGLRenderer({ canvas, antialias: true });
-    renderer.setPixelRatio(Math.min(globalThis.devicePixelRatio || 1, 2));
+    const compact = canvas.clientWidth < 700 ||
+      (globalThis.matchMedia && globalThis.matchMedia('(pointer: coarse)').matches);
+    renderer.setPixelRatio(Math.min(globalThis.devicePixelRatio || 1, compact ? 1.35 : 2));
     renderer.outputEncoding = T.sRGBEncoding;
     renderer.shadowMap.enabled = true;
-    renderer.shadowMap.type = T.PCFSoftShadowMap;
+    renderer.shadowMap.type = compact ? T.BasicShadowMap : T.PCFSoftShadowMap;
 
     scene = new T.Scene();
-    scene.background = new T.Color(0x9fc3e8);
-    scene.fog = new T.Fog(0x9fc3e8, 20, 55);   // subtle depth haze, keeps town crisp
+    scene.background = new T.Color(0x87beef);
+    scene.fog = new T.Fog(0xbedcf7, 34, 78);
 
     cam = new T.PerspectiveCamera(38, 1, 0.1, 100);
     cam.position.set(8, 6.4, 10.2);          // close, low mobile-style view
     cam.lookAt(0, 0.7, 0);
 
-    hemi = new T.HemisphereLight(0xbcd6ff, 0x4a4238, 0.8);
+    hemi = new T.HemisphereLight(0xe7f3ff, 0x8ba6c2, 0.68);
     scene.add(hemi);
-    sun = new T.DirectionalLight(0xfff2d8, 0.95);
-    sun.position.set(8, 12, 4);
+    sun = new T.DirectionalLight(0xfff5e5, 0.86);
+    sun.position.set(-7, 12, 8);
     sun.castShadow = true;
-    sun.shadow.mapSize.set(2048, 2048);
+    sun.shadow.mapSize.set(compact ? 1024 : 2048, compact ? 1024 : 2048);
     const sc = sun.shadow.camera;
     sc.left = -10; sc.right = 10; sc.top = 10; sc.bottom = -10; sc.far = 40;
     scene.add(sun);
 
-    fireLight = new T.PointLight(0xff8c3a, 1.6, 0, 1);   // distance set per frame
-    fireLight.position.set(0, 1.4, 0);
+    fireLight = new T.PointLight(0xff8c3a, 0.75, 0, 1);
+    fireLight.position.set(0, 1.0, 0.45);
     scene.add(fireLight);
 
     // ground slabs (one material each, colors lerp when melting)
     const gGeo = new T.BoxGeometry(TS, 0.22, TS);
     for (let y = 0; y < GRID; y++) for (let x = 0; x < GRID; x++) {
-      const m = new T.Mesh(gGeo, lam(0xe8f0fa));
+      const m = new T.Mesh(gGeo, lam(0xc8ddf1));
       m.position.set(wx(x), -0.11, wz(y));
       m.receiveShadow = true;
-      m.userData = { x, y, cur: new T.Color(0xe8f0fa) };
+      m.userData = { x, y, cur: new T.Color(0xc8ddf1) };
       scene.add(m);
       tileMeshes.push(m);
     }
@@ -281,13 +304,13 @@ function create(api) {
     cv.width = cv.height = 256;
     const c2 = cv.getContext('2d');
     const gr = c2.createRadialGradient(128, 128, 10, 128, 128, 128);
-    gr.addColorStop(0, 'rgba(255,150,60,0.55)');
-    gr.addColorStop(0.6, 'rgba(255,120,40,0.18)');
+    gr.addColorStop(0, 'rgba(255,169,83,0.50)');
+    gr.addColorStop(0.6, 'rgba(255,157,77,0.10)');
     gr.addColorStop(1, 'rgba(255,110,30,0)');
     c2.fillStyle = gr; c2.fillRect(0, 0, 256, 256);
     glowDisc = new T.Mesh(
       new T.CircleGeometry(1, 48),
-      new T.MeshBasicMaterial({ map: new T.CanvasTexture(cv), transparent: true, depthWrite: false, blending: T.AdditiveBlending }));
+      new T.MeshBasicMaterial({ map: new T.CanvasTexture(cv), transparent: true, depthWrite: false }));
     glowDisc.rotation.x = -Math.PI / 2;
     glowDisc.position.y = 0.015;
     scene.add(glowDisc);
@@ -319,42 +342,26 @@ function create(api) {
     stars = new T.Points(stg, new T.PointsMaterial({ color: 0xcfe0ff, size: 0.14, transparent: true, opacity: 0 }));
     scene.add(stars);
 
-    // ---- environment: sky dome, snowfield, plateau, mountains, clouds ----
+    // ---- environment: open sky, seamless snowfield, and distant clouds ----
     const skyCv = document.createElement('canvas');
     skyCv.width = 4; skyCv.height = 256;
     const scx = skyCv.getContext('2d');
     const sgr = scx.createLinearGradient(0, 0, 0, 256);
-    sgr.addColorStop(0, '#3f8fe0');
-    sgr.addColorStop(0.6, '#7fb8ef');
-    sgr.addColorStop(1, '#dcecfb');
+    sgr.addColorStop(0, '#1469dc');
+    sgr.addColorStop(0.6, '#449de9');
+    sgr.addColorStop(1, '#dcefff');
     scx.fillStyle = sgr; scx.fillRect(0, 0, 4, 256);
     skyDome = new T.Mesh(
       new T.SphereGeometry(55, 16, 12),
       new T.MeshBasicMaterial({ map: new T.CanvasTexture(skyCv), side: T.BackSide, fog: false }));
     scene.add(skyDome);
 
-    groundDisc = new T.Mesh(new T.CircleGeometry(50, 40), lam(0xe9f0f9));   // endless snowfield
+    groundDisc = new T.Mesh(new T.CircleGeometry(160, 64), lam(0xc6dcef));
     groundDisc.rotation.x = -Math.PI / 2;
     groundDisc.position.y = -0.24;
     scene.add(groundDisc);
 
-    const plateau = new T.Mesh(new T.CylinderGeometry(10.8, 11.6, 1.7, 48), lam(0xdfe9f6));
-    plateau.position.y = -1.06;                                            // top just under tiles
-    scene.add(plateau);
 
-    // ring of snow-capped mountains
-    for (let i = 0; i < 9; i++) {
-      const a = (i / 9) * Math.PI * 2 + 0.35;
-      const r = 17 + (i % 3) * 2.5;
-      const h = 3.5 + ((i * 37) % 40) / 10;
-      const mx = Math.cos(a) * r, mz = Math.sin(a) * r;
-      const mtn = new T.Group();
-      mtn.add(cone(2.2 + h * 0.22, h, 5, 0x7a9fd0, 0, h / 2 - 0.2, 0));
-      mtn.add(cone(0.9 + h * 0.09, h * 0.38, 5, 0xf0f5fc, 0, h - h * 0.19 - 0.2, 0));
-      mtn.position.set(mx, 0, mz);
-      mtn.rotation.y = a;
-      scene.add(mtn);
-    }
 
     // drifting clouds (flattened sphere clusters)
     for (let i = 0; i < 5; i++) {
@@ -379,13 +386,13 @@ function create(api) {
     for (let i = 0; i < 14; i++) {
       const sp = new T.Sprite(new T.SpriteMaterial({ map: flameTex, transparent: true, depthWrite: false }));
       sp.userData = { t: Math.random() * 0.8, life: 0.5 + Math.random() * 0.4 };
-      sp.position.set(0, 0.5, 0);
+      sp.position.set(0, 2.18, 0);
       scene.add(sp); flames.push(sp);
     }
     for (let i = 0; i < 8; i++) {
       const sp = new T.Sprite(new T.SpriteMaterial({ map: smokeTex, transparent: true, depthWrite: false }));
       sp.userData = { t: Math.random() * 2, life: 2 + Math.random() * 1.2 };
-      sp.position.set(0, 0.75, -0.14);
+      sp.position.set(0, 2.30, -0.05);
       scene.add(sp); smokes.push(sp);
     }
 
@@ -432,17 +439,18 @@ function create(api) {
     const rad = api.heatRadius();
     const d = api.cheby(ud.x, ud.y);
     if (d <= rad) {
-      // trampled paths appear beside buildings
+      // Keep the heated ground snowy; faint paths and warmth belong near the heater.
       const tiles = api.state().tiles;
       const near = [[1, 0], [-1, 0], [0, 1], [0, -1]].some(([dx, dy]) => {
         const n = tiles[(ud.y + dy) * GRID + (ud.x + dx)];
         return n && n.b;
       });
-      if (near && d > 0) return 0x574a3c;
-      return (ud.x + ud.y) % 2 ? 0x655647 : 0x6d5c4b;
+      if (d === 0) return 0xe9d8cb;
+      if (near) return (ud.x + ud.y) % 2 ? 0xd0e0ef : 0xd4e2f0;
+      return (ud.x + ud.y) % 2 ? 0xc8ddf1 : 0xcce0f2;
     }
-    if (d === rad + 1) return 0xd3e2f2;                             // thawing edge
-    return (ud.x + ud.y) % 2 ? 0xdde7f3 : 0xe6edf7;                 // snow
+    if (d === rad + 1) return 0xc5d9ed;
+    return (ud.x + ud.y) % 2 ? 0xc8ddf1 : 0xcce0f2;
   }
   function updateTiles(dt) {
     for (const m of tileMeshes) {
@@ -493,7 +501,7 @@ function create(api) {
     for (const t of S.tiles) {
       const i = t.y * GRID + t.x;
       const has = pineGrps.get(i);
-      const want = !t.b && api.cheby(t.x, t.y) > rad;
+      const want = !t.b && api.cheby(t.x, t.y) > rad && t.y <= OFF + 2;
       if (want && !has) {
         const p = makeDecor(t.x, t.y);
         p.position.set(wx(t.x), 0, wz(t.y));
@@ -528,12 +536,19 @@ function create(api) {
     }
     // backpack
     g.add(bx(.15, .17, .08, GEAR, 0, .33, -.15));
+    // headwear: parka hood, or a pom-pom beanie on every third survivor (samples 06/08)
+    const beanie = i % 3 === 2;
+    const BEANIE_C = [0x7a5a3f, 0x2f8f8a, 0xd64545, 0x3f6fd0];
     // big head, skin face poking out of the hood
     const head = new T.Mesh(new T.SphereGeometry(.105, 12, 10), lam(SKIN));
     head.position.set(0, .50, .028); sh(head); head.userData.part = 'head'; g.add(head);
-    // hood dome (parka color) behind the face
-    const dome = new T.Mesh(new T.SphereGeometry(.125, 12, 10), lam(c));
+    // hood/beanie dome behind the face
+    const dome = new T.Mesh(new T.SphereGeometry(.125, 12, 10), lam(beanie ? BEANIE_C[i % BEANIE_C.length] : c));
     dome.position.set(0, .515, -.028); dome.scale.set(1, 1.05, 1); sh(dome); dome.userData.part = 'dome'; g.add(dome);
+    if (beanie) {
+      const pom = new T.Mesh(new T.SphereGeometry(.045, 8, 6), lam(FUR));
+      pom.position.set(0, .665, -.01); sh(pom); g.add(pom);
+    }
     // cream fur ring framing the face
     const ring = new T.Mesh(new T.TorusGeometry(.088, .034, 8, 14), lam(FUR));
     ring.position.set(0, .505, .078); sh(ring); ring.userData.part = 'hood'; g.add(ring);
@@ -543,19 +558,24 @@ function create(api) {
       eye.scale.set(1, 1.5, .6);
       eye.position.set(s * .040, .515, .126); eye.userData.part = 'eye'; g.add(eye);
     }
+    g.scale.set(1.25, 1.25, 1.25);
     g.userData = { tx: 0, tz: 0, pause: 0, speed: .45 + Math.random() * .3, phase: Math.random() * 6 };
     return g;
   }
   function randomMelted() {
     const S = api.state();
     const rad = api.heatRadius();
-    const opts = S.tiles.filter(t => api.cheby(t.x, t.y) <= rad);
-    const t = opts[(Math.random() * opts.length) | 0] || S.tiles[OFF * GRID + OFF];
+    const open = S.tiles.filter(t => !t.b && api.cheby(t.x, t.y) <= rad && api.cheby(t.x, t.y) > 0);
+    const front = open.filter(t => t.x + t.y >= 2 * OFF);
+    const opts = front.length ? front : open;
+    if (!opts.length) return { x: .8, z: 0 };
+    const t = opts[(Math.random() * opts.length) | 0];
     return { x: wx(t.x) + (Math.random() - .5) * .6, z: wz(t.y) + (Math.random() - .5) * .6 };
   }
   function updateWalkers(now, dt) {
     const S = api.state();
-    const want = Math.min(Math.max(0, S.pop - Math.ceil(S.sick)), 12);
+    const healthy = Math.max(0, S.pop - Math.ceil(S.sick));
+    const want = Math.min(healthy, 7, 2 + Math.floor(S.pop / 6));
     while (walkers.length < want) {
       const w = makeWalker(walkers.length);
       const p = randomMelted();
@@ -576,9 +596,18 @@ function create(api) {
           ud.tx = t.x; ud.tz = t.z;
           ud.pause = 1 + Math.random() * 2.5;
         } else {
-          w.position.x += (dx / dist) * ud.speed * dt;
-          w.position.z += (dz / dist) * ud.speed * dt;
-          w.rotation.y = Math.atan2(dx, dz);
+          const nx = w.position.x + (dx / dist) * ud.speed * dt;
+          const nz = w.position.z + (dz / dist) * ud.speed * dt;
+          const tx = Math.round(nx / TS + OFF), ty = Math.round(nz / TS + OFF);
+          const blocked = S.tiles[ty * GRID + tx];
+          if (blocked && blocked.b) {
+            const t = randomMelted();
+            ud.tx = t.x; ud.tz = t.z;
+            ud.pause = .2;
+          } else {
+            w.position.x = nx; w.position.z = nz;
+            w.rotation.y = Math.atan2(dx, dz);
+          }
         }
       }
       w.position.y = Math.abs(Math.sin(now / 120 + ud.phase)) * .03;   // walk bob
@@ -590,19 +619,25 @@ function create(api) {
     const on = S.furnaceOn;
     const flick = 0.9 + 0.1 * Math.sin(now / 90) + 0.05 * Math.sin(now / 31);
     const rad = api.heatRadius();
-    fireLight.intensity = on ? (1.5 + (S.storm.active ? 0.4 : 0)) * flick : 0;
+    fireLight.intensity = on ? (0.75 + (S.storm.active ? 0.3 : 0)) * flick : 0;
     fireLight.distance = (rad + 2.5) * TS;
 
     glowDisc.visible = rad > 0;
     if (glowDisc.visible) {
       const r = (rad + 0.9) * TS * flick;
       glowDisc.scale.set(r, r, 1);
-      glowDisc.material.opacity = 0.75 + 0.15 * Math.sin(now / 140);
+      glowDisc.material.opacity = on ? 0.75 + 0.12 * Math.sin(now / 140) : 0;
     }
 
     const fg = buildGrps.get(OFF * GRID + OFF);
-    if (fg && fg.grp.userData.core) {
-      fg.grp.userData.core.material.emissiveIntensity = on ? 1.4 * flick : 0.2;
+    if (fg) {
+      const core = fg.grp.userData.core;
+      const fireBed = fg.grp.userData.fireBed;
+      if (core) core.material.color.setHex(on ? 0xffd348 : 0x322a29);
+      if (fireBed) {
+        if (fireBed.material.emissive && fireBed.material.emissive.setHex) fireBed.material.emissive.setHex(on ? 0xff7b2f : 0x000000);
+        fireBed.material.emissiveIntensity = on ? 0.8 * flick : 0;
+      }
     }
 
     for (const sp of flames) {
@@ -612,7 +647,7 @@ function create(api) {
       ud.t += dt;
       if (ud.t >= ud.life) {
         ud.t = 0;
-        sp.position.set((Math.random() - 0.5) * 0.16, 0.5, (Math.random() - 0.5) * 0.16 + 0.02);
+        sp.position.set((Math.random() - 0.5) * 0.18, 2.18, (Math.random() - 0.5) * 0.18);
       }
       const k = ud.t / ud.life;
       sp.position.y += dt * 0.55;
@@ -627,7 +662,7 @@ function create(api) {
       ud.t += dt;
       if (ud.t >= ud.life) {
         ud.t = 0;
-        sp.position.set((Math.random() - 0.5) * 0.1, 0.75, -0.14);
+        sp.position.set((Math.random() - 0.5) * 0.10, 2.30, 0);
       }
       const k = ud.t / ud.life;
       sp.position.y += dt * 0.4;
@@ -640,7 +675,7 @@ function create(api) {
 
   function updateSnow(now, dt) {
     const storm = api.state().storm.active;
-    const n = storm ? SNOW_N : 320;
+    const n = storm ? SNOW_N : 100;
     const pos = snowPts.geometry.attributes.position;
     const arr = pos.array;
     for (let i = 0; i < n; i++) {
@@ -655,17 +690,19 @@ function create(api) {
     }
     snowPts.geometry.setDrawRange(0, n);
     pos.needsUpdate = true;
-    snowPts.material.opacity = storm ? 0.95 : 0.75;
+    snowPts.material.opacity = storm ? 0.95 : 0.55;
   }
 
-  const dayBg = new T.Color(0x9fc3e8), nightBg = new T.Color(0x0b1626);
+  const dayBg = new T.Color(0x87beef), nightBg = new T.Color(0x1b3557);
   const daySun = new T.Color(0xfff2d8), nightSun = new T.Color(0x7fa8ff);
+  const daySky = new T.Color(0xffffff), nightSky = new T.Color(0x394c7a);
   function updateDayNight() {
     const dk = api.darkness();
     scene.background.copy(dayBg).lerp(nightBg, dk);
     scene.fog.color.copy(scene.background);
-    hemi.intensity = 0.8 - 0.45 * dk;
-    sun.intensity = 0.95 - 0.8 * dk;
+    skyDome.material.color.copy(daySky).lerp(nightSky, dk);
+    hemi.intensity = 0.68 - 0.30 * dk;
+    sun.intensity = 0.86 - 0.64 * dk;
     sun.color.copy(daySun).lerp(nightSun, dk);
     stars.material.opacity = dk * 0.9;
     stars.visible = dk > 0.05;
@@ -722,11 +759,39 @@ function create(api) {
     cam.updateProjectionMatrix();
   }
 
-  // camera pulls in close early on and eases back as the warm zone grows
+  // Fit playable tile corners and representative building heights in perspective.
+  // The closer exact corner fit makes the first settlement larger on phones while
+  // keeping every heated tile selectable as the radius grows.
   function updateCamera() {
-    const k = (11.5 + api.heatRadius() * 1.55) / 14.2;   // 14.2 = length of base offset
-    cam.position.set(8 * k, 6.4 * k, 10.2 * k);
-    cam.lookAt(0, 0.7, 0);
+    const lookY = 0.7, ox = 8, oy = 3.5, oz = 10.2;
+    const horiz = Math.hypot(ox, oz), len = Math.hypot(ox, oy, oz);
+    const rightX = oz / horiz, rightZ = -ox / horiz;
+    const forwardX = -ox / len, forwardY = -oy / len, forwardZ = -oz / len;
+    const upX = -ox * oy / (horiz * len), upY = horiz / len, upZ = -oz * oy / (horiz * len);
+    const radius = Math.max(2, Math.min((GRID - 1) / 2, api.heatRadius()));
+    const edge = Math.min((GRID - 1) / 2 + .5, radius + .55) * TS;
+    const tanV = Math.tan(38 * Math.PI / 360);
+    const tanH = tanV * Math.max(0.1, cam.aspect || 1);
+    let distance = 0;
+    for (const x of [-edge, edge]) for (const z of [-edge, edge]) {
+      for (const y of [0, 1.15]) {
+        const dy = y - lookY;
+        const screenX = rightX * x + rightZ * z;
+        const screenY = upX * x + upY * dy + upZ * z;
+        const depth = forwardX * x + forwardY * dy + forwardZ * z;
+        distance = Math.max(distance,
+          Math.abs(screenX) / (tanH * .92) - depth,
+          Math.abs(screenY) / (tanV * .92) - depth);
+      }
+    }
+    const furnace = api.state().tiles[OFF * GRID + OFF].b;
+    const furnaceScale = 1 + .15 * (furnace ? furnace.level - 1 : 0);
+    const topY = 2.25 * furnaceScale - lookY;
+    distance = Math.max(distance, Math.abs(upY * topY) / (tanV * .92) - forwardY * topY);
+    const k = distance / len;
+    cam.position.set(ox * k, lookY + oy * k, oz * k);
+    cam.lookAt(0, lookY, 0);
+    skyDome.position.copy(cam.position);
   }
 
   function draw(now, dt) {

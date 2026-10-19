@@ -1,0 +1,65 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><title>Fishery dev harness</title>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<style>html,body{margin:0;height:100%;background:#dde6f3;overflow:hidden}canvas{display:block;width:100vw;height:100vh}</style></head>
+<body>
+<canvas id="c"></canvas>
+<script src="../js/vendor/three.min.js"></script>
+<script src="../js/fishery-sim.js"></script>
+<script src="../js/fishery-gfx.js"></script>
+<script src="../js/fishery-fx.js"></script>
+<script src="../js/fishery-world.js"></script>
+<script src="../js/fishery-view.js"></script>
+<script src="fishery-bot.js"></script>
+<script>
+// Dev harness: sim + view without the HUD. URL: ?seed=3&bot=1&t=40&cash=0&lines=1&cam=x,z,dist,yaw,pitch
+const params = new URLSearchParams(location.search);
+const canvas = document.getElementById('c');
+const sim = EmberholdFisherySim.create({ seed: Number(params.get('seed')) || 3, state: params.has('state') ? JSON.parse(params.get('state')) : undefined });
+if (params.has('cash')) sim.S.cash = Number(params.get('cash'));
+if (params.has('lines')) { sim.S.lines = Number(params.get('lines')); }
+const quality = { pixelRatio: 1, shadowSize: Number(params.get('shadow')) || 2048, snow: 200 };
+if (params.has('hemi')) quality.hemi = Number(params.get('hemi'));
+if (params.has('sun')) quality.sun = Number(params.get('sun'));
+let view;
+try { view = EmberholdFisheryView.create({ sim, canvas, quality, showObjective: () => params.has('arrow') }); }
+catch (e) { document.title = 'ERR ' + e.message; console.error(e); throw e; }
+const bot = EmberholdFisheryBot.makeBot(EmberholdFisherySim);
+let botOn = params.has('bot');
+let move = { x: 0, z: 0 };
+const dev = window.dev = { sim, view, botOn: v => { botOn = v; }, move: m => { move = m || { x: 0, z: 0 }; },
+  step(sec) { const dt = 1 / 30; for (let t = 0; t < sec; t += dt) { sim.update(dt, botOn ? bot(sim, dt) : move); view.update(dt); } },
+  cam(o) { view.cam.override = o; },
+  // Colour probe: look straight down at world points and read back the framebuffer (what the player actually sees).
+  probe(list, size) {
+    const r = view.renderer, gl = r.getContext(), w = gl.drawingBufferWidth, h = gl.drawingBufferHeight, n = size || 16, buf = new Uint8Array(n * n * 4), out = {};
+    sim.fish.length = 0; view.update(0.01);
+    for (const it of list) {
+      view.cam.override = { x: it.x, z: it.z, dist: it.dist || 8, pitch: it.pitch || 1.45, yaw: it.yaw || 0.785 };
+      view.update(0.01); view.update(0.01); view.render();
+      gl.readPixels((w >> 1) - (n >> 1), (h >> 1) - (n >> 1), n, n, gl.RGBA, gl.UNSIGNED_BYTE, buf);
+      let R = 0, G = 0, B = 0; for (let i = 0; i < n * n; i++) { R += buf[i * 4]; G += buf[i * 4 + 1]; B += buf[i * 4 + 2]; }
+      const hx = v => Math.round(v / (n * n)).toString(16).padStart(2, '0');
+      out[it.name] = ('#' + hx(R) + hx(G) + hx(B)).toUpperCase();
+    }
+    view.cam.override = null;
+    return out;
+  },
+  until(pred, maxSec) { const dt = 1 / 30; let t = 0; botOn = true; while (t < (maxSec || 120) && !pred(sim)) { sim.update(dt, bot(sim, dt)); view.update(dt); t += dt; } return Math.round(t * 10) / 10; } };
+function size() { view.resize(innerWidth, innerHeight, 1); }
+addEventListener('resize', size); size();
+if (params.has('cam')) { const [x, z, d, y, p] = params.get('cam').split(',').map(Number); view.cam.override = { x, z, dist: d, yaw: y, pitch: p }; }
+// pre-roll (silent) so screenshots show a lived-in scene
+const pre = Number(params.get('t')) || 0;
+dev.step(pre);
+let last = performance.now(), frames = 0;
+const live = !params.has('freeze');
+function frame(now) {
+  const dt = Math.min(0.05, (now - last) / 1000); last = now;
+  if (live) { sim.update(dt, botOn ? bot(sim, dt) : move); view.update(dt); }
+  view.render(); frames++; window.__frames = frames;
+  requestAnimationFrame(frame);
+}
+requestAnimationFrame(frame);
+addEventListener('error', e => { document.title = 'ERR ' + e.message; });
+</script></body></html>

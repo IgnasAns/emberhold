@@ -1,0 +1,135 @@
+/* Self-contained coastal dock visual language. Mount controls its own visibility. */
+.eh-dock, .eh-dock * { box-sizing: border-box; }
+.eh-dock[hidden] { display: none !important; }
+.eh-dock {
+  --ink: #14384b; --navy: #123e54; --cream: #fff7e3; --gold: #ffd077;
+  position: absolute; inset: 0; z-index: 70; overflow: hidden;
+  min-width: 0; min-height: 0; color: var(--ink);
+  font: 600 16px/1.25 system-ui, -apple-system, Segoe UI, sans-serif;
+  background: #a9e7f0; isolation: isolate;
+  user-select: none; -webkit-user-select: none;
+}
+.eh-dock__scene, .eh-dock__canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
+.eh-dock__scene { overflow: hidden; background: linear-gradient(135deg, #f7fffd 0 25%, #42c7d1 60%, #189cb1); }
+.eh-dock__canvas { display: block; cursor: crosshair; touch-action: manipulation; }
+.eh-dock__hud {
+  position: absolute; left: clamp(12px, 2vw, 30px); top: clamp(12px, 2vh, 24px);
+  display: flex; align-items: flex-start; gap: 18px; z-index: 2;
+  pointer-events: none;
+}
+.eh-dock__brand {
+  display: flex; align-items: center; gap: 8px; padding: 8px 12px 9px 8px;
+  color: #fff; font-weight: 1000; letter-spacing: .1em; font-size: clamp(13px, 1.7vw, 19px);
+  text-shadow: 0 2px 3px #052b4190; border-radius: 15px;
+  background: linear-gradient(150deg, #206b80e8, #164054e8);
+  border: 2px solid #d1f5ef; box-shadow: 0 5px 0 #12364d50, 0 10px 22px #12364d38;
+}
+.eh-dock__brand small { display: block; color: #a8f1e8; font-size: .54em; letter-spacing: .3em; margin-top: 2px; }
+.eh-dock__brand-mark { display: grid; place-items: center; width: 36px; height: 36px;
+  border-radius: 12px; color: #ffd980; font-size: 29px; background: #16485f; border: 1px solid #65c9c8; }
+.eh-dock__resources { display: flex; gap: 8px; padding-top: 3px; }
+.eh-dock__chip {
+  display: inline-flex; align-items: center; justify-content: center; gap: 10px;
+  min-width: 95px; padding: 8px 13px; border-radius: 12px;
+  color: #fff8e9; font-size: clamp(16px, 2vw, 23px); font-weight: 1000;
+  background: #15445eda; border: 2px solid #f8f3db; box-shadow: 0 4px 0 #193a4a66, 0 8px 20px #1d4e5c33;
+  text-shadow: 0 2px 2px #092b40;
+}
+.eh-dock__chip:first-child { color: #ffe18d; }
+.eh-dock__chip:last-child { color: #bdeef2; }
+.eh-dock__hint {
+  position: absolute; left: 50%; top: clamp(20px, 2.8vh, 36px); transform: translateX(-50%);
+  max-width: 36%; padding: 8px 15px; z-index: 2;
+  border-radius: 99px; color: #134459; background: #effffff0;
+  border: 2px solid #fff; box-shadow: 0 4px 15px #0d586330;
+  text-align: center; font-size: clamp(12px, 1.22vw, 16px); font-weight: 900;
+  pointer-events: none;
+}
+.eh-dock__toast {
+  position: absolute; left: 50%; top: 19%; z-index: 5; transform: translate(-50%, -8px) scale(.96);
+  padding: 11px 18px; max-width: min(560px, 75vw); border: 2px solid #fff9db;
+  border-radius: 12px; color: #fff; background: #16495ce8; box-shadow: 0 8px 24px #07354b70;
+  font-size: 16px; text-align: center; opacity: 0; transition: opacity .2s, transform .2s; pointer-events: none;
+}
+.eh-dock__toast.is-visible { opacity: 1; transform: translate(-50%, 0) scale(1); }
+.eh-dock__target {
+  position: absolute; left: 23%; top: 48%; z-index: 4; transform: translate(-50%, -50%);
+  min-width: 156px; min-height: 57px; padding: 8px 13px; cursor: pointer;
+  display: flex; align-items: center; justify-content: center; flex-direction: column;
+  border: 3px solid #fff6d7; border-radius: 12px;
+  color: #523a25; background: linear-gradient(#ffde8d, #f4a94f);
+  box-shadow: 0 5px 0 #ae6c42, 0 10px 16px #163e4d6b, 0 0 0 5px #fff1a455;
+  text-shadow: 0 1px 0 #fff4ce;
+  font: inherit; font-weight: 1000; letter-spacing: .04em;
+  animation: eh-dock-pulse 2.8s ease-in-out infinite;
+}
+.eh-dock__target small { font-size: 10px; font-weight: 800; letter-spacing: 0; margin-top: 2px; }
+.eh-dock__target:disabled { filter: grayscale(.15); opacity: .82; cursor: default; animation: none; }
+.eh-dock__target:not(:disabled):hover { transform: translate(-50%, -54%); filter: brightness(1.08); }
+.eh-dock__target:focus-visible, .eh-dock__upgrades button:focus-visible { outline: 4px solid #fff; outline-offset: 3px; }
+@keyframes eh-dock-pulse { 50% { box-shadow: 0 5px 0 #ae6c42, 0 10px 16px #163e4d6b, 0 0 0 10px #fff1a42a; } }
+.eh-dock__queue {
+  position: absolute; left: clamp(12px, 2vw, 30px); bottom: 91px; z-index: 2;
+  min-width: 210px; max-width: 35vw; padding: 9px 15px;
+  color: #f9fffb; background: #154b60df; border: 2px solid #c2f4e8; border-radius: 12px;
+  box-shadow: 0 5px 15px #0b3d4c55; pointer-events: none;
+}
+.eh-dock__queue-title { display: block; color: #a9f5da; letter-spacing: .16em; font-size: 10px; margin-bottom: 4px; }
+.eh-dock__upgrades {
+  position: absolute; right: clamp(12px, 2vw, 28px); top: 50%; z-index: 3;
+  transform: translateY(-50%); display: flex; flex-direction: column; gap: 9px;
+  width: clamp(200px, 22vw, 285px);
+}
+.eh-dock__upgrades button {
+  display: grid; grid-template-columns: 39px minmax(0, 1fr) auto;
+  align-items: center; gap: 8px; min-height: 60px; width: 100%; padding: 7px 9px;
+  border: 2px solid #f7f1d8; border-radius: 13px; cursor: pointer;
+  color: #f6fbf8; background: linear-gradient(135deg, #245c6be8, #173f56f2);
+  box-shadow: 0 5px 0 #12394a9e, 0 9px 18px #0b384c55;
+  font: inherit; text-align: left; transition: transform .15s, filter .15s;
+}
+.eh-dock__upgrades button:hover:not(:disabled) { transform: translateX(-5px); filter: brightness(1.14); }
+.eh-dock__upgrades button:disabled { cursor: default; opacity: .7; }
+.eh-dock__upgrade-icon { display: grid; place-items: center; width: 38px; height: 38px;
+  border-radius: 9px; color: #ffe2a0; font-size: 27px; background: #2b7887; border: 1px solid #9ce0d0; }
+.eh-dock__upgrades b { display: block; font-size: clamp(12px, 1.17vw, 15px); white-space: nowrap; }
+.eh-dock__upgrades small { display: block; margin-top: 3px; color: #b8dfe1; font-size: clamp(9px, .85vw, 11px); white-space: nowrap; }
+.eh-dock__upgrades strong { color: #ffe095; font-size: clamp(11px, 1.1vw, 14px); white-space: nowrap; }
+.eh-dock__footer {
+  position: absolute; left: 0; right: 0; bottom: 0; z-index: 2;
+  display: flex; align-items: center; justify-content: center; gap: clamp(8px, 2vw, 25px);
+  min-height: 58px; padding: 8px 20px;
+  color: #f7ffff; background: linear-gradient(90deg, #0d81a8, #15a8bc 54%, #0c84a9);
+  border-top: 4px solid #c9fbf3; box-shadow: 0 -5px 25px #0c84952a;
+  font-size: clamp(11px, 1.35vw, 17px); letter-spacing: .12em; font-weight: 1000;
+  text-shadow: 0 2px 2px #075e80a6; pointer-events: none;
+}
+.eh-dock__footer i { width: 7px; height: 7px; border-radius: 50%; background: #ffda90; box-shadow: 0 0 0 4px #ffe7aa30; }
+@media (max-width: 850px) and (orientation: landscape) {
+  .eh-dock__hint { top: 70px; max-width: 45%; }
+  .eh-dock__upgrades { width: 205px; top: 52%; }
+  .eh-dock__queue { bottom: 65px; }
+  .eh-dock__footer { min-height: 43px; }
+  .eh-dock__target { left: 26%; top: 48%; transform: translate(-50%, -50%) scale(.82); }
+}
+@media (orientation: portrait) {
+  .eh-dock__hud { left: 10px; top: 10px; right: 10px; justify-content: space-between; gap: 5px; }
+  .eh-dock__brand { font-size: 12px; padding: 5px 7px; }
+  .eh-dock__brand-mark { width: 26px; height: 26px; font-size: 19px; }
+  .eh-dock__resources { gap: 4px; padding-top: 0; }
+  .eh-dock__chip { min-width: 55px; gap: 4px; padding: 7px; font-size: 13px; }
+  .eh-dock__hint { top: 67px; left: 50%; max-width: 88%; width: max-content; }
+  .eh-dock__target { left: 50%; top: 38%; transform: translate(-50%, -50%) scale(.88); }
+  .eh-dock__queue { left: 10px; right: 10px; bottom: 253px; max-width: none; min-width: 0; padding: 6px 10px; font-size: 12px; }
+  .eh-dock__upgrades { left: 10px; right: 10px; top: auto; bottom: 48px; width: auto; transform: none; flex-direction: row; gap: 5px; }
+  .eh-dock__upgrades button { grid-template-columns: 1fr; gap: 2px; min-height: 83px; padding: 5px; text-align: center; justify-items: center; }
+  .eh-dock__upgrade-icon { width: 27px; height: 22px; font-size: 16px; }
+  .eh-dock__upgrades b { font-size: 10px; }
+  .eh-dock__upgrades small { font-size: 8px; white-space: normal; }
+  .eh-dock__upgrades strong { font-size: 10px; }
+  .eh-dock__footer { min-height: 40px; font-size: 9px; gap: 5px; padding: 5px; letter-spacing: .03em; }
+  .eh-dock__footer i { width: 4px; height: 4px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .eh-dock__target, .eh-dock__toast, .eh-dock__upgrades button { animation: none; transition: none; }
+}
