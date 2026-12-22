@@ -1,7 +1,8 @@
 // Renders every picture in the menus from the game's own 3D models (see tools/icon-studio.js).
-//   node tools/render-icons.mjs [menu] [city] [0 1 2 3 4 5]      (nothing: everything)
+//   node tools/render-icons.mjs [menu] [city] [0 1 2 3 4 5] [app]      (nothing: everything but app)
 // Writes assets/icons/fish-<lake>.webp (top row the seven fish, bottom row the golden ones),
 // assets/icons/menu.webp, assets/icons/city.webp and css/icons.css with one class per menu icon.
+// "app" writes the launcher icons of the Android app and play-store/icon-512.png (see tools/app-icon.js).
 import { spawn } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -29,9 +30,16 @@ try {
   const run = async expression => { const r = await send('Runtime.evaluate', { expression, returnByValue: true, awaitPromise: true }); if (r.exceptionDetails) throw new Error(r.exceptionDetails.exception?.description || r.exceptionDetails.text); return r.result.value; };
   await send('Page.navigate', { url: `${server.url}/tools/icon-studio.html` });
   for (let i = 0; i < 100 && !(await run('!!window.done').catch(() => false)); i++) await delay(100);
+  const png = async (file, size, zoom) => { const b = Buffer.from((await run(`Studio.appIcon(${size}, ${zoom}).toDataURL('image/png')`)).split(',')[1], 'base64'); fs.writeFileSync(path.join(root, file), b); console.log(file, `${(b.length / 1024).toFixed(0)} KB`); };
   const save = (name, dataUrl) => { fs.mkdirSync(out, { recursive: true }); const b = Buffer.from(dataUrl.split(',')[1], 'base64'); fs.writeFileSync(path.join(out, name), b); console.log(name, `${(b.length / 1024).toFixed(0)} KB`); };
   for (const job of jobs) {
-    if (sheets[job]) {
+    if (job === 'app') {
+      await png('play-store/icon-512.png', 512, 1);
+      for (const [dpi, k] of [['mdpi', 1], ['hdpi', 1.5], ['xhdpi', 2], ['xxhdpi', 3], ['xxxhdpi', 4]]) {
+        await png(`android/app/src/main/res/mipmap-${dpi}/ic_launcher.png`, 48 * k, 1);
+        await png(`android/app/src/main/res/mipmap-${dpi}/ic_launcher_foreground.png`, 108 * k, 0.66);
+      }
+    } else if (sheets[job]) {
       const names = await run(`Object.keys(${sheets[job].models})`), { cell, cols } = sheets[job], rows = Math.ceil(names.length / cols);
       save(`${job}.webp`, await run(`(() => { const c = Studio.canvas(${cols * cell}, ${rows * cell}), g = c.getContext('2d'); ${JSON.stringify(names)}.forEach((n, i) => g.drawImage(Studio.icon(n, ${cell}), i % ${cols} * ${cell}, Math.floor(i / ${cols}) * ${cell})); return c.toDataURL('image/webp', 0.9); })()`));
     } else {

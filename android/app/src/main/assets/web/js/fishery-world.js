@@ -114,7 +114,10 @@
     }
     const treeRegions = [[33, 54, -48, 24], [-8, 32, 13, 30], [-8, 32, -62, -33], [-70, -50, -50, 30], [-46, -9, 22, 40], [-46, -9, -70, -48]];
     for (let v = 0; v < 2; v++) scatter(G.models.pine(v), 26, treeRegions, [0.9, 1.7], mats.matte);
-    const moundGeo = G.merge([G.part(new T.SphereGeometry(1, 20, 10), 0xffffff, { sy: 0.2, y: -0.06 })]);
+    // wind-blown drifts: a long crest, a smaller one leaning on it, and a bluish skirt where they sink into the snow
+    const dome = (hex, o) => G.part(new T.SphereGeometry(1, 18, 6, 0, TAU, 0, Math.PI / 2), hex, o);
+    const moundGeo = G.merge([dome(0xe3edf9, { sx: 1.42, sy: 0.05, sz: 0.78, ry: 0.15 }), dome(0xf4f9ff, { sx: 1.2, sy: 0.27, sz: 0.56, ry: 0.2 }),
+      dome(0xffffff, { x: 0.52, z: 0.3, sx: 0.72, sy: 0.19, sz: 0.36, ry: 0.02 }), dome(0xfafdff, { x: -0.62, z: -0.16, sx: 0.66, sy: 0.15, sz: 0.36, ry: 0.36 })]);
     const mounds = scatter(moundGeo, 64, [[-8, 30, 11, 22], [11.5, 30, -34, 16], [-8, 10, -40, -31], [-48, -9, 21, 28]], [0.6, 1.5], mats.matte, (x, z) => (x > 10.5 && x < 29 && z > -31 && z < 9));
     void mounds;
     scatter(G.models.rock(), 18, [[-8, 32, 11, 24], [31, 44, -40, 18], [-8, 30, -40, -31]], [0.7, 1.7], mats.matte);
