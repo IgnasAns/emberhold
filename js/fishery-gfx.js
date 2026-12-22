@@ -522,25 +522,25 @@
   /** A villager in winter clothes. Parts tagged with a light grey `colorB` take the
    *  coat colour or the hat colour that the crowd mesh gives each person (see G.crowdMaterial). */
   M.customer = function () {
-    const P = G.part, sph = new T.SphereGeometry(1, 12, 10), parts = [];
+    const P = G.part, sph = new T.SphereGeometry(1, 10, 7), dot = new T.SphereGeometry(1, 6, 4), parts = [];
     const coat = (geo, hex, o) => P(geo, hex, Object.assign({ hexB: 0xff0000 }, o)), hat = (geo, hex, o) => P(geo, hex, Object.assign({ hexB: 0x00ff00 }, o)), own = (geo, hex, o) => P(geo, hex, Object.assign({ hexB: 0x000000 }, o));
-    const lathe = pts => new T.LatheGeometry(pts.map(p => new T.Vector2(p[0], p[1])), 14);
+    const lathe = pts => new T.LatheGeometry(pts.map(p => new T.Vector2(p[0], p[1])), 11);
     parts.push(coat(lathe([[0.0, 0.12], [0.27, 0.12], [0.33, 0.2], [0.32, 0.46], [0.26, 0.78], [0.0, 0.86]]), 0xffffff, { sz: 0.9 }));
-    parts.push(own(new T.TorusGeometry(0.3, 0.05, 6, 16), 0xf3f8fd, { y: 0.17, rx: Math.PI / 2, sy: 0.92 }));                 // fur hem
-    parts.push(own(new T.TorusGeometry(0.305, 0.028, 5, 16), 0x5b3d2e, { y: 0.45, rx: Math.PI / 2, sy: 0.92 }));             // belt
+    parts.push(own(new T.TorusGeometry(0.3, 0.05, 4, 11), 0xf3f8fd, { y: 0.17, rx: Math.PI / 2, sy: 0.92 }));                 // fur hem
+    parts.push(own(new T.TorusGeometry(0.305, 0.028, 3, 11), 0x5b3d2e, { y: 0.45, rx: Math.PI / 2, sy: 0.92 }));             // belt
     parts.push(own(new T.BoxGeometry(0.1, 0.09, 0.04), 0xffc83d, { y: 0.45, z: 0.29 }));
-    parts.push(hat(new T.TorusGeometry(0.19, 0.075, 7, 14), 0xe6e6e6, { y: 0.79, rx: Math.PI / 2 }));                          // scarf
+    parts.push(hat(new T.TorusGeometry(0.19, 0.075, 5, 10), 0xe6e6e6, { y: 0.79, rx: Math.PI / 2 }));                          // scarf
     parts.push(hat(new T.BoxGeometry(0.11, 0.3, 0.05), 0xd8d8d8, { x: 0.13, y: 0.64, z: 0.27, rx: -0.12, rz: 0.1 }));
     parts.push(own(sph, 0xf0bd98, { y: 0.99, sx: 0.25, sy: 0.24, sz: 0.24 }));                                                // head
-    parts.push(own(sph, 0xf09a86, { y: 0.96, z: 0.235, s: 0.045 }));                                                          // nose
-    parts.push(hat(new T.SphereGeometry(1, 14, 7, 0, TAU, 0, Math.PI / 2), 0xffffff, { y: 1.05, sx: 0.275, sy: 0.27, sz: 0.27 })); // woolly hat, its rim and bobble
-    parts.push(own(new T.TorusGeometry(0.255, 0.052, 6, 16), 0xf7fafd, { y: 1.07, rx: Math.PI / 2 }));
-    parts.push(own(sph, 0xffffff, { y: 1.35, s: 0.085 }));
+    parts.push(own(dot, 0xf09a86, { y: 0.96, z: 0.235, s: 0.045 }));                                                          // nose
+    parts.push(hat(new T.SphereGeometry(1, 11, 4, 0, TAU, 0, Math.PI / 2), 0xffffff, { y: 1.05, sx: 0.275, sy: 0.27, sz: 0.27 })); // woolly hat, its rim and bobble
+    parts.push(own(new T.TorusGeometry(0.255, 0.052, 5, 11), 0xf7fafd, { y: 1.07, rx: Math.PI / 2 }));
+    parts.push(own(dot, 0xffffff, { y: 1.35, s: 0.085 }));
     for (const sgn of [1, -1]) {
-      parts.push(own(sph, 0x23232b, { x: sgn * 0.085, y: 1.0, z: 0.215, s: 0.032 }));
-      parts.push(own(G.roundedBox(0.15, 0.15, 0.27, 0.05, 1), 0x4a3a34, { x: sgn * 0.13, y: 0.075, z: 0.04 }));
-      parts.push(coat(limb(0.2, 0.08), 0xe2e2e2, { x: sgn * 0.29, y: 0.6, z: 0.1, rx: -0.9 }));
-      parts.push(hat(sph, 0xd8d8d8, { x: sgn * 0.27, y: 0.52, z: 0.26, s: 0.085 }));                                          // mitten
+      parts.push(own(dot, 0x23232b, { x: sgn * 0.085, y: 1.0, z: 0.215, s: 0.032 }));
+      parts.push(own(new T.BoxGeometry(0.15, 0.15, 0.27), 0x4a3a34, { x: sgn * 0.13, y: 0.075, z: 0.04 }));
+      parts.push(coat(new T.CapsuleGeometry(0.08, 0.2, 2, 6), 0xe2e2e2, { x: sgn * 0.29, y: 0.6, z: 0.1, rx: -0.9 }));
+      parts.push(hat(dot, 0xd8d8d8, { x: sgn * 0.27, y: 0.52, z: 0.26, s: 0.085 }));                                          // mitten
     }
     return G.merge(parts, true);
   };
