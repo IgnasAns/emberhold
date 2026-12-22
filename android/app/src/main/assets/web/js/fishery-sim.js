@@ -63,13 +63,13 @@
 
   // ------------------------------------------------------------- fish tiers
   const TIERS = Object.freeze([
-    { id: 'char', name: 'Arctic Char', min: 25, max: 55, len: 3.8, minWinch: 1, body: 'slim', first: 10 },
-    { id: 'trout', name: 'Glacier Trout', min: 80, max: 120, len: 5.0, minWinch: 1, body: 'tuna', first: 15 },
-    { id: 'tuna', name: 'Frost Tuna', min: 160, max: 260, len: 6.4, minWinch: 2, body: 'tuna', first: 30 },
-    { id: 'jaw', name: 'Frostjaw', min: 400, max: 600, len: 8.2, minWinch: 4, body: 'giant', first: 150 },
-    { id: 'leviathan', name: 'Leviathan', min: 950, max: 1500, len: 10, minWinch: 6, body: 'giant', first: 900 },
-    { id: 'whale', name: 'Glacier Whale', min: 2400, max: 3800, len: 12, minWinch: 8, body: 'giant', first: 5000 },
-    { id: 'abyss', name: 'Abyss King', min: 7000, max: 10000, len: 14, minWinch: 11, body: 'giant', first: 40000 },
+    { id: 'char', name: 'Arctic Char', min: 25, max: 55, len: 3.8, minWinch: 1, first: 10 },
+    { id: 'trout', name: 'Glacier Trout', min: 80, max: 120, len: 5.0, minWinch: 1, first: 15 },
+    { id: 'tuna', name: 'Frost Tuna', min: 160, max: 260, len: 6.4, minWinch: 2, first: 30 },
+    { id: 'jaw', name: 'Frostjaw', min: 400, max: 600, len: 8.2, minWinch: 4, first: 150 },
+    { id: 'leviathan', name: 'Leviathan', min: 950, max: 1500, len: 10, minWinch: 6, first: 900 },
+    { id: 'whale', name: 'Glacier Whale', min: 2400, max: 3800, len: 12, minWinch: 8, first: 5000 },
+    { id: 'abyss', name: 'Abyss King', min: 7000, max: 10000, len: 14, minWinch: 11, first: 40000 },
   ]);
   const WINCH_CAP = [0, 140, 270, 480, 760, 1150, 1700, 2500, 3800, 5600, 8200, 11000, 15000];
   const PRICE = [0, 2, 3, 4, 5, 7, 9, 12, 16, 21, 28, 37, 49, 65];
@@ -82,16 +82,6 @@
     { name: 'Honey Lake', note: 'Buyers tip 25% extra', twist: { price: 1.25 }, fish: ['Honey Perch', 'Amber Trout', 'Sun Tuna', 'Lionjaw', 'Sunback', 'Dawn Whale', 'Sun King'] },
     { name: 'Storm Lake', note: 'The crew works faster', twist: { crew: 1.5 }, fish: ['Slate Perch', 'Rain Trout', 'Storm Tuna', 'Thunderjaw', 'Gale Serpent', 'Storm Whale', 'Storm Lord'] },
   ]);
-  // Colour of every fish: [hue, saturation, lightness]. Ember Lake keeps its mixed colours, the others stay in one family.
-  const EMBER_HSL = [[202, 100, 75], [104, 60, 71], [218, 100, 68], [270, 100, 77], [14, 100, 71], [174, 70, 67], [326, 85, 66]];
-  const WATER_HUE = [[], [342, 82], [140, 55], [264, 75], [26, 92], [206, 24]];
-  const TIER_SHIFT = [[0, 72], [16, 64], [-14, 58], [28, 54], [-28, 56], [8, 66], [-40, 48]];
-  function fishColor(water, id) {
-    const j = Math.max(0, TIERS.findIndex(t => t.id === id));
-    if (!water) return EMBER_HSL[j].slice();
-    const [hue, sat] = WATER_HUE[water], [turn, light] = TIER_SHIFT[j];
-    return [(hue + turn + 360) % 360, sat, light];
-  }
   const waterOf = s => (s.prestige || 0) % WATERS.length;
   const twist = (s, k) => WATERS[waterOf(s)].twist[k] || 1;
   const fishKey = (water, id) => (water ? water + '-' : '') + id;
@@ -396,7 +386,7 @@
     function makeFish(tier, x, z, heading, opts) {
       const weight = Math.round(lerp(tier.min, tier.max, rand()) / 5) * 5;
       const f = {
-        id: sim.nextId++, tier: tier.id, body: tier.body, name: WATERS[waterOf(S)].fish[TIERS.indexOf(tier)], weight,
+        id: sim.nextId++, tier: tier.id, name: WATERS[waterOf(S)].fish[TIERS.indexOf(tier)], weight,
         gold: !(opts && opts.trophy) && !(opts && opts.first) && (S.stats.cut >= 14 && S.stats.gold === 0 ? !sim.fish.some(g => g.gold) : rand() < D.goldChance(S)),      // everyone meets the first one early
         len: tier.len * lerp(0.94, 1.06, rand()), x, z, h: heading, state: 'frozen',
         cut: 0, cutIdle: 0, line: -1, spawn: 0, locked: weight > D.winchCap(S),
@@ -1078,7 +1068,7 @@
   }
 
   return {
-    WATERS, waterOf, fishColor, fishKey, TASKS_FROM, LAKE_PEARLS, allFish, PERKS, PERK_MAX, perkLv, perkCost, perkText, saleMult,
+    WATERS, waterOf, fishKey, TASKS_FROM, LAKE_PEARLS, allFish, PERKS, PERK_MAX, perkLv, perkCost, perkText, saleMult,
     create, SAVE_KEY, lakeCost, lakeStage, LAKE_ROAD, nextLake, LAKE_BONUS, GOALS, goalText, STAR_AT, STAR_BONUS, stars, bookStars, bookBonus, awaySeconds, AWAY_MAX, X, Z, LINE_DZ, MAX_LINES, LAKE, TIERS, UPGRADES, PRICE, WINCH_CAP, PAD_SLOT, PLAYER_R,
     lineZ, angleDiff, mulberry32, sanitize, freshState, derived: D,
     __test: { sanitize, freshState },

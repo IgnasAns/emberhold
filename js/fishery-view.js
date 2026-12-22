@@ -142,47 +142,17 @@
     const clipConstFar = 1e4;
     const shellMat = new T.MeshStandardMaterial({ color: G.col(0xc9eeff), roughness: 0.08, metalness: 0, transparent: true, opacity: 0.14, depthWrite: false, envMap: env, envMapIntensity: 0.8 });
     const crackTex = G.crackDecal(), holeTex = G.holeDecal();
-    const COOK_PATCH = (shader, tint) => {
-      shader.uniforms.uTint = tint;
-      shader.uniforms.uCookX = { value: X.arch - 0.1 };
-      shader.vertexShader = shader.vertexShader
-        .replace('#include <common>', '#include <common>\nattribute vec3 colorB; varying vec3 vColB; varying float vWx;')
-        .replace('#include <begin_vertex>', '#include <begin_vertex>\nvColB = colorB; vWx = (modelMatrix * vec4(position, 1.0)).x;');
-      shader.fragmentShader = shader.fragmentShader
-        .replace('#include <common>', '#include <common>\nvarying vec3 vColB; varying float vWx; uniform float uCookX; uniform vec4 uTint;')
-        .replace('#include <color_fragment>', `
-          float cookT = smoothstep(uCookX - 0.15, uCookX + 0.9, vWx);
-          float skin = dot(vColor.rgb, vec3(0.3, 0.59, 0.11));
-          vec3 raw = mix(vColor.rgb, uTint.rgb * (0.35 + 1.5 * skin), uTint.a);
-          diffuseColor.rgb *= mix(raw, vColB, cookT);
-          float hotT = cookT * (1.0 - smoothstep(0.0, 6.0, vWx - uCookX));`)
-        .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += vec3(1.0, 0.34, 0.04) * hotT * 0.5;');
-    };
-    // every kind of fish has its own colour (the same one as in the fish book); golden ones outshine them all
-    function fishTint(f) {
-      if (f.gold) { const c = G.col(0xffc21c); return new T.Vector4(c.r * 1.25, c.g * 1.25, c.b * 1.25, 0.92); }
-      const [h, sat, l] = Sim.fishColor(water, f.tier), c = new T.Color().setHSL(h / 360, sat / 100, l / 100 * 0.88).convertSRGBToLinear();
-      return new T.Vector4(c.r, c.g, c.b, water ? 0.92 : f.tier === 'char' ? 0 : 0.55);
-    }
-    function makeFishMaterial(clip, f) {
-      const m = new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.3, metalness: 0.0, envMap: env, envMapIntensity: 0.75 });
-      m.clippingPlanes = [clip]; m.clipShadows = true;
-      const tint = { value: fishTint(f) };
-      m.onBeforeCompile = shader => COOK_PATCH(shader, tint);
-      if (f.gold) { m.emissive = G.col(0xffa800); m.emissiveIntensity = 0.28; m.roughness = 0.18; }
-      m.customProgramCacheKey = () => 'fish-cook';
-      return m;
-    }
     const fishViews = new Map();
     function fishView(f) {
       let fv = fishViews.get(f.id);
       if (fv) return fv;
-      const kind = f.body;
-      const geo = fishGeos[kind] || (fishGeos[kind] = G.models.fish(kind));
+      const kind = f.tier;
+      const geo = fishGeos[kind] || (fishGeos[kind] = G.models.fish(kind, water));
       const body = fishBodyGeos[kind] || (fishBodyGeos[kind] = G.models.fishBody(kind));
       const group = new T.Group();
       const clip = new T.Plane(new T.Vector3(-1, 0, 0), clipConstFar);
-      const mat = makeFishMaterial(clip, f);
+      const mat = G.fishMaterial({ water, kind, gold: f.gold, env, cookX: X.arch - 0.1, size: quality.lowTex ? 256 : 512 });
+      mat.clippingPlanes = [clip]; mat.clipShadows = true;
       const mesh = new T.Mesh(geo, mat); mesh.castShadow = true; mesh.receiveShadow = true;
       group.add(mesh);
       const shell = new T.Mesh(body, shellMat); shell.scale.set(1.05, 1.1, 1.16); shell.position.y = 0.012; shell.renderOrder = 4;
@@ -262,7 +232,7 @@
         const c = G.canvas(256, 256), g = c.getContext('2d');
         g.drawImage(G.bubbleTexture().image, 0, 0);
         if (n > 1) {
-          g.font = '900 64px "Arial Rounded MT Bold","Arial Black",Arial'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.lineWidth = 12; g.lineJoin = 'round';
+          g.font = '700 68px Fredoka,"Arial Rounded MT Bold","Arial Black",Arial'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.lineWidth = 12; g.lineJoin = 'round';
           g.strokeStyle = '#fff'; g.strokeText('x' + n, 196, 186); g.fillStyle = '#d0481a'; g.fillText('x' + n, 196, 186);
         }
         t = G.tex(c); bubbleTex.set(n, t);
@@ -550,7 +520,7 @@
     // ------------------------------------------------------------- sync passes
     const _v = new T.Vector3(), _v2 = new T.Vector3();
     function fishRestY(f) {
-      if (f.state === 'belt' || f.state === 'slicing') return 0.285 + f.len * 0.132 + 0.02;
+      if (f.state === 'belt' || f.state === 'slicing') return 0.285 + f.len * G.models.fishDepth(f.tier) * 0.94;
       return 0.02 + f.len * 0.04;
     }
     function syncFish(dt) {
@@ -838,7 +808,7 @@
         const v = padView(p);
         const remaining = p.cost - p.paid;
         const afford = sim.S.cash >= remaining && remaining > 0;
-        const key = `${p.type}|${remaining}|${afford ? 1 : 0}|${Math.round(p.paid / p.cost * 24)}`;
+        const key = `${p.type}|${remaining}|${afford ? 1 : 0}|${Math.round(p.paid / p.cost * 24)}|${G.picsReady}`;
         if (key !== v.key) {
           v.key = key;
           G.drawPad(v.canvas, p.type, remaining, { afford, progress: p.paid / p.cost });

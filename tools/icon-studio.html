@@ -1,0 +1,24 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><title>Icon studio</title>
+<!-- ?sheet=fish [&lakes=0,3] [&kinds=jaw,abyss] [&size=320]  |  ?sheet=icons -->
+<style>body{margin:0;padding:10px;background:#dfe7f4;font:600 15px/1.2 Arial;color:#24365c}
+.row{display:flex;gap:8px;margin-bottom:8px}.cell{background:linear-gradient(#bfe0f5,#8fc0e2);border-radius:12px;padding:4px;text-align:center}</style></head>
+<body>
+<script src="../js/vendor/three.min.js"></script>
+<script src="../js/fishery-gfx.js"></script>
+<script src="../js/fishery-fish.js"></script>
+<script src="icon-studio.js"></script>
+<script src="icon-models.js"></script>
+<script src="city-models.js"></script>
+<script>
+const q = new URLSearchParams(location.search), size = Number(q.get('size')) || 240, sheet = q.get('sheet');
+const cell = (row, c, text) => { const d = document.createElement('div'); d.className = 'cell'; d.append(c, document.createElement('br'), text); row.append(d); };
+const row = () => { const d = document.createElement('div'); d.className = 'row'; document.body.append(d); return d; };
+if (sheet === 'fish') {
+  const kinds = (q.get('kinds') || EmberholdGfx.fishKinds.join()).split(',');
+  for (const w of (q.get('lakes') || '0,1,2,3,4,5').split(',').map(Number)) { const r = row(); for (const k of kinds) cell(r, Studio.fish(k, Math.max(0, w), w < 0, size, Math.round(size * 0.7)), k + (w < 0 ? ' gold' : ' ' + w)); }
+  document.title = kinds.map(k => k + ' ' + Studio.triangles(k)).join(', ');
+}
+if (sheet === 'icons') { const names = (q.get('names') || Object.keys(q.get('set') === 'city' ? CityModels : IconModels).join()).split(','), per = Number(q.get('per')) || 10; let r; names.forEach((n, i) => { if (i % per === 0) r = row(); cell(r, Studio.icon(n, size), n); }); }
+window.done = true;
+</script></body></html>

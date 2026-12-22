@@ -119,7 +119,7 @@ if (!S.treasure) throw new Error('treasure glint did not spawn');
 const tr = S.treasure;
 const cheby = Math.max(Math.abs(tr.x - 7), Math.abs(tr.y - 7));
 if (cheby <= 2) throw new Error('treasure spawned inside the melted zone!');
-if (!els.envbar.innerHTML.includes('✨')) throw new Error('envbar missing treasure pill');
+if (!els.envbar.innerHTML.includes('ic-glint')) throw new Error('envbar missing treasure pill');
 const wood0 = S.res.wood;
 F.click(tr.x, tr.y);
 if (S.treasure) throw new Error('treasure not dug up on click');

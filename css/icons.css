@@ -1,0 +1,98 @@
+/* The rendered icons. Made by tools/render-icons.mjs, do not edit by hand. */
+.ic { display: inline-block; flex: none; width: 1.6em; height: 1.6em; vertical-align: -.45em; background: url(../assets/icons/menu.webp) 0 0 / 800% 500% no-repeat; }
+.ic-wood, .ic-coal, .ic-food, .ic-steel, .ic-sick, .ic-tent, .ic-sawmill, .ic-coalmine, .ic-hunter, .ic-fishing, .ic-clinic, .ic-steelworks, .ic-workshop, .ic-barracks, .ic-watchtower, .ic-furnace, .ic-pine, .ic-ice, .ic-golden, .ic-aurora, .ic-crate, .ic-ruins, .ic-wolf, .ic-map, .ic-storm, .ic-snowflake, .ic-raid, .ic-shield, .ic-flame, .ic-ember, .ic-tools, .ic-hammer, .ic-bricks, .ic-potion, .ic-lantern, .ic-flask, .ic-scroll, .ic-clipboard, .ic-thermometer, .ic-sun, .ic-bed, .ic-hourglass, .ic-lock, .ic-check, .ic-todo, .ic-alert, .ic-warning, .ic-gem, .ic-glint, .ic-truce, .ic-close, .ic-mountain { background-image: url(../assets/icons/city.webp); background-size: 800% 700%; }
+.fish-lake-0 { background-image: url(../assets/icons/fish-0.webp); }
+.fish-lake-1 { background-image: url(../assets/icons/fish-1.webp); }
+.fish-lake-2 { background-image: url(../assets/icons/fish-2.webp); }
+.fish-lake-3 { background-image: url(../assets/icons/fish-3.webp); }
+.fish-lake-4 { background-image: url(../assets/icons/fish-4.webp); }
+.fish-lake-5 { background-image: url(../assets/icons/fish-5.webp); }
+.ic-perk-saw { background-position: 0% 0%; }
+.ic-perk-grill { background-position: 14.286% 0%; }
+.ic-perk-crew { background-position: 28.571% 0%; }
+.ic-perk-start { background-position: 42.857% 0%; }
+.ic-perk-night { background-position: 57.143% 0%; }
+.ic-perk-luck { background-position: 71.429% 0%; }
+.ic-perk-fame { background-position: 85.714% 0%; }
+.ic-task-cut { background-position: 100% 0%; }
+.ic-task-sold { background-position: 0% 25%; }
+.ic-task-pads { background-position: 14.286% 25%; }
+.ic-task-goals { background-position: 28.571% 25%; }
+.ic-today { background-position: 42.857% 25%; }
+.ic-perks { background-position: 57.143% 25%; }
+.ic-book { background-position: 71.429% 25%; }
+.ic-cash { background-position: 85.714% 25%; }
+.ic-pearl { background-position: 100% 25%; }
+.ic-star { background-position: 0% 50%; }
+.ic-star-off { background-position: 14.286% 50%; }
+.ic-gift { background-position: 28.571% 50%; }
+.ic-bell { background-position: 42.857% 50%; }
+.ic-sound { background-position: 57.143% 50%; }
+.ic-music { background-position: 71.429% 50%; }
+.ic-graphics { background-position: 85.714% 50%; }
+.ic-statistics { background-position: 100% 50%; }
+.ic-reset { background-position: 0% 75%; }
+.ic-play { background-position: 14.286% 75%; }
+.ic-city { background-position: 28.571% 75%; }
+.ic-clash { background-position: 42.857% 75%; }
+.ic-pad-winch { background-position: 57.143% 75%; }
+.ic-pad-slicer { background-position: 71.429% 75%; }
+.ic-pad-saw { background-position: 85.714% 75%; }
+.ic-pad-price { background-position: 100% 75%; }
+.ic-pad-boots { background-position: 0% 100%; }
+.ic-pad-magnet { background-position: 14.286% 100%; }
+.ic-pad-helper { background-position: 28.571% 100%; }
+.ic-pad-lake { background-position: 42.857% 100%; }
+.ic-pad-line { background-position: 57.143% 100%; }
+.ic-wood { background-position: 0% 0%; }
+.ic-coal { background-position: 14.286% 0%; }
+.ic-food { background-position: 28.571% 0%; }
+.ic-steel { background-position: 42.857% 0%; }
+.ic-sick { background-position: 57.143% 0%; }
+.ic-tent { background-position: 71.429% 0%; }
+.ic-sawmill { background-position: 85.714% 0%; }
+.ic-coalmine { background-position: 100% 0%; }
+.ic-hunter { background-position: 0% 16.667%; }
+.ic-fishing { background-position: 14.286% 16.667%; }
+.ic-clinic { background-position: 28.571% 16.667%; }
+.ic-steelworks { background-position: 42.857% 16.667%; }
+.ic-workshop { background-position: 57.143% 16.667%; }
+.ic-barracks { background-position: 71.429% 16.667%; }
+.ic-watchtower { background-position: 85.714% 16.667%; }
+.ic-furnace { background-position: 100% 16.667%; }
+.ic-pine { background-position: 0% 33.333%; }
+.ic-ice { background-position: 14.286% 33.333%; }
+.ic-golden { background-position: 28.571% 33.333%; }
+.ic-aurora { background-position: 42.857% 33.333%; }
+.ic-crate { background-position: 57.143% 33.333%; }
+.ic-ruins { background-position: 71.429% 33.333%; }
+.ic-wolf { background-position: 85.714% 33.333%; }
+.ic-map { background-position: 100% 33.333%; }
+.ic-storm { background-position: 0% 50%; }
+.ic-snowflake { background-position: 14.286% 50%; }
+.ic-raid { background-position: 28.571% 50%; }
+.ic-shield { background-position: 42.857% 50%; }
+.ic-flame { background-position: 57.143% 50%; }
+.ic-ember { background-position: 71.429% 50%; }
+.ic-tools { background-position: 85.714% 50%; }
+.ic-hammer { background-position: 100% 50%; }
+.ic-bricks { background-position: 0% 66.667%; }
+.ic-potion { background-position: 14.286% 66.667%; }
+.ic-lantern { background-position: 28.571% 66.667%; }
+.ic-flask { background-position: 42.857% 66.667%; }
+.ic-scroll { background-position: 57.143% 66.667%; }
+.ic-clipboard { background-position: 71.429% 66.667%; }
+.ic-thermometer { background-position: 85.714% 66.667%; }
+.ic-sun { background-position: 100% 66.667%; }
+.ic-bed { background-position: 0% 83.333%; }
+.ic-hourglass { background-position: 14.286% 83.333%; }
+.ic-lock { background-position: 28.571% 83.333%; }
+.ic-check { background-position: 42.857% 83.333%; }
+.ic-todo { background-position: 57.143% 83.333%; }
+.ic-alert { background-position: 71.429% 83.333%; }
+.ic-warning { background-position: 85.714% 83.333%; }
+.ic-gem { background-position: 100% 83.333%; }
+.ic-glint { background-position: 0% 100%; }
+.ic-truce { background-position: 14.286% 100%; }
+.ic-close { background-position: 28.571% 100%; }
+.ic-mountain { background-position: 42.857% 100%; }

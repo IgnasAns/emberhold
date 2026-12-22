@@ -115,7 +115,7 @@
     const ax = axis(w), ay = axis(h), az = axis(d);
     const pos = [], idx = [];
     const hw = w / 2 - r, hh = h / 2 - r, hd = d / 2 - r;
-    function face(u, v, fn) {
+    function face(u, v, fn, turn) {
       const base = pos.length / 3;
       for (let j = 0; j < v.length; j++) for (let i = 0; i < u.length; i++) {
         const p = fn(u[i], v[j]);
@@ -126,15 +126,15 @@
       }
       for (let j = 0; j < v.length - 1; j++) for (let i = 0; i < u.length - 1; i++) {
         const a = base + j * u.length + i, b = a + 1, c = a + u.length, e = c + 1;
-        idx.push(a, c, b, b, c, e);
+        if (turn) idx.push(a, b, c, b, e, c); else idx.push(a, c, b, b, c, e);      // always wound so that the outside faces out
       }
     }
-    face(az, ay, (u, v) => [w / 2, v, -u]);     // +x
-    face(az, ay, (u, v) => [-w / 2, v, u]);     // -x
+    face(az, ay, (u, v) => [w / 2, v, -u], true);     // +x
+    face(az, ay, (u, v) => [-w / 2, v, u], true);     // -x
     face(ax, az, (u, v) => [u, h / 2, v]);      // +y
     face(ax, az, (u, v) => [u, -h / 2, -v]);    // -y
-    face(ax, ay, (u, v) => [u, v, d / 2]);      // +z
-    face(ax, ay, (u, v) => [-u, v, -d / 2]);    // -z
+    face(ax, ay, (u, v) => [u, v, d / 2], true);      // +z
+    face(ax, ay, (u, v) => [-u, v, -d / 2], true);    // -z
     const g = new T.BufferGeometry();
     g.setAttribute('position', new T.Float32BufferAttribute(pos, 3));
     g.setIndex(idx);
@@ -384,7 +384,7 @@
   G.textSprite = function (text, o) {
     o = o || {};
     const size = o.size || 96;
-    const font = `${o.italic === false ? '' : 'italic '}900 ${size}px "Arial Rounded MT Bold","Trebuchet MS","Arial Black",Impact,sans-serif`;
+    const font = `700 ${size}px Fredoka,"Arial Rounded MT Bold","Arial Black",sans-serif`;
     const probe = cv(8, 8).getContext('2d');
     probe.font = font;
     const w = Math.ceil(probe.measureText(text).width) + 40, h = Math.ceil(size * 1.45);
@@ -399,16 +399,6 @@
     const t = tex(c);
     return { texture: t, aspect: w / h, canvas: c };
   };
-  G.stealIcon = function (g, cx, cy, r) {      // salmon steak, used in bubbles and pads
-    g.save(); g.translate(cx, cy);
-    g.fillStyle = '#9a3317'; g.beginPath(); g.ellipse(0, r * 0.14, r, r * 0.78, 0, 0, TAU); g.fill();
-    const gr = g.createRadialGradient(0, -r * 0.05, r * 0.1, 0, 0, r);
-    gr.addColorStop(0, '#ffb064'); gr.addColorStop(0.55, '#f2742f'); gr.addColorStop(1, '#d9531f');
-    g.fillStyle = gr; g.beginPath(); g.ellipse(0, 0, r * 0.97, r * 0.72, 0, 0, TAU); g.fill();
-    g.strokeStyle = 'rgba(255,220,170,.7)'; g.lineWidth = r * 0.07;
-    for (const k of [0.62, 0.36]) { g.beginPath(); g.ellipse(0, 0, r * k, r * k * 0.74, 0, 0, TAU); g.stroke(); }
-    g.restore();
-  };
   G.bubbleTexture = function () {
     const S = 256, c = cv(S, S), g = c.getContext('2d');
     g.fillStyle = 'rgba(30,40,60,.45)'; g.beginPath(); g.arc(128, 124, 100, 0, TAU); g.fill();   // soft shadow ring
@@ -416,138 +406,68 @@
     g.arc(128, 112, 92, 0, TAU);
     g.moveTo(104, 190); g.lineTo(128, 238); g.lineTo(152, 190); g.closePath();
     g.fillStyle = '#ffffff'; g.fill();
-    g.lineWidth = 7; g.strokeStyle = '#2a3141'; g.stroke();
-    G.stealIcon(g, 128, 108, 58);
-    return tex(c);
+    g.lineWidth = 8; g.strokeStyle = '#14203c'; g.stroke();
+    g.beginPath(); g.arc(128, 112, 78, 0, TAU); g.fillStyle = '#dcebfb'; g.fill();
+    const t = tex(c), steak = () => { if (G.pic(g, 'task-sold', 128, 110, 142)) t.needsUpdate = true; else if (typeof setTimeout === 'function') setTimeout(steak, 250); };
+    steak();
+    return t;
   };
-  G.cashIconCanvas = function (S) {
-    const c = cv(S, S), g = c.getContext('2d'), k = S / 128;
-    function bill(x, y, rot) {
-      g.save(); g.translate(x * k, y * k); g.rotate(rot);
-      roundRect(g, -52 * k, -30 * k, 104 * k, 60 * k, 10 * k);
-      const gr = g.createLinearGradient(0, -30 * k, 0, 30 * k); gr.addColorStop(0, '#47e04a'); gr.addColorStop(1, '#1ca62c');
-      g.fillStyle = gr; g.fill(); g.lineWidth = 4 * k; g.strokeStyle = '#0f7a1f'; g.stroke();
-      g.fillStyle = '#9af58f'; g.beginPath(); g.arc(0, 0, 21 * k, 0, TAU); g.fill();
-      g.fillStyle = '#1b8a2c'; g.font = `900 ${34 * k}px Arial Black, Arial`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('$', 0, 2 * k);
-      g.fillStyle = '#c9ffbf'; g.beginPath(); g.arc(-38 * k, 0, 4 * k, 0, TAU); g.arc(38 * k, 0, 4 * k, 0, TAU); g.fill();
-      g.restore();
+  // ---- rendered icons on canvases: the sheet and the cell are read from css/icons.css
+  const pics = {};
+  G.picsReady = 0;                                                      // goes up when a sheet arrives: redraw then
+  G.pic = function (g, name, x, y, size) {
+    if (typeof getComputedStyle !== 'function' || !document.body) return false;
+    let c = pics[name];
+    if (!c) {
+      const el = document.createElement('span'); el.className = 'ic ic-' + name; document.body.appendChild(el);
+      const st = getComputedStyle(el), url = (/url\("?([^")]+)/.exec(st.backgroundImage) || [])[1], nums = v => String(v).split(' ').map(n => parseFloat(n) / 100), [w, h] = nums(st.backgroundSize), [px, py] = nums(st.backgroundPosition);
+      el.remove();
+      if (!url) return false;
+      const sheet = pics[url] || (pics[url] = new Image());
+      if (!sheet.src) { sheet.onload = () => { G.picsReady++; }; sheet.src = url; }
+      c = pics[name] = { img: sheet, w, h, i: Math.round(px * (w - 1)), j: Math.round(py * (h - 1)) };
     }
-    bill(70, 78, 0.14); bill(58, 62, -0.12);
-    return c;
+    if (!c.img.naturalWidth) return false;
+    const sw = c.img.naturalWidth / c.w, sh = c.img.naturalHeight / c.h;
+    g.drawImage(c.img, c.i * sw, c.j * sh, sw, sh, x - size / 2, y - size / 2, size, size);
+    return true;
   };
 
   // ---- pad (floor button) -------------------------------------------------
-  const ICONS = {
-    winch(g, s) {      // stacked chevrons with an arrow
-      g.fillStyle = '#fff'; g.strokeStyle = '#fff'; g.lineJoin = 'round';
-      g.beginPath(); g.moveTo(0, -s * 0.62); g.lineTo(s * 0.5, -s * 0.05); g.lineTo(s * 0.2, -s * 0.05); g.lineTo(s * 0.2, s * 0.14); g.lineTo(-s * 0.2, s * 0.14); g.lineTo(-s * 0.2, -s * 0.05); g.lineTo(-s * 0.5, -s * 0.05); g.closePath(); g.fill();
-      g.lineWidth = s * 0.11; g.lineCap = 'round';
-      for (const dy of [0.3, 0.5]) { g.beginPath(); g.moveTo(-s * 0.36, s * dy); g.lineTo(0, s * (dy + 0.15)); g.lineTo(s * 0.36, s * dy); g.stroke(); }
-    },
-    slicer(g, s) {     // gear-saw with an arrow
-      g.fillStyle = '#fff'; g.save(); g.translate(-s * 0.1, 0);
-      g.beginPath();
-      for (let i = 0; i < 28; i++) { const a = i / 28 * TAU, rr = i % 2 ? s * 0.38 : s * 0.5; g.lineTo(Math.cos(a) * rr, Math.sin(a) * rr); }
-      g.closePath(); g.fill();
-      g.globalCompositeOperation = 'destination-out'; g.beginPath(); g.arc(0, 0, s * 0.22, 0, TAU); g.fill();
-      g.globalCompositeOperation = 'source-over'; g.beginPath(); g.arc(0, 0, s * 0.1, 0, TAU); g.fill();
-      g.restore();
-      g.beginPath(); g.moveTo(s * 0.5, -s * 0.34); g.lineTo(s * 0.66, -s * 0.04); g.lineTo(s * 0.54, -s * 0.04); g.lineTo(s * 0.54, s * 0.16); g.lineTo(s * 0.46, s * 0.16); g.lineTo(s * 0.46, -s * 0.04); g.lineTo(s * 0.34, -s * 0.04); g.closePath(); g.fill();
-    },
-    saw(g, s) {        // ice saw: blade + handle
-      g.fillStyle = '#fff'; g.strokeStyle = '#fff'; g.lineJoin = 'round';
-      g.beginPath(); g.moveTo(-s * 0.55, s * 0.2);
-      for (let i = 0; i < 8; i++) { g.lineTo(-s * 0.55 + (i + 0.5) * s * 0.105, s * 0.4); g.lineTo(-s * 0.55 + (i + 1) * s * 0.105, s * 0.2); }
-      g.lineTo(s * 0.3, -s * 0.12); g.lineTo(-s * 0.55, -s * 0.12); g.closePath(); g.fill();
-      roundRect(g, s * 0.22, -s * 0.34, s * 0.34, s * 0.5, s * 0.1); g.fill();
-      g.globalCompositeOperation = 'destination-out'; roundRect(g, s * 0.3, -s * 0.24, s * 0.18, s * 0.26, s * 0.06); g.fill();
-      g.globalCompositeOperation = 'source-over';
-    },
-    price(g, s) {      // coin with up arrow
-      g.fillStyle = '#fff';
-      g.beginPath(); g.arc(-s * 0.1, s * 0.08, s * 0.44, 0, TAU); g.fill();
-      g.fillStyle = '#4a4a52'; g.font = `900 ${s * 0.62}px Arial Black, Arial`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('$', -s * 0.1, s * 0.12);
-      g.fillStyle = '#fff'; g.beginPath(); g.moveTo(s * 0.52, -s * 0.5); g.lineTo(s * 0.72, -s * 0.14); g.lineTo(s * 0.58, -s * 0.14); g.lineTo(s * 0.58, s * 0.1); g.lineTo(s * 0.46, s * 0.1); g.lineTo(s * 0.46, -s * 0.14); g.lineTo(s * 0.32, -s * 0.14); g.closePath(); g.fill();
-    },
-    boots(g, s) {
-      g.fillStyle = '#fff';
-      g.beginPath(); g.moveTo(-s * 0.3, -s * 0.5); g.lineTo(s * 0.08, -s * 0.5); g.lineTo(s * 0.08, -s * 0.05); g.lineTo(s * 0.5, s * 0.14); g.quadraticCurveTo(s * 0.62, s * 0.2, s * 0.58, s * 0.38); g.lineTo(-s * 0.3, s * 0.38); g.closePath(); g.fill();
-      g.fillRect(-s * 0.3, s * 0.42, s * 0.88, s * 0.1);
-    },
-    magnet(g, s) {
-      g.strokeStyle = '#fff'; g.lineWidth = s * 0.26; g.lineCap = 'butt';
-      g.beginPath(); g.arc(0, -s * 0.04, s * 0.38, Math.PI, 0); g.lineTo(s * 0.38, s * 0.42); g.moveTo(-s * 0.38, -s * 0.04); g.lineTo(-s * 0.38, s * 0.42); g.stroke();
-      g.fillStyle = '#ff8a8a'; g.fillRect(-s * 0.51, s * 0.3, s * 0.26, s * 0.18);
-      g.fillStyle = '#8ab6ff'; g.fillRect(s * 0.25, s * 0.3, s * 0.26, s * 0.18);
-    },
-    helper(g, s) {     // person with a plus
-      g.fillStyle = '#fff';
-      g.beginPath(); g.arc(-s * 0.1, -s * 0.32, s * 0.2, 0, TAU); g.fill();
-      g.beginPath(); g.moveTo(-s * 0.5, s * 0.5); g.quadraticCurveTo(-s * 0.5, -s * 0.06, -s * 0.1, -s * 0.06); g.quadraticCurveTo(s * 0.3, -s * 0.06, s * 0.3, s * 0.5); g.closePath(); g.fill();
-      g.fillRect(s * 0.38, -s * 0.46, s * 0.12, s * 0.42); g.fillRect(s * 0.23, -s * 0.31, s * 0.42, s * 0.12);
-    },
-    lake(g, s) {       // a big snowflake: move on to a new, richer lake
-      g.strokeStyle = '#fff'; g.lineCap = 'round'; g.lineWidth = s * 0.12;
-      for (let i = 0; i < 6; i++) {
-        const a = i / 6 * TAU, c = Math.cos(a), d = Math.sin(a);
-        g.beginPath(); g.moveTo(0, 0); g.lineTo(c * s * 0.6, d * s * 0.6); g.stroke();
-        for (const k of [0.32, 0.46]) {
-          const bx = c * s * k, by = d * s * k, l = s * 0.16;
-          g.beginPath(); g.moveTo(bx + Math.cos(a + 0.8) * l, by + Math.sin(a + 0.8) * l); g.lineTo(bx, by); g.lineTo(bx + Math.cos(a - 0.8) * l, by + Math.sin(a - 0.8) * l); g.stroke();
-        }
-      }
-      g.fillStyle = '#ffe27a'; g.beginPath(); g.arc(0, 0, s * 0.13, 0, TAU); g.fill();
-    },
-    line(g, s) {       // four outward arrows (expand)
-      g.fillStyle = '#fff';
-      for (const [sx, sy] of [[1, -1], [-1, 1]]) {
-        g.save(); g.scale(sx, sy);
-        g.beginPath(); g.moveTo(s * 0.1, -s * 0.1); g.lineTo(s * 0.46, -s * 0.46); g.lineTo(s * 0.2, -s * 0.46); g.lineTo(s * 0.2, -s * 0.52); g.lineTo(s * 0.52, -s * 0.52); g.lineTo(s * 0.52, -s * 0.2); g.lineTo(s * 0.46, -s * 0.2); g.lineTo(s * 0.46, -s * 0.46);
-        g.closePath(); g.fill();
-        g.restore();
-      }
-      g.lineWidth = s * 0.16; g.strokeStyle = '#fff'; g.lineCap = 'round';
-      g.beginPath(); g.moveTo(-s * 0.4, -s * 0.4); g.lineTo(s * 0.4, s * 0.4); g.moveTo(s * 0.4, -s * 0.4); g.lineTo(-s * 0.4, s * 0.4); g.stroke();
-      for (const [sx, sy] of [[1, -1], [-1, 1], [1, 1], [-1, -1]]) {
-        g.beginPath(); g.moveTo(sx * s * 0.58, sy * s * 0.58); g.lineTo(sx * s * 0.58, sy * s * 0.28); g.lineTo(sx * s * 0.28, sy * s * 0.58); g.closePath(); g.fill();
-      }
-    },
-  };
   G.padCanvas = function () { return cv(256, 256); };
-  /** (Re)draw a pad: dark rounded plate, white corner brackets, icon, remaining cost. */
+  /** (Re)draw a pad: outlined plate, white corner brackets, picture, remaining cost. */
   G.drawPad = function (canvas, type, remaining, o) {
     o = o || {};
     const S = canvas.width, g = canvas.getContext('2d');
     g.clearRect(0, 0, S, S);
-    const m = S * 0.1, w = S - m * 2;
-    roundRect(g, m, m, w, w, S * 0.1);
-    g.fillStyle = type === 'lake' ? (o.afford ? 'rgba(214,150,32,.95)' : 'rgba(150,104,30,.93)') : o.afford ? 'rgba(46,88,62,.93)' : 'rgba(58,58,66,.93)'; g.fill();
-    g.lineWidth = S * 0.012; g.strokeStyle = 'rgba(255,255,255,.18)'; g.stroke();
+    const m = S * 0.1, w = S - m * 2, r = S * 0.13;
+    const look = type === 'lake' ? ['#ffd95e', '#f39a1c', '#ffeeb0'] : o.afford ? ['#6ddc62', '#259a3a', '#c6f7b4'] : ['#5677b4', '#2f4779', '#b9d2f5'];
+    const fill = g.createLinearGradient(0, m, 0, m + w); fill.addColorStop(0, look[0]); fill.addColorStop(1, look[1]);
+    roundRect(g, m, m, w, w, r); g.fillStyle = fill; g.fill();
     if (o.progress > 0) {                      // paid-so-far fill rising from the bottom
-      g.save(); roundRect(g, m, m, w, w, S * 0.1); g.clip();
-      g.fillStyle = 'rgba(94,214,255,.30)'; g.fillRect(m, m + w * (1 - o.progress), w, w * o.progress);
+      g.save(); roundRect(g, m, m, w, w, r); g.clip();
+      g.fillStyle = type === 'lake' ? 'rgba(255,255,255,.4)' : 'rgba(94,214,255,.5)'; g.fillRect(m, m + w * (1 - o.progress), w, w * o.progress);
       g.restore();
     }
+    const e = S * 0.03; roundRect(g, m + e, m + e, w - e * 2, w - e * 2, r - e); g.lineWidth = S * 0.012; g.strokeStyle = look[2]; g.globalAlpha = 0.75; g.stroke(); g.globalAlpha = 1;
+    roundRect(g, m, m, w, w, r); g.lineWidth = S * 0.03; g.strokeStyle = '#14203c'; g.stroke();
     g.strokeStyle = '#f4f6fa'; g.lineWidth = S * 0.03; g.lineCap = 'round';
-    const cr = S * 0.075, o2 = S * 0.035;
+    const cr = S * 0.075, o2 = S * 0.03;
     for (const [sx, sy] of [[0, 0], [1, 0], [0, 1], [1, 1]]) {   // corner brackets sit just outside the plate
       const cx = sx ? S - o2 - cr : o2 + cr, cy = sy ? S - o2 - cr : o2 + cr;
       const a0 = (sx ? (sy ? 0 : -Math.PI / 2) : (sy ? Math.PI / 2 : Math.PI)) - 0.05;
       g.beginPath(); g.arc(cx, cy, cr, a0, a0 + Math.PI / 2 + 0.1); g.stroke();
     }
-    g.save(); g.translate(S * 0.5, S * 0.42);
-    g.lineWidth = 3; g.shadowColor = 'rgba(0,0,0,.35)'; g.shadowBlur = 6;
-    (ICONS[type] || ICONS.winch)(g, S * 0.34);
-    g.restore();
-    // remaining cost, white bold italic, with a tiny cash icon
+    G.pic(g, 'pad-' + type, S * 0.5, S * 0.4, S * 0.56);
+    // remaining cost with a small bundle of cash, centred together
+    const label = typeof remaining === 'number' ? G.compact(remaining) : String(remaining), bill = S * 0.21;
     g.save();
-    g.font = `italic 900 ${S * 0.2}px "Arial Rounded MT Bold","Trebuchet MS","Arial Black",Impact,sans-serif`;
-    g.textAlign = 'center'; g.textBaseline = 'middle'; g.lineJoin = 'round';
-    const label = typeof remaining === 'number' ? G.compact(remaining) : String(remaining);
-    g.lineWidth = S * 0.04; g.strokeStyle = 'rgba(20,20,28,.85)'; g.strokeText(label, S * 0.56, S * 0.77);
-    g.fillStyle = '#fff'; g.fillText(label, S * 0.56, S * 0.77);
+    g.font = `700 ${S * 0.2}px Fredoka,"Arial Rounded MT Bold","Arial Black",sans-serif`; g.textAlign = 'left'; g.textBaseline = 'middle'; g.lineJoin = 'round';
+    const tw = g.measureText(label).width, x = S * 0.5 - (bill + tw) / 2;
+    G.pic(g, 'cash', x + bill * 0.42, S * 0.775, bill);
+    g.lineWidth = S * 0.055; g.strokeStyle = '#14203c'; g.strokeText(label, x + bill * 0.95, S * 0.785);
+    g.fillStyle = '#fff'; g.fillText(label, x + bill * 0.95, S * 0.785);
     g.restore();
-    g.drawImage(G.cashIcon || (G.cashIcon = G.cashIconCanvas(64)), S * 0.17, S * 0.66, S * 0.17, S * 0.17);
   };
   G.compact = function (n) {
     n = Math.max(0, Math.floor(n));
@@ -594,119 +514,7 @@
   // ============================================================ MODELS ======
   const M = G.models = {};
 
-  // ---- fish --------------------------------------------------------------
-  const FISH_SPEC = {
-    tuna: { H: 0.165, W: 0.122, prof: [[0, 0], [0.02, 0.05], [0.08, 0.1], [0.2, 0.38], [0.35, 0.78], [0.48, 0.97], [0.6, 1], [0.72, 0.93], [0.84, 0.74], [0.91, 0.55], [0.96, 0.32], [0.99, 0.14], [1, 0]],
-      frozen: [0x7da4de, 0xf2f7ff, 0xffffff], cooked: [0xd25a1d, 0xf7a62c, 0xffd979], fin: [0x93b8ea, 0xc4461b] },
-    slim: { H: 0.13, W: 0.098, prof: [[0, 0], [0.02, 0.08], [0.1, 0.16], [0.25, 0.5], [0.4, 0.8], [0.55, 0.92], [0.7, 0.86], [0.82, 0.68], [0.91, 0.5], [0.96, 0.3], [0.99, 0.13], [1, 0]],
-      frozen: [0x6fb8de, 0xe9f7fd, 0xffffff], cooked: [0xc8431f, 0xf08a4a, 0xffc9a0], fin: [0x9ad2e8, 0xc7471f] },
-    giant: { H: 0.16, W: 0.135, prof: [[0, 0], [0.02, 0.05], [0.1, 0.1], [0.25, 0.4], [0.4, 0.78], [0.55, 0.96], [0.68, 1], [0.8, 0.97], [0.9, 0.84], [0.96, 0.62], [0.99, 0.36], [1, 0.12]],
-      frozen: [0x7f94dc, 0xe4ebfb, 0xfafbff], cooked: [0xb8391c, 0xe9892a, 0xffd06e], fin: [0x9aaee8, 0xa8361a] },
-  };
-  const BODY_X0 = -0.36, BODY_LEN = 0.86;     // body spans x∈[-0.36,0.5]; tail fin reaches -0.5
-  function bodyColor(stops, sy) {              // back → flank → belly
-    const a = G.lin(stops[0]), b = G.lin(stops[1]), c = G.lin(stops[2]);
-    const t = (sy + 1) / 2;                    // 1 back … 0 belly
-    return t > 0.5 ? G.mix(b, a, smooth(0.5, 0.92, t)) : G.mix(c, b, smooth(0.0, 0.5, t));
-  }
-  function finShape(pts) {
-    const s = new T.Shape();
-    pts.forEach((p, i) => { if (i === 0) s.moveTo(p[0], p[1]); else if (p.length === 4) s.quadraticCurveTo(p[0], p[1], p[2], p[3]); else s.lineTo(p[0], p[1]); });
-    s.closePath();
-    return s;
-  }
-  function extrudeFin(shape, depth) {
-    const g = new T.ExtrudeGeometry(shape, { depth, bevelEnabled: false, curveSegments: 6 });
-    g.translate(0, 0, -depth / 2);
-    return g;
-  }
-  /** Unit-length (head +x) fish body only (also used for the ice shell). */
-  M.fishBody = function (kind) {
-    const sp = FISH_SPEC[kind] || FISH_SPEC.tuna;
-    const rings = 72, segs = 22;
-    const pos = [], col = [], colB = [], idx = [];
-    for (let i = 0; i <= rings; i++) {
-      const t = i / rings, r = Math.max(0, G.hermite(sp.prof, t)), x = BODY_X0 + BODY_LEN * t;
-      for (let j = 0; j < segs; j++) {
-        const th = j / segs * TAU, sy = Math.sin(th), cz = Math.cos(th);
-        const y = sp.H * r * (sy >= 0 ? sy : sy * 0.88) + sp.H * 0.55 * (1 - t) * 0.0;
-        const z = sp.W * r * cz;
-        pos.push(x, y, z);
-        let c1 = bodyColor(sp.frozen, sy), c2 = bodyColor(sp.cooked, sy);
-        if (t > 0.9 && t < 0.995 && sy < 0.08 && sy > -0.42 && Math.abs(cz) > 0.7) { c1 = G.mix(c1, G.lin(0x2c4673), 0.75); c2 = G.mix(c2, G.lin(0x5a1d0c), 0.8); }   // mouth line
-        // gill cover (a curved seam behind the head) and a faint lateral line along the flank
-        const gillD = Math.abs(t - (0.745 - 0.055 * Math.abs(sy)));
-        if (gillD < 0.011 && sy < 0.82 && sy > -0.7) { const k = 0.3 * (1 - gillD / 0.011); c1 = G.mix(c1, G.lin(0x6f8fc2), k); c2 = G.mix(c2, G.lin(0x9a3512), k * 1.2); }
-        if (t > 0.16 && t < 0.7 && Math.abs(sy - 0.2) < 0.07) { c1 = G.mix(c1, G.lin(0x7ea0d4), 0.28); c2 = G.mix(c2, G.lin(0xb83f16), 0.3); }
-        col.push(c1[0], c1[1], c1[2]); colB.push(c2[0], c2[1], c2[2]);
-      }
-    }
-    for (let i = 0; i < rings; i++) for (let j = 0; j < segs; j++) {
-      const a = i * segs + j, b = i * segs + (j + 1) % segs, c = (i + 1) * segs + j, d = (i + 1) * segs + (j + 1) % segs;
-      idx.push(a, c, b, b, c, d);
-    }
-    const g = new T.BufferGeometry();
-    g.setAttribute('position', new T.Float32BufferAttribute(pos, 3));
-    g.setAttribute('color', new T.Float32BufferAttribute(col, 3));
-    g.setAttribute('colorB', new T.Float32BufferAttribute(colB, 3));
-    g.setIndex(idx);
-    g.computeVertexNormals();
-    return g;
-  };
-  M.fish = function (kind) {
-    const sp = FISH_SPEC[kind] || FISH_SPEC.tuna;
-    const P = (geo, hex, hexB, o) => G.part(geo, hex, Object.assign({ hexB }, o));
-    const parts = [M.fishBody(kind)];
-    const fin = sp.fin;
-    const H = sp.H, W = sp.W;
-    // dorsal fin (swept back) + small second dorsal
-    parts.push(P(extrudeFin(finShape([[0.11, 0], [0.05, H * 0.42, -0.04, H * 0.78], [-0.1, H * 1.0, -0.14, 0], [-0.13, 0, 0.11, 0]]), 0.012), fin[0], fin[1], { y: H * 0.8, x: 0.02, flat: true }));
-    parts.push(P(extrudeFin(finShape([[0.07, 0], [0.02, H * 0.3, -0.03, H * 0.5], [-0.0, 0, 0.07, 0]]), 0.01), fin[0], fin[1], { y: H * 0.5, x: -0.2, flat: true }));
-    // pectoral fins
-    for (const sgn of [1, -1]) {
-      const shape = finShape([[0.0, 0], [-0.02, -0.05, -0.1, -0.13], [-0.04, -0.02, 0.05, -0.01]]);
-      const g = extrudeFin(shape, 0.01);
-      parts.push(P(g, fin[0], fin[1], { x: 0.24, y: -H * 0.35, z: sgn * W * 0.78, rx: sgn * 1.0, ry: sgn * 0.35, flat: true }));
-    }
-    // anal fin + keel
-    parts.push(P(extrudeFin(finShape([[0.05, 0], [0.0, -H * 0.5, -0.04, -H * 0.85], [-0.05, 0, 0.05, 0]]), 0.01), fin[0], fin[1], { x: -0.12, y: -H * 0.55, flat: true }));
-    // crescent tail
-    const tail = finShape([[-0.33, 0.012], [-0.4, 0.05, -0.47, 0.2], [-0.5, 0.27, -0.455, 0.16], [-0.42, 0.04, -0.4, 0], [-0.455, -0.16, -0.5, -0.27], [-0.47, -0.2, -0.4, -0.05], [-0.33, -0.012, -0.33, 0.012]]);
-    parts.push(P(extrudeFin(tail, 0.014), fin[0], fin[1], { y: H * 0.22, flat: true }));
-    // eyes (white + dark pupil) on both sides
-    const eyeX = BODY_X0 + BODY_LEN * 0.86, eyeY = H * 0.3, eyeZ = W * 0.62;
-    const sph = new T.SphereGeometry(1, 10, 8);
-    for (const sgn of [1, -1]) {
-      parts.push(P(sph, 0xf4f8ff, 0xfff3d6, { x: eyeX, y: eyeY, z: sgn * eyeZ, s: 0.027 }));
-      parts.push(P(sph, 0x16233b, 0x16233b, { x: eyeX + 0.009, y: eyeY + 0.002, z: sgn * (eyeZ + 0.012), s: 0.018 }));
-      // mouth line + gill arc
-    }
-    if (kind === 'giant') {                      // teeth along the jaw + a spiny back
-      const cone = new T.ConeGeometry(0.009, 0.026, 5);
-      for (const sgn of [1, -1]) for (let i = 0; i < 9; i++) {
-        const t = 0.82 + i * 0.018;
-        parts.push(P(cone, 0xf6f6ff, 0xfff0c8, { x: BODY_X0 + BODY_LEN * t, y: -H * (0.5 - i * 0.025), z: sgn * W * (0.52 - i * 0.045), rz: Math.PI }));
-      }
-      for (let i = 0; i < 4; i++) parts.push(P(new T.ConeGeometry(0.014, 0.07, 5), fin[0], fin[1], { x: -0.12 + i * 0.075, y: H * (1.0 - i * 0.04), rz: 0.35 }));
-    }
-    return G.merge(parts, true);
-  };
-
-  /** Broken ice crystals and plates ringed around a frozen fish (unit-length fish space). */
-  M.iceShards = function (kind) {
-    const sp = FISH_SPEC[kind] || FISH_SPEC.tuna, r = rngOf(kind.length * 977 + 5), P = G.part, parts = [];
-    const cone = new T.ConeGeometry(1, 1, 4), plate = new T.BoxGeometry(1, 0.2, 0.7);
-    const ax = 0.46, az = sp.W * 1.35 + 0.025, cx = 0.07;
-    for (let i = 0; i < 22; i++) {
-      const a = i / 22 * TAU + (r() - 0.5) * 0.25;
-      const x = cx + Math.cos(a) * ax * (0.96 + r() * 0.12), z = Math.sin(a) * az * (0.9 + r() * 0.35);
-      const hex = r() < 0.5 ? 0xe4f7ff : 0xbfeaff;
-      const out = Math.atan2(z, x - cx);
-      parts.push(P(cone, hex, { x, y: -0.03, z, sx: 0.012 + r() * 0.014, sy: 0.05 + r() * 0.07, sz: 0.012 + r() * 0.014, rz: Math.cos(out) * -(0.5 + r() * 0.6), rx: Math.sin(out) * (0.5 + r() * 0.6), ry: r() * TAU, flat: true }));
-      if (i % 2 === 0) parts.push(P(plate, 0xd8f3ff, { x: x + Math.cos(out) * 0.03, y: -0.036, z: z + Math.sin(out) * 0.025, sx: 0.04 + r() * 0.05, sy: 0.12, sz: 0.04 + r() * 0.04, ry: r() * TAU, rz: (r() - 0.5) * 0.5, flat: true }));
-    }
-    return G.merge(parts);
-  };
+  // the fish live in fishery-fish.js
 
   // ---- characters -----------------------------------------------------------
   function limb(len, r) { return new T.CapsuleGeometry(r, len, 3, 8); }

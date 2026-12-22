@@ -6,6 +6,7 @@ questionnaire. Use these verbatim; do not improvise.
 ## Build facts (verified)
 - Package: `io.emberhold.game` (permanent once first uploaded)
 - versionCode 2 / versionName 1.1.0 · AAB size ≈ 9 MB (the Fishery art and sound are generated in code; most of the size is the City panel illustrations in assets/scenes)
+- Third-party art: the font Fredoka (600 and 700) by The Fredoka Project Authors, SIL Open Font License 1.1, licence text in assets/fonts/OFL.txt. Fish, icons and models are our own, made in code.
 - minSdk 26 (Android 8.0+) · targetSdk 36 (meets Play's 2026 requirement)
 - Declared permissions (1.1.1+): INTERNET, ACCESS_NETWORK_STATE, WAKE_LOCK (all from Firebase Analytics, for optional play statistics); AD_ID and the ad-services permissions are removed. The game itself plays offline.
 - Signed AAB + APK with upload key (SHA-256 cert:
@@ -48,6 +49,9 @@ questionnaire. Use these verbatim; do not improvise.
 - Release name: `1.1.0 — Giant Catch`
 - Release notes (en-US):
   `Take on giants! Saw colossal fish out of the ice, grill and slice them, serve the crowd and expand your line. Bonus modes: Emberhold City and Icefield Clash. Fully offline — no ads, no in-app purchases.`
+- 1.2.0 (versionCode 5), package `com.ianskaitis.lumen`, release notes (en-US):
+  `Six lakes and 42 fish to find, with rare golden ones worth a lot more. Every day brings a gift and three small tasks, and the pearls you earn buy upgrades you keep for good. You can now play upright or sideways, the start is quicker and saving up takes less waiting. Runs lighter on older phones too.`
+  New permission: POST_NOTIFICATIONS, asked only when the player switches the daily reminder on. Local notes, no data sent, so the Data safety answers stay the same.
 - Suggested order: internal → closed (required for personal dev accounts:
   12 testers, 14 days) → production.
 

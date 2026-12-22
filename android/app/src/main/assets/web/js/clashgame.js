@@ -36,7 +36,7 @@
     return { results, held, integrity: Math.max(0, 100 - (3 - held) * 38), victory: held >= 2 };
   }
 
-  function create({ mount, onVictory } = {}) {
+  function create({ mount, onVictory, onClose } = {}) {
     if (typeof mount === 'string') mount = document.querySelector(mount);
     if (!mount || typeof mount.appendChild !== 'function') throw new TypeError('EmberholdClash requires a mount element');
     if (onVictory != null && typeof onVictory !== 'function') throw new TypeError('onVictory must be a function');
@@ -51,26 +51,26 @@
       <div class="ehc-world" aria-hidden="true"></div>
       <div class="ehc-vignette" aria-hidden="true"></div>
       <header class="ehc-top">
-        <div class="ehc-brand"><span class="ehc-mark">✦</span><div><small>EMBERHOLD / FIELD COMMAND</small><strong>Frostline Clash</strong></div></div>
-        <div class="ehc-topright"><div class="ehc-integrity"><small>FURNACE INTEGRITY</small><div class="ehc-meter"><i data-integrity-bar></i></div><b data-integrity>100%</b></div><button class="ehc-close" type="button" data-action="close" aria-label="Close battle">×</button></div>
+        <div class="ehc-brand"><span class="ehc-mark"><span class="ic ic-clash" aria-hidden="true"></span></span><div><strong>Frostline Clash</strong></div></div>
+        <div class="ehc-topright"><div class="ehc-integrity"><small>Furnace</small><div class="ehc-meter"><i data-integrity-bar></i></div><b data-integrity>100%</b></div><button class="ehc-close" type="button" data-action="close" aria-label="Close battle">×</button></div>
       </header>
       <aside class="ehc-panel ehc-panel--left" aria-label="Deployment controls">
-        <div class="ehc-kicker">01 / DEPLOYMENT</div><h2>Choose your line</h2><p class="ehc-sub">Select a route, then place a captain and formation. Each captain can command one lane.</p>
+        <div class="ehc-kicker">Lanes</div><h2>Choose your line</h2><p class="ehc-sub">Select a route, then place a captain and formation. Each captain can command one lane.</p>
         <div class="ehc-lane-list" data-lanes></div>
         <div class="ehc-divider"></div>
-        <div class="ehc-kicker">02 / CAPTAINS</div><div class="ehc-heroes" data-heroes></div>
+        <div class="ehc-kicker">Captains</div><div class="ehc-heroes" data-heroes></div>
       </aside>
       <aside class="ehc-panel ehc-panel--right" aria-label="Battle intelligence">
-        <div class="ehc-kicker">SCOUT REPORT</div><h2 data-route-name>West drift</h2>
-        <div class="ehc-threat"><span>INCOMING</span><strong data-foe-name>Rime Raiders</strong></div>
+        <div class="ehc-kicker">Scouts say</div><h2 data-route-name>West drift</h2>
+        <div class="ehc-threat"><span>Coming</span><strong data-foe-name>Rime Raiders</strong></div>
         <p class="ehc-intel" data-intel></p>
-        <div class="ehc-divider"></div><div class="ehc-kicker">03 / FORMATION</div>
+        <div class="ehc-divider"></div><div class="ehc-kicker">Formation</div>
         <div class="ehc-formations" data-formations></div>
-        <div class="ehc-divider"></div><div class="ehc-key"><span><i class="ehc-key-blue"></i> Your line</span><span><i class="ehc-key-red"></i> Opposition</span></div>
+        <div class="ehc-divider"></div><div class="ehc-key"><span><i class="ehc-key-blue"></i> Your line</span><span><i class="ehc-key-red"></i> Enemy</span></div>
         <div class="ehc-status" data-status role="status" aria-live="polite">Set your formations. The enemy approaches from the north.</div>
       </aside>
-      <div class="ehc-flow" aria-hidden="true"><span>← WEST DRIFT</span><span>↑ FURNACE GATE</span><span>EAST RIDGE →</span></div>
-      <footer class="ehc-bottom"><div class="ehc-bottom-copy"><small>TACTICAL ENCOUNTER</small><strong data-summary>3 routes to hold · protect the Furnace</strong></div><div class="ehc-actions"><button class="ehc-secondary" data-action="replay" type="button">Reset plan</button><button class="ehc-primary" data-action="start" type="button">Start battle <span>➜</span></button></div></footer>
+      <div class="ehc-flow" aria-hidden="true"><span>West drift</span><span>Furnace gate</span><span>East ridge</span></div>
+      <footer class="ehc-bottom"><div class="ehc-bottom-copy"><strong data-summary>3 routes to hold · protect the Furnace</strong></div><div class="ehc-actions"><button class="ehc-secondary" data-action="replay" type="button">Reset plan</button><button class="ehc-primary" data-action="start" type="button">Start battle</button></div></footer>
       <div class="ehc-result" data-result role="dialog" aria-modal="true" aria-label="Battle report" hidden></div>`;
     mount.appendChild(root);
 
@@ -175,7 +175,7 @@
     function initThree() {
       if (!T || typeof T.WebGLRenderer !== 'function') {
         world.classList.add('ehc-world--fallback');
-        world.innerHTML = '<div class="ehc-fallback-furnace" aria-hidden="true">✦</div>';
+        world.innerHTML = '<div class="ehc-fallback-furnace" aria-hidden="true"><span class="ic ic-furnace"></span></div>';
         return;
       }
       try {
@@ -237,16 +237,17 @@
         if (renderer?.domElement?.parentNode) renderer.domElement.remove();
         renderer?.dispose?.(); renderer = null; scene = null;
         world.classList.add('ehc-world--fallback');
-        world.innerHTML = '<div class="ehc-fallback-furnace" aria-hidden="true">✦</div>';
+        world.innerHTML = '<div class="ehc-fallback-furnace" aria-hidden="true"><span class="ic ic-furnace"></span></div>';
       }
     }
     function resize() {
       if (!renderer || !camera) return;
       const w = Math.max(1, world.clientWidth), h = Math.max(1, world.clientHeight);
       renderer.setSize(w, h, false);
-      const aspect = w / h, halfH = 9.2;
+      // held upright: all three lanes across the width, in the upper half; the panels take the lower half
+      const aspect = w / h, tall = aspect < 0.8, halfH = tall ? 7.4 / aspect : 9.2;
       camera.left = -halfH * aspect; camera.right = halfH * aspect;
-      camera.top = halfH; camera.bottom = -halfH;
+      camera.top = tall ? halfH * 0.6 : halfH; camera.bottom = camera.top - halfH * 2;
       camera.updateProjectionMatrix();
     }
     function updateScene(t) {
@@ -296,7 +297,7 @@
       state.phase = outcome.victory ? 'victory' : 'defeat';
       const result = el('[data-result]');
       const details = outcome.results.map((r, i) => `<span class="${r.won ? 'ehc-held' : 'ehc-lost'}">${LANES[i].name}: ${r.won ? 'held' : 'overrun'}</span>`).join('');
-      result.innerHTML = `<div class="ehc-result-card"><div class="ehc-kicker">BATTLE REPORT</div><h2>${outcome.victory ? 'The Furnace stands' : 'The line has fallen'}</h2><p>${outcome.victory ? 'Your captains held the approaches and secured the winter stores.' : 'Two routes were lost. Rearrange your captains and try a different formation.'}</p><div class="ehc-result-lanes">${details}</div>${outcome.victory ? '<div class="ehc-payout">+65 wood&nbsp; · &nbsp;+45 coal&nbsp; · &nbsp;+60 food&nbsp; · &nbsp;+10 steel</div>' : ''}<button type="button" class="ehc-primary" data-action="replay">${outcome.victory ? 'Play again' : 'Replan defense'} <span>➜</span></button></div>`;
+      result.innerHTML = `<div class="ehc-result-card"><div class="ehc-kicker">BATTLE REPORT</div><h2>${outcome.victory ? 'The Furnace stands' : 'The line has fallen'}</h2><p>${outcome.victory ? 'Your captains held the approaches and secured the winter stores.' : 'Two routes were lost. Rearrange your captains and try a different formation.'}</p><div class="ehc-result-lanes">${details}</div>${outcome.victory ? '<div class="ehc-payout">+65 wood&nbsp; · &nbsp;+45 coal&nbsp; · &nbsp;+60 food&nbsp; · &nbsp;+10 steel</div>' : ''}<button type="button" class="ehc-primary" data-action="replay">${outcome.victory ? 'Play again' : 'Replan defense'}</button></div>`;
       result.hidden = false;
       el('[data-integrity]').textContent = `${outcome.integrity}%`;
       el('[data-integrity-bar]').style.width = `${outcome.integrity}%`;
@@ -335,13 +336,13 @@
         const assigned = state.assignments.indexOf(hero.id), active = assigned === selected;
         return `<button type="button" class="ehc-hero ${active ? 'is-selected' : ''}" data-hero="${hero.id}" aria-pressed="${active}" ${planning ? '' : 'disabled'}><span class="ehc-hero-emblem" style="--hero-color:#${hero.color.toString(16).padStart(6, '0')}">${hero.name[0]}</span><span><b>${hero.name}</b><small>${hero.title}</small></span><span class="ehc-hero-tag">${assigned >= 0 ? LANES[assigned].name.split(' ')[0] : 'READY'}</span></button>`;
       }).join('');
-      el('[data-formations]').innerHTML = FORMATIONS.map(formation => `<button type="button" class="ehc-formation ${state.formations[selected] === formation.id ? 'is-selected' : ''}" data-formation="${formation.id}" aria-pressed="${state.formations[selected] === formation.id}" ${planning ? '' : 'disabled'}><span class="ehc-formation-glyph" aria-hidden="true">${formation.id === 'wall' ? '▥' : formation.id === 'wedge' ? '◆' : '⌁'}</span><span>${formation.name}</span></button>`).join('');
+      el('[data-formations]').innerHTML = FORMATIONS.map(formation => `<button type="button" class="ehc-formation ${state.formations[selected] === formation.id ? 'is-selected' : ''}" data-formation="${formation.id}" aria-pressed="${state.formations[selected] === formation.id}" ${planning ? '' : 'disabled'}><span class="ehc-formation-glyph" aria-hidden="true"><span class="ic ic-${{ wall: 'shield', wedge: 'barracks' }[formation.id] || 'hunter'}"></span></span><span>${formation.name}</span></button>`).join('');
       el('[data-route-name]').textContent = LANES[selected].name;
       el('[data-foe-name]').textContent = LANES[selected].foeName;
       el('[data-intel]').textContent = LANES[selected].hint;
       el('[data-summary]').textContent = planning ? `${state.assignments.filter(Boolean).length}/3 captains deployed · protect the Furnace` : state.phase === 'battle' ? `Engagement underway · ${Math.max(0, Math.ceil(9.4 - state.elapsed))}s` : `${state.results.held}/3 routes held · Furnace at ${state.integrity}%`;
       el('[data-action="start"]').disabled = !planning || state.assignments.some(id => !id);
-      el('[data-action="start"]').textContent = state.phase === 'battle' ? 'Battle underway' : 'Start battle ➜';
+      el('[data-action="start"]').textContent = state.phase === 'battle' ? 'Battle underway' : 'Start battle';
       root.classList.toggle('ehc--battle', state.phase === 'battle');
     }
     function onClick(event) {
@@ -368,7 +369,7 @@
           state.phase = 'battle'; state.elapsed = 0; status.textContent = 'Orders given. Your captains advance!';
           renderUi(); break;
         case 'replay': reset(); break;
-        case 'close': hide(); break;
+        case 'close': if (typeof onClose === 'function') onClose(); else hide(); break;
       }
     }
     function onKey(event) {

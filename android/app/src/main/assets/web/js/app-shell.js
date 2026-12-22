@@ -40,6 +40,7 @@
     try {
       clash = globalThis.EmberholdClash?.create({
         mount: clashMount,
+        onClose: () => setMode('fishery'),
         onVictory: result => {
           award(result?.loot || result);
           announce('Icefield won — spoils sent to the City');
@@ -109,6 +110,9 @@
     if (typeof requestAnimationFrame === 'function') requestAnimationFrame(() => requestAnimationFrame(hideBoot)); else hideBoot();
   }
   // Let the browser paint the boot card first (building the 3D world takes a moment on phones).
-  if (typeof requestAnimationFrame === 'function' && document.getElementById('boot')) requestAnimationFrame(() => setTimeout(start, 30));
+  if (typeof requestAnimationFrame === 'function' && document.getElementById('boot')) requestAnimationFrame(() => setTimeout(() => {
+    const font = document.fonts?.load ? document.fonts.load('700 40px Fredoka') : null;
+    if (font) Promise.race([font, new Promise(done => setTimeout(done, 1500))]).then(start, start); else start();
+  }, 30));
   else start();
 })();

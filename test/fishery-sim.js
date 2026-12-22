@@ -350,7 +350,6 @@ function run(seconds, seed, opts = {}) {
   // six lakes with their own fish: 42 names, none twice; the catch lands on the right page
   const all = Sim.allFish();
   assert.equal(all.length, 42); assert.equal(new Set(all.map(f => f.name)).size, 42); assert.equal(new Set(all.map(f => f.key)).size, 42);
-  for (const f of all) assert.equal(Sim.fishColor(f.water, f.tier.id).length, 3);
   const sim = Sim.create({ seed: 21, state: { prestige: 1, lines: 1 } });
   assert.ok(sim.fish.every(f => Sim.WATERS[1].fish.includes(f.name)), 'rose lake has rose fish');
   const bot = makeHuman(Sim, 5);

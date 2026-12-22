@@ -80,7 +80,7 @@ if (typeof save.res.coal !== 'number' || isNaN(save.res.coal)) throw new Error('
 if (typeof save.res.food !== 'number' || isNaN(save.res.food)) throw new Error('food invalid');
 if (save.res.wood <= 60) throw new Error('sawmill never produced wood');
 if (save.playT < 290) throw new Error('clock did not advance: ' + save.playT);
-if (!els.resbar.innerHTML.includes('🪵')) throw new Error('resbar not rendered');
+if (!els.resbar.innerHTML.includes('ic-wood')) throw new Error('resbar not rendered');
 if (!els.buildbar.innerHTML.includes('Coal Mine')) throw new Error('buildbar not rendered');
 if (!els['panel-body'].innerHTML.includes('Emberhold')) throw new Error('panel not rendered');
 if (!save.storm) throw new Error('storm state missing');

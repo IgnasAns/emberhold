@@ -1,195 +1,225 @@
-/* Emberhold Fishery — HUD and overlays (the world itself is WebGL). */
+/* Emberhold Fishery — HUD and overlays (the world itself is WebGL).
+   One look everywhere: dark ink outline, a pale inner edge, glossy colour, a thick lip below. */
 .fy, .fy * { box-sizing: border-box; }
 .fy[hidden] { display: none !important; }
 .fy {
-  --ink: #2a2530; --panel: #4f4249; --accent: #3fd24a;
+  --ink: #14203c; --lip: #0b1428; --plate: linear-gradient(#4a6ba6, #2c4577); --edge: rgba(214, 234, 255, .75); --paper: #eaf3fd; --text: #24365c;
+  --line: 0 2px 0 var(--ink), 0 -1px 0 var(--ink), 1px 0 0 var(--ink), -1px 0 0 var(--ink), 1px 1px 0 var(--ink), -1px 1px 0 var(--ink), 1px -1px 0 var(--ink), -1px -1px 0 var(--ink);
   position: fixed; inset: 0; z-index: 64; overflow: hidden; background: #e3eaf6;
-  color: #fff; font: 700 16px/1.25 "Trebuchet MS", "Segoe UI", system-ui, -apple-system, sans-serif;
+  color: #fff; font: 600 16px/1.25 Fredoka, "Trebuchet MS", system-ui, sans-serif;
   touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none;
   -webkit-tap-highlight-color: transparent; overscroll-behavior: none;
 }
+.fy button { font-family: inherit; }
 .fy-canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; outline: none; }
+/* the lakes: card colours from light to deep */
+.lake-0 { --l0: #e2f6ff; --l1: #8fd0f5; --l2: #3f93d6; } .lake-1 { --l0: #fff0f5; --l1: #fbb4c9; --l2: #dc5f88; } .lake-2 { --l0: #effce4; --l1: #a3dfa4; --l2: #3f9f6d; }
+.lake-3 { --l0: #f3ebff; --l1: #c1a8f5; --l2: #7650cc; } .lake-4 { --l0: #fff6d6; --l1: #f9d07b; --l2: #d98b25; } .lake-5 { --l0: #eef5fb; --l1: #a9c0d6; --l2: #547798; }
 
-/* cash counter (top right) — dark plate, light rim, big white number */
+/* cash counter (top right) */
 .fy-cash {
   position: absolute; z-index: 3; pointer-events: none;
   top: max(14px, env(safe-area-inset-top)); right: max(18px, env(safe-area-inset-right));
   height: clamp(46px, 7.4vh, 64px); min-width: clamp(150px, 17vw, 230px);
   padding: 0 clamp(14px, 1.6vw, 22px) 0 clamp(60px, 6.4vw, 84px);
   display: flex; align-items: center; justify-content: flex-end;
-  border-radius: 14px; background: linear-gradient(#7b6c71, #5f5156);
-  border: 3px solid rgba(255, 238, 241, .94);
-  box-shadow: 0 4px 0 rgba(58, 40, 48, .38), 0 10px 26px rgba(28, 18, 38, .22);
+  border-radius: 16px; background: var(--plate); border: 3px solid var(--ink);
+  box-shadow: inset 0 0 0 2px var(--edge), 0 4px 0 var(--lip), 0 10px 22px rgba(20, 32, 60, .22);
   transform-origin: 85% 50%;
 }
-.fy-cash-ico { position: absolute; left: -12px; top: 50%; width: clamp(60px, 6.4vw, 84px); height: clamp(60px, 6.4vw, 84px); transform: translateY(-52%); filter: drop-shadow(0 3px 2px rgba(0, 0, 0, .3)); }
-.fy-cash-ico svg { width: 100%; height: 100%; display: block; }
-.fy-cash b {
-  font: 900 clamp(26px, 4.6vh, 40px)/1 "Arial Rounded MT Bold", "Trebuchet MS", "Arial Black", Impact, sans-serif;
-  color: #fff; letter-spacing: .02em; font-variant-numeric: tabular-nums;
-  text-shadow: 0 3px 0 rgba(30, 22, 28, .55), 0 0 3px rgba(0, 0, 0, .55);
-}
+.fy-cash-ico { position: absolute; left: -14px; top: 50%; transform: translateY(-54%); }
+.fy-cash-ico .ic { display: block; width: clamp(70px, 6.8vw, 92px); height: clamp(70px, 6.8vw, 92px); }
+.fy-cash b { font-weight: 700; font-size: clamp(26px, 4.6vh, 40px); line-height: 1; letter-spacing: .01em; font-variant-numeric: tabular-nums; text-shadow: var(--line), 0 4px 0 var(--ink); }
 .fy-cash.is-pop { animation: fyPop .28s ease-out; }
 @keyframes fyPop { 0% { transform: scale(1); } 35% { transform: scale(1.1); } 100% { transform: scale(1); } }
 
 .fy-menu {
   position: absolute; z-index: 3; top: max(16px, env(safe-area-inset-top)); left: max(16px, env(safe-area-inset-left));
-  width: 46px; height: 46px; border-radius: 50%; border: 3px solid rgba(255, 255, 255, .85);
-  background: rgba(79, 66, 73, .72); display: grid; place-content: center; gap: 4px; padding: 0; cursor: pointer;
-  box-shadow: 0 3px 0 rgba(58, 40, 48, .3);
+  width: 48px; height: 48px; border-radius: 15px; border: 3px solid var(--ink); background: var(--plate);
+  display: grid; place-content: center; gap: 4px; padding: 0; cursor: pointer; box-shadow: inset 0 0 0 2px var(--edge), 0 3px 0 var(--lip);
 }
-.fy-menu i { display: block; width: 20px; height: 3px; border-radius: 2px; background: #fff; }
-.fy-menu:active { transform: scale(.94); }
-.fy-menu:focus-visible, .fy-btn:focus-visible { outline: 3px solid #fff; outline-offset: 2px; }
+.fy-menu i { display: block; width: 21px; height: 4px; border-radius: 2px; background: #fff; }
+.fy-menu:active, .fy-book:active { transform: scale(.94); }
+.fy-menu:focus-visible, .fy-btn:focus-visible, .fy-book:focus-visible, .fy-tabs button:focus-visible, .fy-pager button:focus-visible { outline: 3px solid #ffd83a; outline-offset: 2px; }
 
 /* goal card and fish book, next to the menu button */
 .fy-goal {
-  position: absolute; z-index: 3; pointer-events: none; top: max(16px, env(safe-area-inset-top)); left: calc(max(16px, env(safe-area-inset-left)) + 56px);
-  width: min(300px, 36vw); min-height: 46px; padding: 6px 12px 12px; border-radius: 14px; display: flex; align-items: center; justify-content: space-between; gap: 10px;
-  background: rgba(79, 66, 73, .86); border: 3px solid rgba(255, 238, 241, .9); box-shadow: 0 3px 0 rgba(58, 40, 48, .3);
-  font-weight: 800; font-size: 14px; line-height: 1.15; transition: background .2s;
+  position: absolute; z-index: 3; pointer-events: none; top: max(16px, env(safe-area-inset-top)); left: calc(max(16px, env(safe-area-inset-left)) + 62px);
+  width: min(320px, 38vw); min-height: 48px; padding: 6px 12px 13px 52px; border-radius: 15px; display: flex; align-items: center; justify-content: space-between; gap: 10px;
+  background: var(--plate); border: 3px solid var(--ink); box-shadow: inset 0 0 0 2px var(--edge), 0 3px 0 var(--lip);
+  font-weight: 600; font-size: 14.5px; line-height: 1.1; text-shadow: 0 1px 0 var(--ink);
 }
 .fy-goal[hidden] { display: none; }
-.fy-goal b { color: #8df08a; font-size: 16px; white-space: nowrap; }
-.fy-goal i { position: absolute; left: 10px; right: 10px; bottom: 4px; height: 5px; border-radius: 3px; background: rgba(20, 14, 20, .45); overflow: hidden; }
-.fy-goal u { display: block; height: 100%; border-radius: 3px; background: #ffd83a; transform: scaleX(0); transform-origin: 0 50%; transition: transform .25s; }
-.fy-goal.is-done { background: #2a9a38; animation: fyPop .35s ease-out; }
+.fy-goal em { position: absolute; left: 4px; top: 50%; transform: translateY(-50%); }
+.fy-goal .ic, .fy-goal .fish-pic { display: block; width: 44px; height: 44px; } .fy-goal .fish-pic { height: 31px; }
+.fy-goal b { color: #a6f58d; font-weight: 700; font-size: 17px; white-space: nowrap; text-shadow: var(--line); }
+.fy-goal i.fy-goalbar, .fy-goal > i { position: absolute; left: 52px; right: 10px; bottom: 5px; height: 6px; border-radius: 3px; background: rgba(11, 20, 40, .6); overflow: hidden; }
+.fy-goal u { display: block; height: 100%; border-radius: 3px; background: linear-gradient(#ffe36a, #ffb81f); transform: scaleX(0); transform-origin: 0 50%; transition: transform .25s; }
+.fy-goal.is-done { background: linear-gradient(#56d957, #259c39); animation: fyPop .35s ease-out; }
 .fy-goal.is-done b { color: #fff; }
 .fy-book {
-  position: absolute; z-index: 3; top: calc(max(16px, env(safe-area-inset-top)) + 56px); left: max(16px, env(safe-area-inset-left));
-  width: 46px; height: 46px; border-radius: 50%; border: 3px solid rgba(255, 255, 255, .85); background: #3a82d8; padding: 0; cursor: pointer;
-  box-shadow: 0 3px 0 rgba(58, 40, 48, .3); color: #fff;
+  position: absolute; z-index: 3; top: calc(max(16px, env(safe-area-inset-top)) + 58px); left: max(14px, calc(env(safe-area-inset-left) - 2px));
+  width: 52px; height: 62px; border: 0; background: none; padding: 0; cursor: pointer; color: #fff;
 }
-.fy-book svg { position: absolute; left: 7px; top: 6px; width: 27px; fill: #fff; }
-.fy-book svg circle { fill: #3a82d8; }
-.fy-book b { position: absolute; left: 0; right: 0; bottom: 4px; font-size: 11px; line-height: 1; text-align: center; }
-.fy-book.is-new::after { content: ''; position: absolute; right: -4px; top: -4px; width: 14px; height: 14px; border-radius: 50%; background: #ff4a4a; border: 2px solid #fff; }
-.fy-book:active { transform: scale(.94); }
-.fy-book:focus-visible { outline: 3px solid #fff; outline-offset: 2px; }
+.fy-book .ic { display: block; width: 52px; height: 52px; }
+.fy-book b { position: absolute; left: 2px; right: 2px; bottom: 0; padding: 1px 0 2px; border-radius: 8px; border: 2px solid var(--ink); background: #2c4577; font-size: 12px; line-height: 1.1; text-align: center; }
+.fy-book.is-new::after, .fy-tabs button.is-new::after { content: '!'; position: absolute; right: -3px; top: -4px; width: 20px; height: 20px; border-radius: 50%; background: #f2402f; border: 2px solid var(--ink); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .7); font: 700 13px/16px Fredoka, sans-serif; color: #fff; text-align: center; }
 
 .fy-hint {
   position: absolute; z-index: 3; left: 50%; bottom: max(26px, calc(env(safe-area-inset-bottom) + 14px));
   transform: translate(-50%, 14px); opacity: 0; pointer-events: none;
-  padding: 10px 22px; border-radius: 999px; background: rgba(255, 255, 255, .92); color: #3a2f40;
-  font: 900 clamp(15px, 2.6vh, 21px)/1.1 "Arial Rounded MT Bold", "Trebuchet MS", system-ui, sans-serif; letter-spacing: .02em;
-  border: 3px solid #fff; box-shadow: 0 6px 0 rgba(58, 40, 48, .18), 0 12px 26px rgba(28, 18, 38, .18);
+  padding: 9px 22px 10px; border-radius: 999px; background: linear-gradient(#fff, #dcebfa); color: var(--text);
+  font-weight: 700; font-size: clamp(16px, 2.7vh, 22px); line-height: 1.1;
+  border: 3px solid var(--ink); box-shadow: 0 4px 0 var(--lip), 0 12px 26px rgba(20, 32, 60, .18);
   transition: opacity .25s, transform .25s; white-space: nowrap;
 }
 .fy-hint.is-on { opacity: 1; transform: translate(-50%, 0); }
 .fy-toast {
   position: absolute; z-index: 4; left: 50%; top: max(78px, calc(env(safe-area-inset-top) + 66px)); transform: translate(-50%, -8px);
-  padding: 9px 18px; border-radius: 12px; background: rgba(40, 30, 48, .9); color: #fff; opacity: 0; pointer-events: none;
-  font: 800 clamp(13px, 2.3vh, 17px)/1.2 system-ui, sans-serif; transition: opacity .2s, transform .2s; max-width: 86vw; text-align: center;
+  padding: 9px 18px; border-radius: 15px; background: var(--plate); border: 3px solid var(--ink); box-shadow: inset 0 0 0 2px var(--edge), 0 4px 0 var(--lip); opacity: 0; pointer-events: none;
+  font-weight: 600; font-size: clamp(14.5px, 2.4vh, 18px); line-height: 1.2; text-shadow: 0 1px 0 var(--ink); transition: opacity .2s, transform .2s; width: max-content; max-width: min(86vw, 460px); text-align: center;
 }
+.fy-toast.has-pic { display: flex; align-items: center; gap: 10px; padding: 4px 18px 4px 10px; text-align: left; }
+.fy-toast .fish-pic { width: 92px; } .fy-toast .ic { width: 46px; height: 46px; }
 .fy-toast.is-on { opacity: 1; transform: translate(-50%, 0); }
-.fy-toast.is-good { background: rgba(36, 132, 50, .95); }
-.fy-toast.is-warn { background: rgba(176, 52, 62, .94); }
+.fy-toast.is-good { background: linear-gradient(#4fcf55, #22913a); }
+.fy-toast.is-warn { background: linear-gradient(#ea6a5c, #b8342f); }
 
 /* floating joystick */
 .fy-joy { position: absolute; left: 0; top: 0; width: 0; height: 0; z-index: 2; pointer-events: none; }
 .fy-joy::before {
   content: ''; position: absolute; left: -62px; top: -62px; width: 124px; height: 124px; border-radius: 50%;
-  background: rgba(255, 255, 255, .16); border: 3px solid rgba(255, 255, 255, .6); box-shadow: 0 0 0 2px rgba(60, 50, 80, .12) inset;
+  background: rgba(20, 32, 60, .16); border: 4px solid rgba(255, 255, 255, .72); box-shadow: 0 0 0 2px rgba(20, 32, 60, .35), inset 0 0 0 2px rgba(20, 32, 60, .2);
 }
-.fy-joy i { position: absolute; left: -29px; top: -29px; width: 58px; height: 58px; border-radius: 50%; background: rgba(255, 255, 255, .82); box-shadow: 0 4px 10px rgba(30, 30, 60, .25); }
+.fy-joy i { position: absolute; left: -30px; top: -30px; width: 60px; height: 60px; border-radius: 50%; background: radial-gradient(circle at 38% 30%, #fff, #cfe2f6 70%); border: 3px solid var(--ink); box-shadow: 0 4px 0 rgba(11, 20, 40, .45); }
 
 .fy-tip {
   position: absolute; z-index: 2; left: 50%; bottom: calc(max(26px, calc(env(safe-area-inset-bottom) + 14px)) + clamp(58px, 9vh, 72px)); transform: translateX(-50%); pointer-events: none;
-  padding: 10px 18px; border-radius: 14px; background: rgba(40, 30, 48, .78); font-weight: 800; font-size: clamp(14px, 2.4vh, 18px);
+  padding: 9px 18px; border-radius: 15px; background: var(--plate); border: 3px solid var(--ink); box-shadow: inset 0 0 0 2px var(--edge), 0 3px 0 var(--lip); font-size: clamp(15px, 2.5vh, 19px); text-shadow: 0 1px 0 var(--ink); white-space: nowrap;
 }
 .fy-tip b { color: #ffe27a; }
-.fy-finger { position: absolute; left: 50%; top: -46px; width: 26px; height: 26px; margin-left: -13px; border-radius: 50%; background: #fff; box-shadow: 0 0 0 6px rgba(255, 255, 255, .35); animation: fyFinger 1.4s ease-in-out infinite; }
+.fy-finger { position: absolute; left: 50%; top: -50px; width: 28px; height: 28px; margin-left: -14px; border-radius: 50%; background: #fff; border: 3px solid var(--ink); box-shadow: 0 0 0 6px rgba(255, 255, 255, .45); animation: fyFinger 1.4s ease-in-out infinite; }
 @keyframes fyFinger { 0%, 100% { transform: translate(-34px, 0); } 50% { transform: translate(34px, -10px); } }
 
 .fy-edge { position: absolute; left: 0; top: 0; width: 0; height: 0; z-index: 3; pointer-events: none; }
-.fy-edge span { position: absolute; left: -22px; top: -22px; width: 44px; height: 44px; background: #ffd83a; clip-path: polygon(100% 50%, 20% 0, 20% 28%, 0 28%, 0 72%, 20% 72%, 20% 100%); filter: drop-shadow(0 2px 2px rgba(60, 40, 0, .5)); animation: fyNudge .8s ease-in-out infinite alternate; }
+.fy-edge span { position: absolute; left: -24px; top: -24px; width: 48px; height: 48px; background: var(--ink); clip-path: polygon(100% 50%, 20% 0, 20% 26%, 0 26%, 0 74%, 20% 74%, 20% 100%); animation: fyNudge .8s ease-in-out infinite alternate; }
+.fy-edge span::after { content: ''; position: absolute; inset: 0; background: linear-gradient(#ffe36a, #ffb81f); clip-path: polygon(91% 50%, 27% 13%, 27% 33%, 7% 33%, 7% 67%, 27% 67%, 27% 87%); }
 @keyframes fyNudge { to { margin-left: 8px; } }
 
-.fy-modal, .fy-offline, .fy-fallback {
-  position: absolute; inset: 0; z-index: 10; display: grid; place-items: center; padding: 16px;
-  background: rgba(32, 26, 42, .5); backdrop-filter: blur(3px);
-}
+/* panels: pale ice in a white frame */
+.fy-modal, .fy-offline, .fy-fallback { position: absolute; inset: 0; z-index: 10; display: grid; place-items: center; padding: 14px; background: rgba(14, 24, 48, .62); }
 .fy-modal[hidden], .fy-offline[hidden], .fy-fallback[hidden] { display: none; }
-.fy-fallback { background: #dfe8f5; color: #34304a; text-align: center; }
+.fy-fallback { background: #dfe8f5; color: var(--text); text-align: center; }
 .fy-fallback h2 { margin: 0 0 8px; }
 .fy-panel {
-  width: min(92vw, 420px); max-height: 92vh; overflow: auto; padding: 20px 22px 18px; border-radius: 22px;
-  background: linear-gradient(#6d5e66, #4f4249); border: 4px solid rgba(255, 238, 241, .92);
-  box-shadow: 0 8px 0 rgba(40, 28, 36, .4), 0 22px 50px rgba(0, 0, 0, .35); display: grid; gap: 10px; text-align: center;
+  width: min(94vw, 430px); max-height: 94vh; overflow: auto; padding: 18px 16px 16px; border-radius: 26px; color: var(--text);
+  background: linear-gradient(#f6fbff, #cfe1f5); border: 4px solid var(--ink);
+  box-shadow: inset 0 0 0 4px #fff, 0 7px 0 var(--lip), 0 22px 50px rgba(0, 0, 0, .35); display: grid; gap: 10px; text-align: center;
 }
-.fy-panel h2 { margin: 0; font: 900 clamp(22px, 4vh, 30px)/1 "Arial Rounded MT Bold", "Trebuchet MS", sans-serif; letter-spacing: .08em; text-shadow: 0 3px 0 rgba(30, 22, 28, .5); }
-.fy-panel h2 small { display: block; margin-top: 4px; font-size: .5em; letter-spacing: .3em; color: #ffd98a; }
-.fy-stats { margin: 0; color: #e9dde2; font-size: 13px; }
-.fy-help { margin: 4px 0 0; font-size: 12.5px; line-height: 1.4; font-weight: 600; color: #e9dde2; text-align: left; }
-.fy-help b { color: #ffd98a; }
-.fy-money { color: #8df08a; font-size: 1.25em; }
+.fy-panel h2 { margin: 0; font-weight: 700; font-size: clamp(23px, 4vh, 30px); line-height: 1; color: #fff; text-shadow: var(--line), 0 3px 0 var(--ink); }
+.fy-panel h2 small { display: block; margin-top: 5px; font-size: 13px; font-weight: 600; color: #3f5f96; text-shadow: none; }
+.fy-title { font-size: 38px !important; } .fy-panel .fy-title small { font-size: 19px; color: #ffc62e; text-shadow: var(--line); }
+.fy-stats { margin: 0; color: #46608f; font-size: 13.5px; font-weight: 600; } .fy-stats .ic { width: 1.35em; height: 1.35em; vertical-align: -.32em; }
+.fy-help { margin: 2px 0 0; font-size: 13px; line-height: 1.35; color: #46608f; text-align: left; }
+.fy-help b { color: var(--text); }
+.fy-money { color: #1f9a35; font-weight: 700; font-size: 1.3em; }
 .fy-row { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
 .fy-btn {
-  min-height: 46px; padding: 10px 14px; border-radius: 14px; border: 3px solid rgba(255, 255, 255, .85); cursor: pointer;
-  background: linear-gradient(#8a7b83, #6f6169); color: #fff; font: 900 16px/1.1 "Arial Rounded MT Bold", "Trebuchet MS", sans-serif;
-  box-shadow: 0 4px 0 rgba(40, 28, 36, .45); text-shadow: 0 2px 0 rgba(30, 22, 28, .4);
+  min-height: 48px; padding: 6px 12px 8px; border-radius: 16px; border: 3px solid var(--ink); cursor: pointer; display: flex; align-items: center; justify-content: center; gap: 8px;
+  background: linear-gradient(#7f9fd0, #5576ac); color: #fff; font-weight: 700; font-size: 17px; line-height: 1.05;
+  box-shadow: inset 0 2px 0 rgba(255, 255, 255, .55), inset 0 -4px 0 rgba(11, 20, 40, .2), 0 3px 0 var(--lip); text-shadow: var(--line);
 }
-.fy-btn:active { transform: translateY(2px); box-shadow: 0 2px 0 rgba(40, 28, 36, .45); }
-.fy-btn--go { background: linear-gradient(#52de5c, #2fb23c); border-color: #e9ffe6; }
-.fy-btn--alt { background: linear-gradient(#5aa8f0, #3a82d8); }
-.fy-btn--danger { background: linear-gradient(#b86a72, #99464f); font-size: 14px; min-height: 40px; }
+.fy-btn .ic { width: 34px; height: 34px; margin: -4px 0; }
+.fy-btn:active { transform: translateY(2px); box-shadow: inset 0 2px 0 rgba(255, 255, 255, .4), 0 1px 0 var(--lip); }
+.fy-btn:disabled { filter: grayscale(.75); opacity: .75; cursor: default; }
+.fy-btn--go { background: linear-gradient(#6fe45f, #2cb23d); } .fy-btn--alt { background: linear-gradient(#5cb8fb, #2a7bd8); }
+.fy-btn--danger { background: linear-gradient(#f08478, #c9443c); font-size: 15px; min-height: 42px; } .fy-btn--danger .ic { width: 28px; height: 28px; }
+.fy-row--set .fy-btn { justify-content: flex-start; font-size: 15px; text-align: left; }
+.fy-place { flex-direction: column; gap: 2px; padding: 8px; background: linear-gradient(#5cb8fb, #2a7bd8); font-size: 16px; } .fy-place .ic { width: 76px; height: 76px; margin: -6px 0 0; }
 
 /* statistics question: a small card that leaves the game running */
 .fy-ask {
-  position: absolute; z-index: 5; top: calc(max(16px, env(safe-area-inset-top)) + 56px); left: calc(max(16px, env(safe-area-inset-left)) + 56px);
-  width: min(330px, calc(100vw - 90px)); padding: 10px 12px; border-radius: 14px; background: rgba(79, 66, 73, .95); border: 3px solid rgba(255, 238, 241, .9);
+  position: absolute; z-index: 5; top: calc(max(16px, env(safe-area-inset-top)) + 60px); left: calc(max(16px, env(safe-area-inset-left)) + 62px);
+  width: min(340px, calc(100vw - 90px)); padding: 12px 14px; border-radius: 18px; color: var(--text); background: linear-gradient(#f6fbff, #cfe1f5); border: 3px solid var(--ink); box-shadow: inset 0 0 0 3px #fff, 0 4px 0 var(--lip);
 }
 .fy-ask[hidden] { display: none; }
-.fy-ask p { margin: 4px 0 8px; font-size: 12.5px; line-height: 1.3; font-weight: 600; color: #f1e7eb; }
-.fy-ask .fy-btn { min-height: 44px; padding: 6px 10px; font-size: 14px; }
+.fy-ask p { margin: 4px 0 8px; font-size: 13px; line-height: 1.3; color: #46608f; }
+.fy-ask .fy-btn { min-height: 44px; font-size: 15px; }
 
-.fy-gift:empty, .fy-offline p:empty { display: none; }
-.fy-offline p { margin: 0; line-height: 1.5; }
-.fy-gift { padding: 8px 10px; border-radius: 12px; background: rgba(255, 216, 58, .16); }
-.fy-gift small { display: block; font-size: 13px; color: #ffe9a8; }
+/* welcome card */
+.fy-gift:empty, .fy-offline p:empty, .fy-show:empty { display: none; }
+.fy-offline p { margin: 0; line-height: 1.45; } .fy-offline .fy-panel { position: relative; overflow: visible; padding-top: 44px; }
+.fy-offline h2 { position: absolute; left: 50%; top: -30px; transform: translateX(-50%); min-width: 66%; padding: 9px 24px 13px; border-radius: 16px; border: 4px solid var(--ink); background: linear-gradient(#5cb8fb, #2a7bd8); box-shadow: inset 0 2px 0 rgba(255, 255, 255, .6), inset 0 -4px 0 rgba(11, 20, 40, .2), 0 4px 0 var(--lip); white-space: nowrap; }
+.fy-offline h2::before, .fy-offline h2::after { content: ''; position: absolute; z-index: -1; top: 14px; width: 34px; height: 40px; background: #1c57a3; border: 4px solid var(--ink); border-radius: 7px; } .fy-offline h2::before { left: -24px; } .fy-offline h2::after { right: -24px; }
+.fy-show { margin: -4px 0 -6px; } .fy-show .ic { width: 132px; height: 132px; animation: fyBob 1.8s ease-in-out infinite alternate; }
+@keyframes fyBob { from { transform: rotate(-4deg); } to { transform: translateY(-5px) rotate(4deg); } }
+.fy-gift { padding: 8px 10px; border-radius: 14px; background: #fff0bd; border: 2px solid #eab64a; }
+.fy-gift small { display: block; font-size: 13.5px; color: #8a5a14; }
+.fy-school { display: grid; grid-template-columns: 1fr 1.35fr 1fr; align-items: center; padding: 10px 6px; border-radius: 18px; border: 3px solid var(--ink); background: radial-gradient(circle at 50% 40%, var(--l0), var(--l1) 55%, var(--l2)); }
+
+/* fish book */
 .fy-album { grid-template-rows: auto minmax(0, 1fr) auto; }
-.fy-page { overflow-y: auto; display: grid; gap: 8px; align-content: start; }
-.fy-page ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 5px; text-align: left; }
-.fy-tabs { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
+.fy-page { overflow-y: auto; display: grid; gap: 9px; align-content: start; margin: 0 -6px; padding: 2px 6px 4px; }
+.fy-page ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 7px; text-align: left; }
+.fy-tabs { display: grid; grid-template-columns: repeat(3, 1fr); gap: 7px; }
 .fy-tabs[hidden] { display: none; }
-.fy-tabs button { position: relative; min-height: 44px; border: 0; border-radius: 12px; cursor: pointer; background: rgba(255, 255, 255, .14); color: #f1e7eb; font: 900 15px/1 "Arial Rounded MT Bold", "Trebuchet MS", sans-serif; }
-.fy-tabs button[aria-selected="true"] { background: #3a82d8; color: #fff; }
-.fy-tabs button.is-new::after { content: ''; position: absolute; right: 6px; top: 6px; width: 10px; height: 10px; border-radius: 50%; background: #ff4a4a; border: 2px solid #fff; }
-.fy-tabs button:focus-visible, .fy-pager button:focus-visible { outline: 3px solid #fff; outline-offset: 2px; }
-.fy-pager { display: grid; grid-template-columns: 46px 1fr 46px; align-items: center; }
-.fy-pager button { height: 44px; border: 0; border-radius: 12px; cursor: pointer; background: rgba(255, 255, 255, .14); color: #fff; font: 900 28px/1 "Trebuchet MS", sans-serif; }
-.fy-page h2 { font-size: 22px; letter-spacing: .03em; } .fy-page h2 small { font-size: 12px; letter-spacing: .04em; }
-.fy-fish { display: grid; grid-template-columns: 50px 1fr auto; align-items: center; gap: 10px; padding: 5px 10px; border-radius: 12px; background: rgba(255, 255, 255, .1); }
-.fy-fish svg { width: 50px; fill: var(--fish, rgba(20, 14, 24, .55)); }
-.fy-fish.is-unknown svg circle { fill: none; }
-.fy-fish b { display: block; font-size: 15px; } .fy-fish small, .fy-task small { font-size: 12px; color: #e9dde2; }
-.fy-fish em { font-style: normal; font-size: 18px; color: #ffd83a; white-space: nowrap; } .fy-fish s { text-decoration: none; color: rgba(255, 255, 255, .22); }
-.fy-task { display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 10px; padding: 7px 10px; border-radius: 12px; background: rgba(255, 255, 255, .1); }
-.fy-task.is-done { background: rgba(60, 190, 80, .3); }
-.fy-task b { display: block; font-size: 15px; } .fy-task b s { text-decoration: none; margin-left: 4px; font-size: 11px; letter-spacing: 1px; color: #ffd83a; } .fy-task q { quotes: none; color: rgba(255, 255, 255, .22); }
-.fy-task em { font-style: normal; font-weight: 900; font-size: 17px; white-space: nowrap; }
-.fy-task span > i { display: block; height: 6px; margin-top: 4px; border-radius: 3px; background: rgba(20, 14, 20, .45); overflow: hidden; }
-.fy-task u { display: block; height: 100%; border-radius: 3px; background: #ffd83a; transform-origin: 0 50%; }
-.fy-task .fy-btn { min-width: 74px; min-height: 44px; padding: 6px 10px; } .fy-btn:disabled { opacity: .5; cursor: default; }
-.fy-pearl { display: inline-block; width: .95em; height: .95em; margin: 0 .15em -.1em; border-radius: 50%; background: radial-gradient(circle at 34% 30%, #fff 0 18%, #f3e6f5 34%, #c9b3d9 72%, #9a86b8); }
-.fy-have { margin-left: 6px; font-size: .85em; color: #ffe9a8; white-space: nowrap; }
+.fy-tabs button { position: relative; min-height: 50px; padding: 4px 4px 6px; border: 3px solid var(--ink); border-radius: 16px; cursor: pointer; display: flex; align-items: center; justify-content: center; gap: 4px; background: linear-gradient(#a9c0df, #7f9cc6); color: #fff; font-weight: 700; font-size: 16px; line-height: 1; text-shadow: var(--line); box-shadow: inset 0 2px 0 rgba(255, 255, 255, .5), 0 3px 0 var(--lip); }
+.fy-tabs .ic { width: 34px; height: 34px; margin: -4px 0; }
+.fy-tabs button[aria-selected="true"] { background: linear-gradient(#ffdc5e, #ffae1c); }
+.fy-pager { display: grid; grid-template-columns: 52px 1fr 52px; align-items: center; padding: 5px; border-radius: 18px; border: 3px solid var(--ink); background: linear-gradient(var(--l1), var(--l2)); box-shadow: inset 0 2px 0 rgba(255, 255, 255, .6); }
+.fy-pager h2 { font-size: 24px; } .fy-pager h2 small { color: #fff; font-size: 13px; margin-top: 3px; text-shadow: 0 1px 0 var(--ink); }
+.fy-pager button { position: relative; height: 44px; border: 3px solid var(--ink); border-radius: 14px; cursor: pointer; background: linear-gradient(#fff, #cfe1f5); box-shadow: 0 2px 0 var(--lip); }
+.fy-pager button::after { content: ''; position: absolute; left: 50%; top: 50%; width: 16px; height: 20px; margin: -10px 0 0 -8px; background: var(--ink); clip-path: polygon(0 0, 100% 50%, 0 100%); } .fy-pager button:first-child::after { transform: scaleX(-1); }
+.fish-pic { display: block; width: 100%; aspect-ratio: 10 / 7; background-repeat: no-repeat; background-size: 700% 200%; background-position: calc(var(--x) * 100% / 6) calc(var(--y) * 100%); }
+.fy-page .fy-cards { grid-template-columns: 1fr 1fr; gap: 9px; }
+.fy-card { position: relative; display: grid; justify-items: center; align-content: start; padding: 5px 5px 8px; border-radius: 18px; border: 3px solid var(--ink); background: linear-gradient(#fff, #dbe8f7); box-shadow: 0 3px 0 var(--lip); text-align: center; }
+.fy-plate { position: relative; width: 100%; padding: 6px 4px 9px; border-radius: 12px; overflow: hidden; background: var(--l1); box-shadow: inset 0 0 0 2px var(--l2); }
+.fy-plate::before { content: ''; position: absolute; inset: -60%; background: repeating-conic-gradient(rgba(255, 255, 255, .28) 0 9deg, transparent 9deg 24deg); }
+.fy-plate::after { content: ''; position: absolute; inset: 0; border-radius: 12px; background: radial-gradient(ellipse at 50% 38%, var(--l0), transparent 62%), linear-gradient(transparent 62%, var(--l2)); opacity: .85; }
+.fy-plate > * { position: relative; z-index: 1; }
+.fy-card .fy-stars { margin-top: -17px; z-index: 2; } .fy-stars { display: flex; font-style: normal; } .fy-stars .ic { width: 27px; height: 27px; margin: 0 -1px; } .fy-stars .ic:nth-child(2) { width: 32px; height: 32px; margin-top: -4px; }
+.fy-card > b { font-weight: 700; font-size: 17px; line-height: 1.1; color: var(--text); } .fy-card small, .fy-task small { font-size: 13px; line-height: 1.2; color: #46608f; }
+.fy-bar { position: relative; display: block; width: 100%; height: 17px; margin-top: 4px; border-radius: 9px; border: 2px solid var(--ink); background: #33486f; overflow: hidden; }
+.fy-card .fy-bar { width: 88%; }
+.fy-bar u { display: block; height: 100%; background: linear-gradient(#ffe36a, #ffb01c); transform-origin: 0 50%; }
+.fy-bar q { quotes: none; position: absolute; inset: 0; font-weight: 700; font-size: 12px; line-height: 13px; text-align: center; color: #fff; text-shadow: var(--line); }
+.fy-card.is-gold { background: linear-gradient(#fff6cf, #ffd362); }
+.fy-goldtag { position: absolute !important; right: 3px; top: 3px; width: 50px; text-decoration: none; } .fy-goldtag b { position: absolute; right: 2px; bottom: -5px; font-size: 13px; color: #fff; text-shadow: var(--line); }
+.is-unknown .fish-pic { filter: brightness(0) opacity(.42); } .fy-card.is-unknown { background: linear-gradient(#e6eef8, #bccde2); } .fy-card.is-unknown .fy-plate { filter: saturate(.45); }
+.fy-card.is-boss { grid-column: 1 / -1; } .is-boss .fish-pic { width: 74%; margin: 0 auto; } .is-boss .fy-goldtag { width: 84px; right: 8px; top: 8px; } .is-boss .fy-goldtag .fish-pic { width: 100%; } .fy-card.is-boss .fy-bar { width: 60%; }
+
+/* tasks and perks */
+.fy-task { display: grid; grid-template-columns: 62px 1fr auto; align-items: center; gap: 10px; padding: 6px 10px 7px 6px; border-radius: 18px; border: 3px solid var(--ink); background: linear-gradient(#fff, #dbe8f7); box-shadow: 0 3px 0 var(--lip); }
+.fy-tile { display: grid; place-items: center; width: 62px; height: 62px; border-radius: 13px; background: radial-gradient(circle at 50% 40%, #e2f6ff, #8fd0f5 60%, #5aa9e2); box-shadow: inset 0 0 0 2px #3f93d6; } .fy-tile .ic { width: 58px; height: 58px; } .fy-tile .fish-pic { width: 60px; }
+.fy-task b { display: block; font-weight: 700; font-size: 17px; line-height: 1.15; color: var(--text); } .fy-task small { display: block; }
+.fy-task.is-done { background: linear-gradient(#e6fbd9, #b4e79c); } .fy-task.is-done .fy-bar u { background: linear-gradient(#86ea6c, #38b843); }
+.fy-pay { display: flex; align-items: center; font-style: normal; font-weight: 700; font-size: 20px; color: #fff; text-shadow: var(--line); } .fy-pay .ic { width: 30px; height: 30px; margin-left: 2px; }
+.fy-check { width: 34px; height: 34px; border-radius: 50%; border: 3px solid var(--ink); background: linear-gradient(#86ea6c, #2cb23d); position: relative; } .fy-check::after { content: ''; position: absolute; left: 9px; top: 4px; width: 8px; height: 14px; border: solid #fff; border-width: 0 4px 4px 0; transform: rotate(42deg); }
+.fy-pips { display: flex; gap: 4px; margin-top: 5px; } .fy-pips u { width: 20px; height: 9px; border-radius: 4px; border: 2px solid var(--ink); background: #a9bbd4; } .fy-pips .on { background: linear-gradient(#ffe36a, #ffb01c); }
+.fy-task .fy-btn { min-width: 72px; min-height: 46px; padding: 4px 8px 6px; gap: 3px; font-size: 19px; } .fy-task .fy-btn .ic { width: 27px; height: 27px; }
+.fy-have { margin-left: 4px; white-space: nowrap; } .fy-have .ic { width: 1.15em; height: 1.15em; vertical-align: -.24em; margin-right: 3px; }
 
 /* held upright: the goal gets its own row under the menu and the cash */
 @media (max-aspect-ratio: 1/1) {
-  .fy-goal { top: calc(max(16px, env(safe-area-inset-top)) + 56px); right: max(16px, env(safe-area-inset-right)); width: auto; }
-  .fy-ask { top: calc(max(16px, env(safe-area-inset-top)) + 114px); left: max(16px, env(safe-area-inset-left)); width: auto; right: max(16px, env(safe-area-inset-right)); }
-  .fy-toast { top: calc(max(16px, env(safe-area-inset-top)) + 118px); }
-  .fy-cash { height: 50px; min-width: 150px; padding: 0 14px 0 58px; }
-  .fy-cash-ico { width: 60px; height: 60px; }
-  .fy-cash b { font-size: 28px; }
+  .fy-goal { top: calc(max(16px, env(safe-area-inset-top)) + 60px); right: max(16px, env(safe-area-inset-right)); left: calc(max(16px, env(safe-area-inset-left)) + 60px); width: auto; }
+  .fy-ask { top: calc(max(16px, env(safe-area-inset-top)) + 128px); left: max(16px, env(safe-area-inset-left)); width: auto; right: max(16px, env(safe-area-inset-right)); }
+  .fy-toast { top: calc(max(16px, env(safe-area-inset-top)) + 126px); }
+  .fy-cash { height: 50px; min-width: 156px; padding: 0 14px 0 66px; }
+  .fy-cash-ico .ic { width: 72px; height: 72px; }
+  .fy-cash b { font-size: 29px; }
 }
-@media (max-height: 460px) and (min-aspect-ratio: 1/1) {
-  .fy-album { width: min(94vw, 720px); } .fy-page ul { grid-template-columns: 1fr 1fr; }
+/* held sideways: wide panels, four fish in a row */
+@media (max-height: 520px) and (min-aspect-ratio: 1/1) {
+  .fy-album, .fy-modal[data-fy="modal"] .fy-panel { width: min(94vw, 760px); }
+  .fy-page .fy-cards { grid-template-columns: repeat(4, 1fr); } .fy-card.is-boss { grid-column: span 2; } .is-boss .fish-pic { width: 60%; } .is-boss .fy-goldtag { width: 64px; }
+  .fy-page ul:not(.fy-cards) { grid-template-columns: 1fr 1fr; }
+  .fy-row--set { grid-template-columns: repeat(4, 1fr); } .fy-place { flex-direction: row; } .fy-place .ic { width: 50px; height: 50px; margin: -6px 0; }
+  .fy-show .ic { width: 92px; height: 92px; } .fy-school { max-width: 300px; margin: 0 auto; }
 }
 @media (max-height: 460px) {
-  .fy-panel { padding: 12px 16px; gap: 7px; } .fy-help { display: none; }
-  .fy-btn { min-height: 38px; padding: 6px 10px; font-size: 14px; }
+  .fy-panel { padding: 12px 14px; gap: 7px; } .fy-help { display: none; }
+  .fy-btn { min-height: 40px; font-size: 15px; } .fy-tabs button { min-height: 42px; } .fy-title { font-size: 28px !important; }
 }
 @media (prefers-reduced-motion: reduce) {
-  .fy-cash.is-pop, .fy-goal.is-done, .fy-finger, .fy-edge span { animation: none; }
+  .fy-cash.is-pop, .fy-goal.is-done, .fy-finger, .fy-edge span, .fy-show .ic { animation: none; }
 }

@@ -196,7 +196,7 @@ F.act('close-map', {});
 // --- defense pill visible in env bar ---
 F.click(0, 0);   // deselect -> default panel
 run(10);
-if (!els.envbar.innerHTML.includes('🛡️')) throw new Error('envbar missing defense pill');
+if (!els.envbar.innerHTML.includes('ic-shield')) throw new Error('envbar missing defense pill');
 if (!els['panel-body'].innerHTML.includes('Frostfang')) throw new Error('panel missing raid section');
 
 // --- everything persists ---

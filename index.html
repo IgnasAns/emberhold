@@ -9,6 +9,8 @@
 <link rel="stylesheet" href="css/style.css">
 <link rel="stylesheet" href="css/showcase.css">
 <link rel="stylesheet" href="css/clashgame.css">
+<link rel="stylesheet" href="css/skin.css">
+<link rel="stylesheet" href="css/icons.css">
 <link rel="stylesheet" href="css/fishery.css">
 <link rel="stylesheet" href="css/app-shell.css">
 </head>
@@ -16,7 +18,7 @@
 <div id="boot" role="status" aria-label="Loading"><div class="boot-card"><b>EMBERHOLD</b><em>GIANT CATCH</em><i class="boot-bar"><u></u></i></div></div>
 <div id="app">
   <header id="topbar">
-    <div class="brand">❄️ <b>EMBERHOLD</b></div>
+    <div class="brand"><span class="ic ic-snowflake" aria-hidden="true"></span> <b>EMBERHOLD</b></div>
     <div id="resbar"></div>
     <div id="envbar"></div>
   </header>
@@ -32,7 +34,7 @@
     </aside>
   </main>
 
-  <button id="sheet-toggle" aria-label="Toggle panel">📋</button>
+  <button id="sheet-toggle" aria-label="Toggle panel"><span class="ic ic-clipboard" aria-hidden="true"></span></button>
   <footer id="buildbar"></footer>
 </div>
 
@@ -41,9 +43,9 @@
 <div id="fishery-mode" class="game-mode" aria-label="Giant fish fishery"></div>
 <div id="clash-mode" class="game-mode" aria-label="Icefield battle" hidden></div>
 <nav id="mode-nav" aria-label="Game areas" hidden>
-  <button type="button" data-mode="fishery" aria-pressed="true">🐟 Fishery</button>
-  <button type="button" data-mode="city" aria-pressed="false">🔥 City</button>
-  <button type="button" data-mode="clash" aria-pressed="false">⚔️ Clash</button>
+  <button type="button" data-mode="fishery" aria-pressed="true"><i class="ic ic-perk-luck" aria-hidden="true"></i>Fishery</button>
+  <button type="button" data-mode="city" aria-pressed="false"><i class="ic ic-city" aria-hidden="true"></i>City</button>
+  <button type="button" data-mode="clash" aria-pressed="false"><i class="ic ic-clash" aria-hidden="true"></i>Clash</button>
 </nav>
 
 <script src="js/analytics.js"></script>
@@ -53,6 +55,7 @@
 <script src="js/clashgame.js"></script>
 <script src="js/fishery-sim.js"></script>
 <script src="js/fishery-gfx.js"></script>
+<script src="js/fishery-fish.js"></script>
 <script src="js/fishery-fx.js"></script>
 <script src="js/fishery-world.js"></script>
 <script src="js/fishery-view.js"></script>

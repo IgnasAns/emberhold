@@ -106,6 +106,13 @@
   .ehc-flow { display: none; }
   .ehc-lane { min-height: 39px; }.ehc-hero { min-height: 38px; }
 }
+/* held upright: the battlefield keeps the upper half (see resize() in clashgame.js) */
+@media (max-width: 740px) and (max-aspect-ratio: 4/5) {
+  .ehc-panel { top: 53%; bottom: 70px; width: auto; }
+  .ehc-panel--left { right: calc(50% + 3px); }.ehc-panel--right { left: calc(50% + 3px); }
+  .ehc-panel .ehc-sub, .ehc-panel h2 + .ehc-divider { display: none; }
+  .ehc-panel h2 { font-size: 15px; }.ehc-divider { margin: 8px 0; }
+}
 @media (max-height: 610px) and (min-width: 741px) {
   .ehc-panel { top: 66px; bottom: 66px; padding-block: 9px; }
   .ehc-top { min-height: 62px; }.ehc-bottom { height: 61px; }

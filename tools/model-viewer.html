@@ -4,6 +4,7 @@
 <body>
 <script src="../js/vendor/three.min.js"></script>
 <script src="../js/fishery-gfx.js"></script>
+<script src="../js/fishery-fish.js"></script>
 <script>
 const T = THREE, G = EmberholdGfx;
 const params = new URLSearchParams(location.search);
@@ -27,12 +28,8 @@ const mats = {
 };
 function mesh(geo, mat, x, y, z, s) { const m = new T.Mesh(geo, mat || mats.lit); m.position.set(x, y, z); if (s) m.scale.setScalar(s); m.castShadow = m.receiveShadow = true; scene.add(m); return m; }
 // row 1: fish kinds frozen
-mesh(G.models.fish('slim'), mats.gloss, -9, 0.6, 6, 3);
-mesh(G.models.fish('tuna'), mats.gloss, -2, 0.8, 6, 5);
-mesh(G.models.fish('giant'), mats.gloss, 7, 0.9, 6, 6);
-// cooked variant via colorB swap
-const cooked = G.models.fish('tuna'); cooked.setAttribute('color', cooked.attributes.colorB);
-mesh(cooked, mats.gloss, -2, 0.8, 11, 5);
+const env = G.envCube(), lake = Number(params.get('lake')) || 0;
+G.fishKinds.forEach((kind, i) => mesh(G.models.fish(kind, lake), G.fishMaterial({ water: lake, kind, env }), -10 + (i % 4) * 6, 0.9, 6 + (i > 3 ? 4 : 0), 5));
 // machines
 const arch = G.models.arch(); mesh(arch.arch, mats.metal, -8, 0, -2); mesh(G.models.archBase(), mats.lit, -8, 0, -3.7); mesh(G.models.archBase(), mats.lit, -8, 0, -0.3);
 mesh(G.models.slicerBody(), mats.gloss, -3, 0, -2);
