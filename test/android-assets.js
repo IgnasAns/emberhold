@@ -17,4 +17,7 @@ for (const rel of files) {
 const html = fs.readFileSync(path.join(root, 'index.html'), 'utf8');
 for (const [, ref] of html.matchAll(/(?:src|href)="((?:js|css)\/[^"]+)"/g))
   if (!files.includes(ref)) throw new Error(`index.html references ${ref}, which is not in tools/web-files.js`);
+// web engines before version 87 ignore the `inset` shorthand, which would collapse every full-screen layer
+for (const rel of files.filter(f => f.endsWith('.css')))
+  if (/[;{\s]inset\s*:/.test(fs.readFileSync(path.join(root, rel), 'utf8'))) throw new Error(`${rel}: write top/right/bottom/left instead of inset`);
 console.log(`ANDROID ASSETS OK (${files.length} files)`);
