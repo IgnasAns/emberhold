@@ -217,9 +217,10 @@
     // customers (instanced), their steaks and speech bubbles ----------------------------------------
     const MAXC = 140;
     const custGeo = G.models.customer();
-    const custMesh = new T.InstancedMesh(custGeo, mats.matte.clone(), MAXC);   // own material: it is the only mesh with per-instance colour
+    const custMesh = new T.InstancedMesh(custGeo, G.crowdMaterial(mats.matte), MAXC);   // own material: it is the only mesh with per-instance colour
     custMesh.castShadow = true; custMesh.receiveShadow = true; custMesh.frustumCulled = false; custMesh.count = 0;
     custMesh.instanceColor = new T.InstancedBufferAttribute(new Float32Array(MAXC * 3), 3);
+    const custHat = new T.InstancedBufferAttribute(new Float32Array(MAXC * 3), 3); custGeo.setAttribute('instanceHat', custHat);
     scene.add(custMesh);
     const steakGeo = G.models.steak();
     const carryMesh = new T.InstancedMesh(steakGeo, mats.matte, MAXC * 3);
@@ -660,7 +661,8 @@
       }
       audio.set('fire', archActive ? 1 : 0);
     }
-    const custTint = new T.Color();
+    // coats and hats of the villagers: every person keeps their own pair
+    const COATS = [0x3f8fe0, 0xd9534f, 0x3aa876, 0xf0a030, 0x8a63d2, 0x2f6fb5, 0xe0708f, 0x4fb3bf].map(h => new T.Color(h).convertSRGBToLinear()), HATS = [0xffc93c, 0xf4f7fb, 0xe4574c, 0x35b0a0, 0x5a6ee0, 0xff8f3a].map(h => new T.Color(h).convertSRGBToLinear());
     function syncCustomers(dt) {
       let n = 0, nc = 0;
       const live = new Set();
@@ -681,9 +683,8 @@
         dm.rotation.set(0, v.rot, moving ? Math.sin(v.bob) * 0.06 : 0);
         dm.scale.set(sc, sc, sc); dm.updateMatrix();
         custMesh.setMatrixAt(n, dm.matrix);
-        const tshade = 0.9 + c.tint * 0.14;
-        custTint.setRGB(tshade, tshade, 0.97 + c.tint * 0.03);
-        custMesh.setColorAt(n, custTint);
+        custMesh.setColorAt(n, COATS[Math.floor(c.tint * 7.99)]);
+        const hc = HATS[Math.floor(c.tint * 7.99 * 6 + c.id) % 6]; custHat.setXYZ(n, hc.r, hc.g, hc.b);
         // steaks they are holding (stack in the arms)
         for (let k = 0; k < Math.min(3, c.got); k++) {
           if (nc >= MAXC * 3) break;
@@ -704,7 +705,7 @@
         n++;
       }
       for (; bi < bubbles.length; bi++) if (bubbles[bi]) bubbles[bi].visible = false;
-      custMesh.count = n; custMesh.instanceMatrix.needsUpdate = true; if (custMesh.instanceColor) custMesh.instanceColor.needsUpdate = true;
+      custMesh.count = n; custMesh.instanceMatrix.needsUpdate = true; if (custMesh.instanceColor) custMesh.instanceColor.needsUpdate = true; custHat.needsUpdate = true;
       carryMesh.count = nc; carryMesh.instanceMatrix.needsUpdate = true;
       for (const id of Array.from(custView.keys())) if (!live.has(id)) custView.delete(id);
     }
