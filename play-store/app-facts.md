@@ -7,10 +7,10 @@ questionnaire. Use these verbatim; do not improvise.
 - Package: `io.emberhold.game` (permanent once first uploaded)
 - versionCode 2 / versionName 1.1.0 · AAB size ≈ 9 MB (the Fishery art and sound are generated in code; most of the size is the City panel illustrations in assets/scenes)
 - minSdk 26 (Android 8.0+) · targetSdk 36 (meets Play's 2026 requirement)
-- Declared permissions: **NONE** (not even INTERNET — game is fully offline)
+- Declared permissions (1.1.1+): INTERNET, ACCESS_NETWORK_STATE, WAKE_LOCK (all from Firebase Analytics, for optional play statistics); AD_ID and the ad-services permissions are removed. The game itself plays offline.
 - Signed AAB + APK with upload key (SHA-256 cert:
   `582c1817c3710ce8b2b0de11e74df488445f5f39cfea724efa3c1affcace494b`)
-- Ads: none · In-app purchases: none · Accounts/login: none · Network use: none
+- Ads: none · In-app purchases: none · Accounts/login: none · Network use: Firebase play statistics only, after the player taps Share (asked once after the first upgrade; menu toggle "Play statistics")
 - Save data: on-device only (WebView localStorage); Android Auto Backup allowed
 - QA: headless-Chrome end-to-end run (`node tools/fishery-qa.mjs`) plus Node suites
   (fishery-sim / app-shell / android-assets / smoke / systems / fishing / render3d / clashgame).
@@ -31,9 +31,9 @@ questionnaire. Use these verbatim; do not improvise.
   Families-policy constraints; nothing in the game targets children specifically).
 - **News app**: No. **COVID-19 contact tracing/status app**: No.
 - **Data safety form**:
-  - Data collected: **None**
-  - Data shared: **None**
-  - (Optional note in form: "Game progress stored only on device.")
+  - 1.1.1+ (Firebase Analytics, opt-in): collected, not shared, optional, purpose Analytics, encrypted in transit:
+    App activity > App interactions; Device or other IDs; Location > Approximate location
+  - Before 1.1.1: Data collected **None**, shared **None**
 - **Content rating (IARC) questionnaire**:
   - Category: Simulation / Casual
   - Violence: none in the main game; mild *fantasy* violence in the optional bonus

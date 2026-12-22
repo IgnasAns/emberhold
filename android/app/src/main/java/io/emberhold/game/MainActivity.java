@@ -8,6 +8,7 @@ import android.os.Bundle;
 import android.view.View;
 import android.view.WindowInsets;
 import android.view.WindowInsetsController;
+import android.webkit.JavascriptInterface;
 import android.window.OnBackInvokedDispatcher;
 import android.webkit.WebChromeClient;
 import android.webkit.WebResourceRequest;
@@ -25,8 +26,9 @@ import java.io.InputStream;
  *
  * The game (HTML/CSS/JS in assets/web) is served from a virtual https origin
  * (https://emberhold.app) via shouldInterceptRequest, so localStorage works
- * reliably and keeps a persistent per-origin save. No network permission is
- * declared: the game is 100% offline.
+ * reliably and keeps a persistent per-origin save. The game itself needs no
+ * network; the only traffic is Firebase play statistics, and only after the
+ * player says yes (Analytics.java, js/analytics.js).
  */
 public class MainActivity extends Activity {
 
@@ -36,6 +38,7 @@ public class MainActivity extends Activity {
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+        Analytics.start(this);
 
         final FrameLayout root = new FrameLayout(this);
         web = new WebView(this);
@@ -76,6 +79,7 @@ public class MainActivity extends Activity {
         s.setUseWideViewPort(true);
 
         web.setWebChromeClient(new WebChromeClient()); // enables JS confirm()/alert()
+        web.addJavascriptInterface(new NativeBridge(), "EmberholdNative"); // only the virtual origin ever loads
         web.setWebViewClient(new WebViewClient() {
             @Override
             public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
@@ -106,6 +110,13 @@ public class MainActivity extends Activity {
                     OnBackInvokedDispatcher.PRIORITY_DEFAULT, this::handleBack);
         }
         enterImmersive();
+    }
+
+    /** The page's door to play statistics (js/analytics.js). */
+    static final class NativeBridge {
+        @JavascriptInterface public String analyticsState() { return Analytics.state(); }
+        @JavascriptInterface public void setAnalytics(boolean yes) { Analytics.setConsent(yes); }
+        @JavascriptInterface public void logEvent(String name, String params) { Analytics.event(name, params); }
     }
 
     private long lastBackAt = 0;

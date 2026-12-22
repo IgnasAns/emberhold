@@ -5,7 +5,7 @@ const scenes = ['furnace', 'hero', 'fishing', 'frontier', 'raid', 'hut'].map(nam
 module.exports = [
   'index.html',
   'css/style.css', 'css/showcase.css', 'css/clashgame.css', 'css/fishery.css', 'css/app-shell.css',
-  'js/vendor/three.min.js',
+  'js/analytics.js', 'js/vendor/three.min.js',
   'js/renderer3d.js', 'js/game.js', 'js/clashgame.js',
   'js/fishery-sim.js', 'js/fishery-gfx.js', 'js/fishery-fx.js', 'js/fishery-world.js',
   'js/fishery-view.js', 'js/fishery-audio.js', 'js/fishery-ui.js',

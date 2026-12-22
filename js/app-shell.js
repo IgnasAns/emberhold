@@ -43,6 +43,7 @@
         onVictory: result => {
           award(result?.loot || result);
           announce('Icefield won — spoils sent to the City');
+          globalThis.EmberholdAnalytics?.log('clash_won');
         },
       });
     } catch (error) { console.warn('Battle scene unavailable:', error); }
@@ -60,6 +61,7 @@
     if (next === 'clash') clash.show(); else clash?.hide();
     if (next === 'city') globalThis.__frost?.resume?.(); else globalThis.__frost?.pause?.();
     document.body.dataset.mode = next;
+    if (!booting && next !== 'fishery') globalThis.EmberholdAnalytics?.log('mode_open', { mode: next });
     // the Fishery has its own clean HUD and menu; the other areas get the compact switcher
     nav.hidden = next === 'fishery';
     for (const button of nav.querySelectorAll('button[data-mode]'))

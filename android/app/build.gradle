@@ -1,4 +1,6 @@
 plugins { id 'com.android.application' }
+// Play statistics: only builds that have the Firebase config report anything (Analytics.java).
+if (file('google-services.json').exists()) apply plugin: 'com.google.gms.google-services'
 
 def keystoreProps = new Properties()
 def keystorePropsFile = rootProject.file('keystore.properties')
@@ -11,12 +13,17 @@ android {
     compileSdk 36
     buildToolsVersion '36.0.0'
 
+    // Play listing to ship into: default is io.emberhold.game; `-PplayTarget=lumen` builds for the existing
+    // Play app com.ianskaitis.lumen, signed with that app's upload key from the portfolio keystore
+    // (password via the PORTFOLIO_KEYSTORE_PASS environment variable).
+    def forLumen = project.findProperty('playTarget') == 'lumen'
+
     defaultConfig {
-        applicationId 'io.emberhold.game'
+        applicationId forLumen ? 'com.ianskaitis.lumen' : 'io.emberhold.game'
         minSdk 26
         targetSdk 36
-        versionCode 2
-        versionName '1.1.0'
+        versionCode 4
+        versionName '1.1.2'
     }
 
     signingConfigs {
@@ -26,11 +33,17 @@ android {
             keyAlias keystoreProps['keyAlias'] ?: 'emberhold'
             keyPassword keystoreProps['keyPassword']
         }
+        lumen {
+            storeFile file('C:/Projects/Placeholders/portfolio/portfolio-release.keystore')
+            storePassword System.getenv('PORTFOLIO_KEYSTORE_PASS')
+            keyAlias 'lumen'
+            keyPassword System.getenv('PORTFOLIO_KEYSTORE_PASS')
+        }
     }
 
     buildTypes {
         release {
-            signingConfig signingConfigs.release
+            signingConfig forLumen ? signingConfigs.lumen : signingConfigs.release
             minifyEnabled false
             shrinkResources false
         }
@@ -40,6 +53,14 @@ android {
         sourceCompatibility JavaVersion.VERSION_17
         targetCompatibility JavaVersion.VERSION_17
     }
+}
+
+dependencies {
+    implementation platform('com.google.firebase:firebase-bom:33.7.0')
+    implementation 'com.google.firebase:firebase-analytics'
+    // Play flagged androidx.activity 1.0.0 / fragment 1.1.0 pulled in transitively by Play services.
+    implementation 'androidx.activity:activity:1.9.3'
+    implementation 'androidx.fragment:fragment:1.8.5'
 }
 
 // Browser files are canonical; copy them before Android asset merge tasks run.

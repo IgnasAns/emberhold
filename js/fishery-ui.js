@@ -53,14 +53,17 @@
           <button type="button" class="fy-btn fy-btn--go" data-fy="resume">Resume</button>
           <div class="fy-row"><button type="button" class="fy-btn" data-fy="sound">Sound: on</button><button type="button" class="fy-btn" data-fy="music">Music: on</button></div>
           <button type="button" class="fy-btn" data-fy="gfx">Graphics: high</button>
+          <button type="button" class="fy-btn" data-fy="fa" hidden>Play statistics: off</button>
           <div class="fy-row"><button type="button" class="fy-btn fy-btn--alt" data-fy="city">🔥 Emberhold City</button><button type="button" class="fy-btn fy-btn--alt" data-fy="clash">⚔️ Icefield Clash</button></div>
           <button type="button" class="fy-btn fy-btn--danger" data-fy="reset">Reset progress</button>
           <p class="fy-help"><b>How to play:</b> walk to a frozen fish to saw it free. The harpoon hauls it through the grill and slicer; customers buy the steaks. Grab the cash, then step on pads to upgrade and expand.</p>
         </div>
       </div>
-      <div class="fy-offline" data-fy="offline" hidden><div class="fy-panel"><h2>Welcome back!</h2><p data-fy="offlineText"></p><button type="button" class="fy-btn fy-btn--go" data-fy="offlineOk">Collect</button></div></div>`;
+      <div class="fy-offline" data-fy="offline" hidden><div class="fy-panel"><h2>Welcome back!</h2><p data-fy="offlineText"></p><button type="button" class="fy-btn fy-btn--go" data-fy="offlineOk">Collect</button></div></div>
+      <div class="fy-offline" data-fy="ask" role="dialog" aria-modal="true" aria-label="Play statistics" hidden><div class="fy-panel"><h2>Help improve Emberhold?</h2><p class="fy-stats">Share anonymous play statistics: which upgrades get bought and how far the lakes go. No name, no advertising ID. You can turn it off any time in the menu.</p><div class="fy-row"><button type="button" class="fy-btn" data-fy="askNo">No thanks</button><button type="button" class="fy-btn fy-btn--go" data-fy="askYes">Share</button></div></div></div>`;
     mount.appendChild(ui);
     const q = s => ui.querySelector(`[data-fy="${s}"]`);
+    const FA = globalThis.EmberholdAnalytics, faBtn = q('fa'), ask = q('ask');   // play statistics (see below)
     const canvas = ui.querySelector('canvas');
     const els = { cash: q('cash'), hint: q('hint'), toast: q('toast'), edge: q('edge'), joy: q('joy'), tip: q('tip'), modal: q('modal'),
       stats: q('stats'), sound: q('sound'), offline: q('offline'), offlineText: q('offlineText'), cashBox: ui.querySelector('.fy-cash'), fallback: ui.querySelector('.fy-fallback') };
@@ -84,6 +87,7 @@
         sim, canvas, audio, quality, showObjective,
         onToast: toast, onOffline: onOffline,
         onEvent: e => {
+          track(e);
           if (e.type === 'prestige') { paused = true; els.fallback.hidden = true; win.setTimeout(() => win.location.reload(), 2400); return; }
           if (e.type === 'take' && ++pendingSupply >= 12) { pendingSupply -= 12; if (options.onSupply) options.onSupply({ food: 6 }); } },
       });
@@ -107,7 +111,7 @@
       els.offlineText.innerHTML = `Your fishery kept serving for <b>${mins} min</b> while you were away.<br>You earned <b class="fy-money">$${fmtCash(amount)}</b>.`;
       els.offline.hidden = false; paused = true;
     }
-    q('offlineOk').addEventListener('click', () => { els.offline.hidden = true; paused = false; audio.resume(); audio.play('coin'); });
+    q('offlineOk').addEventListener('click', () => { els.offline.hidden = true; paused = !q('ask').hidden; audio.resume(); audio.play('coin'); });
 
     // ---- input ----------------------------------------------------------------
     const joy = { id: null, ox: 0, oy: 0, x: 0, z: 0, active: false, dx: 0, dy: 0 };
@@ -180,7 +184,7 @@
     // ---- menu -----------------------------------------------------------------
     function toggleMenu(force) {
       const open = force === undefined ? els.modal.hidden : force;
-      els.modal.hidden = !open; paused = open || !els.offline.hidden;
+      els.modal.hidden = !open; paused = open || !els.offline.hidden || !q('ask').hidden;
       if (open) {
         const s = sim.S;
         els.stats.textContent = `${s.prestige ? `Lake #${s.prestige + 1} (steaks ×${Math.pow(Sim.LAKE_BONUS, s.prestige).toFixed(2).replace(/\.?0+$/, '')}) · ` : ''}Lines ${s.lines} · Helpers ${s.helpers} · Fish cut ${s.stats.cut} · Steaks sold ${s.stats.steaks}`;
@@ -207,6 +211,24 @@
       settings.gfx = settings.gfx === 'low' ? 'high' : 'low'; saveSettings(); sim.save();
       win.location.reload();                              // renderer settings apply on a fresh start
     });
+    // ---- play statistics (Android with the player's yes only; see js/analytics.js) ----
+    const faLabel = () => { faBtn.textContent = `Play statistics: ${FA.state() === 'yes' ? 'on' : 'off'}`; };
+    if (FA && FA.state() !== 'none') { faBtn.hidden = false; faLabel(); }
+    faBtn.addEventListener('click', () => { FA.set(FA.state() !== 'yes'); faLabel(); audio.play('click'); });
+    function answer(yes) { ask.hidden = true; FA.set(yes); faLabel(); paused = !els.modal.hidden || !els.offline.hidden; audio.play('click'); }
+    q('askYes').addEventListener('click', () => answer(true));
+    q('askNo').addEventListener('click', () => answer(false));
+    function track(e) {
+      if (!FA) return;
+      const t = e.type;
+      if (t === 'padDone' && e.pad) {
+        FA.log('upgrade', { kind: e.pad.type, level: e.pad.level, lake: sim.S.prestige + 1 });
+        // ask once, at the calm moment right after the first upgrade (never over a menu)
+        if (FA.state() === 'ask' && els.modal.hidden && els.offline.hidden && e.pad.type !== 'lake') { ask.hidden = false; paused = true; }
+      } else if (t === 'lineBuilt') FA.log('line_built', { lines: sim.S.lines });
+      else if (t === 'prestige') FA.log('new_lake', { lake: e.level + 1 });
+      else if (t === 'pay') FA.logOnce('first_sale');
+    }
     q('city').addEventListener('click', () => { toggleMenu(false); if (options.onMode) options.onMode('city'); });
     q('clash').addEventListener('click', () => { toggleMenu(false); if (options.onMode) options.onMode('clash'); });
     let resetArmed = 0;
@@ -318,7 +340,7 @@
     const api = {
       sim, view, audio, ui,
       show() {
-        ui.hidden = false; active = true; last = 0; paused = !els.modal.hidden || !els.offline.hidden;
+        ui.hidden = false; active = true; last = 0; paused = !els.modal.hidden || !els.offline.hidden || !q('ask').hidden;
         if (leftAt) {                                   // back from the City / Clash: the line kept serving (at the offline rate)
           const away = (Date.now() - leftAt) / 1000; leftAt = 0;
           if (away > 30) sim.applyOffline(away);
