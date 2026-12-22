@@ -63,13 +63,13 @@
 
   // ------------------------------------------------------------- fish tiers
   const TIERS = Object.freeze([
-    { id: 'char', name: 'Arctic Char', min: 25, max: 55, len: 3.8, minWinch: 1, body: 'slim' },
-    { id: 'trout', name: 'Glacier Trout', min: 80, max: 120, len: 5.0, minWinch: 1, body: 'tuna' },
-    { id: 'tuna', name: 'Frost Tuna', min: 160, max: 260, len: 6.4, minWinch: 2, body: 'tuna' },
-    { id: 'jaw', name: 'Frostjaw', min: 400, max: 600, len: 8.2, minWinch: 4, body: 'giant' },
-    { id: 'leviathan', name: 'Leviathan', min: 950, max: 1500, len: 10, minWinch: 6, body: 'giant' },
-    { id: 'whale', name: 'Glacier Whale', min: 2400, max: 3800, len: 12, minWinch: 8, body: 'giant' },
-    { id: 'abyss', name: 'Abyss King', min: 7000, max: 10000, len: 14, minWinch: 11, body: 'giant' },
+    { id: 'char', name: 'Arctic Char', min: 25, max: 55, len: 3.8, minWinch: 1, body: 'slim', first: 10 },
+    { id: 'trout', name: 'Glacier Trout', min: 80, max: 120, len: 5.0, minWinch: 1, body: 'tuna', first: 15 },
+    { id: 'tuna', name: 'Frost Tuna', min: 160, max: 260, len: 6.4, minWinch: 2, body: 'tuna', first: 30 },
+    { id: 'jaw', name: 'Frostjaw', min: 400, max: 600, len: 8.2, minWinch: 4, body: 'giant', first: 150 },
+    { id: 'leviathan', name: 'Leviathan', min: 950, max: 1500, len: 10, minWinch: 6, body: 'giant', first: 900 },
+    { id: 'whale', name: 'Glacier Whale', min: 2400, max: 3800, len: 12, minWinch: 8, body: 'giant', first: 5000 },
+    { id: 'abyss', name: 'Abyss King', min: 7000, max: 10000, len: 14, minWinch: 11, body: 'giant', first: 40000 },
   ]);
   const WINCH_CAP = [0, 140, 270, 480, 760, 1150, 1700, 2500, 3800, 5600, 8200, 11000, 15000];
   const PRICE = [0, 2, 3, 4, 5, 7, 9, 12, 16, 21, 28, 37, 49, 65];
@@ -91,11 +91,11 @@
     price: { name: 'Steak price', max: 12, costs: ladder(45, 2.55, 11) },
     boots: { name: 'Boots', max: 5, costs: [80, 400, 2000, 10000] },
     magnet: { name: 'Cash magnet', max: 4, costs: [100, 700, 5000] },
-    helper: { name: 'Hire cutter', max: 4, costs: [180, 2000, 20000] },
+    helper: { name: 'Hire cutter', max: 4, costs: [90, 1500, 15000] },
     line: { name: 'New line', max: MAX_LINES, costs: [60, 600, 8000] },
     lake: { name: 'New lake', max: Infinity, costs: [] },        // prestige: cost grows with every lake (see padCost)
   });
-  const LAKE_BASE = 1e6, LAKE_GROWTH = 3, LAKE_BONUS = 1.5;
+  const LAKE_BASE = 6e5, LAKE_GROWTH = 3, LAKE_BONUS = 2;
   const lakeCost = s => LAKE_BASE * Math.pow(LAKE_GROWTH, s.prestige || 0);
   // Pads sit in a tidy row on the yard's south apron; `line` pads sit at the
   // rope boundary of the next plot instead.
@@ -113,9 +113,46 @@
     price: s => s.earned >= 110 || s.stats.pads >= 3,
     boots: s => s.earned >= 260,
     magnet: s => s.earned >= 420 || s.lines >= 2,
-    helper: s => s.earned >= 600,
+    helper: s => s.lines >= 2 && s.earned >= 200,
     lake: s => s.lines >= MAX_LINES && s.levels.winch >= 8,
   };
+
+  // ------------------------------------------------------------------ goals
+  // One small goal is always on screen and pays cash. `n` counts the lifetime total, or, for the endless
+  // goals after the list, what happened since the goal began (`base`).
+  const GOALS = Object.freeze([
+    ['cut', 1, 10], ['sold', 10, 10], ['pads', 2, 15], ['lines', 2, 30], ['cut', 8, 30], ['helpers', 1, 60],
+    ['pads', 10, 80], ['weigh', 200, 100], ['sold', 300, 120], ['weigh', 450, 250], ['lines', 3, 400], ['cut', 40, 500],
+    ['pads', 24, 900], ['weigh', 1000, 1800], ['helpers', 2, 2500], ['sold', 4000, 4000], ['lines', 4, 7000],
+    ['weigh', 2500, 12000], ['pads', 40, 20000], ['helpers', 3, 30000], ['weigh', 7000, 60000], ['lakes', 1, 2000],
+  ].map(([k, n, pay]) => Object.freeze({ k, n, pay })));
+  const GOAL_KINDS = ['cut', 'sold', 'pads', 'lines', 'helpers', 'weigh', 'lakes', 'earn'];
+  const count = n => Math.round(n).toLocaleString('en-US');
+  const GOAL_TEXT = {
+    cut: n => (n === 1 ? 'Saw a fish free' : `Saw ${count(n)} fish free`),
+    sold: n => `Sell ${count(n)} steaks`,
+    pads: n => `Buy ${count(n)} upgrades`,
+    lines: n => `Open line ${n}`,
+    helpers: n => (n === 1 ? 'Hire a cutter' : `Hire ${n} cutters`),
+    weigh: n => `Land a fish over ${count(n)} lb`,
+    lakes: () => 'Move to a new lake',
+    earn: n => `Earn $${count(n)}`,
+  };
+  const goalText = g => GOAL_TEXT[g.k](g.n);
+  function tidy(v) { const mag = Math.pow(10, Math.max(0, Math.floor(Math.log10(Math.max(1, v))) - 1)); return Math.round(v / mag) * mag; }
+
+  // ------------------------------------------------------------- fish book
+  // Every species earns up to three stars; each star makes every steak worth a little more, on every lake.
+  const STAR_AT = [1, 10, 40], STAR_BONUS = 0.05;
+  const stars = e => (e ? STAR_AT.filter(n => e.n >= n).length : 0);
+  const bookStars = s => TIERS.reduce((n, t) => n + stars(s.book && s.book[t.id]), 0);
+  const bookBonus = s => 1 + STAR_BONUS * bookStars(s);
+
+  // ------------------------------------------------------- away and daily gift
+  // The crew works on for up to 8 hours: 40% of the usual pace at first, then a slow trickle,
+  // so a night away is worth coming back for without skipping half the game.
+  const AWAY_MAX = 8 * 3600;
+  function awaySeconds(t) { t = clamp(t, 0, AWAY_MAX); return Math.min(t, 1500) * 0.4 + Math.max(0, t - 1500) * 0.05; }
 
   // ---------------------------------------------------------- derived stats
   const D = {
@@ -136,8 +173,9 @@
     return {
       v: 1, cash: 0, earned: 0, lines: 1, helpers: 0, prestige: 0,
       levels: { winch: 1, slicer: 1, saw: 1, price: 1, boots: 1, magnet: 1 },
-      stats: { cut: 0, steaks: 0, served: 0, pads: 0, spent: 0, playTime: 0 },
-      starter: true, income: 0, savedAt: 0, carry: [],
+      stats: { cut: 0, steaks: 0, sold: 0, served: 0, pads: 0, spent: 0, playTime: 0 },
+      starter: true, income: 0, savedAt: 0, carry: [], paid: {},
+      goal: null, book: {}, gift: { day: 0, n: 0 },
     };
   }
   function sanitize(raw) {
@@ -157,6 +195,15 @@
     if (Array.isArray(raw.carry)) s.carry = raw.carry.slice(0, MAX_LINES).map(c => ({
       pile: n(c && c.pile, 0, 120, 0), cash: n(c && c.cash, 0, 1e9, 0),
     }));
+    if (raw.stats && raw.stats.sold === undefined) s.stats.sold = s.stats.steaks;       // saves from before 1.2
+    for (const k of Object.keys(UPGRADES)) { const v = n(raw.paid && raw.paid[k], 0, 1e12, 0); if (v) s.paid[k] = v; }
+    for (const t of TIERS) {
+      const e = raw.book && raw.book[t.id], c = n(e && e.n, 0, 1e9, 0);
+      if (c) s.book[t.id] = { n: c, best: n(e.best, t.min, t.max, t.min) };
+    }
+    s.gift = { day: n(raw.gift && raw.gift.day, 0, 1e6, 0), n: n(raw.gift && raw.gift.n, 0, 1e6, 0) };
+    const g = raw.goal;
+    if (g && GOAL_KINDS.includes(g.k)) s.goal = { i: n(g.i, 0, 1e6, 0), k: g.k, n: n(g.n, 1, 1e13, 1), base: n(g.base, 0, 1e13, 0), pay: n(g.pay, 0, 1e12, 0) };
     return s;
   }
 
@@ -249,12 +296,13 @@
         const revealed = (p && p.revealed) || REVEAL[type](S);
         if (!revealed) continue;
         if (p && p.cost === cost) { out.push(p); shown++; continue; }
+        const kept = S.paid && S.paid[type]; if (kept) delete S.paid[type];      // money already in the pad when the game was closed
         const slot = type === 'line'
           ? [-6.0, lineZ(S.lines - 1) - Z.plotHalf + 1.9]
           : PAD_SLOT[type];
-        p = { id: sim.nextId++, type, x: slot[0], z: slot[1], w: 2.1, cost, paid: 0, revealed: true,
+        p = { id: sim.nextId++, type, x: slot[0], z: slot[1], w: 2.1, cost, paid: Math.min(kept || 0, cost - 1), revealed: true,
           level: type === 'lake' ? S.prestige + 2 : type === 'helper' ? S.helpers + 1 : type === 'line' ? S.lines + 1 : S.levels[type] + 1,
-          acc: 0, born: sim.t,
+          acc: 0, dwell: 0, born: sim.t,
           // a fresh pad (the next level of one just bought) stays inert until the player steps off it
           armed: !(Math.abs(sim.player.x - slot[0]) <= 1.15 && Math.abs(sim.player.z - slot[1]) <= 1.15) };
         out.push(p); shown++;
@@ -382,6 +430,7 @@
           f.state = 'belt'; f.line = L.k; f.headX = hx; L.belt.push(f);
           w.state = 'retract'; w.t = 0; w.fish = null;
           emit('landed', { line: L.k, fish: f });
+          logCatch(f);
           return;
         }
         if (!(blocked && dist < 1.6)) {
@@ -461,6 +510,47 @@
       L.cash.flights = kc;
     }
 
+    // ---- fish book ------------------------------------------------------------
+    function logCatch(f) {
+      const e = S.book[f.tier] || (S.book[f.tier] = { n: 0, best: 0 }), before = stars(e);
+      e.n++; e.best = Math.max(e.best, f.weight);
+      if (e.n === 1) {
+        const pay = (TIERS.find(t => t.id === f.tier) || {}).first || 0;
+        S.cash += pay; S.earned += pay;
+        emit('species', { fish: f, pay });
+      } else if (stars(e) > before) emit('star', { fish: f, stars: stars(e), bonus: bookBonus(S) });
+    }
+
+    // ---- goals ------------------------------------------------------------------
+    function goalValue(k) {
+      if (k === 'lines') return S.lines;
+      if (k === 'helpers') return S.helpers;
+      if (k === 'lakes') return S.prestige;
+      if (k === 'earn') return S.earned;
+      if (k === 'weigh') return Object.values(S.book).reduce((m, e) => Math.max(m, e.best), 0);
+      return S.stats[k];
+    }
+    function makeGoal(i) {
+      if (i < GOALS.length) return Object.assign({ i, base: 0 }, GOALS[i]);
+      const k = ['cut', 'sold', 'earn', 'pads'][(i - GOALS.length) % 4];
+      const n = k === 'cut' ? 10 + 4 * (S.lines + S.helpers) : k === 'sold' ? tidy(40 * crowdMult(S) * S.lines) : k === 'earn' ? tidy(Math.max(200, S.income * 75)) : 3;
+      return { i, k, n, base: goalValue(k), pay: tidy(Math.max(50, S.income * 30)) };
+    }
+    const goalProgress = g => clamp(goalValue(g.k) - g.base, 0, g.n);
+    function updateGoal(h) {
+      if (!S.goal) {                                  // a new game, or a save from before goals: skip what is already done
+        let i = 0; while (i < GOALS.length && goalValue(GOALS[i].k) >= GOALS[i].n) i++;
+        S.goal = makeGoal(i);
+      }
+      sim.goalRest = Math.max(0, (sim.goalRest || 0) - h);
+      if (sim.goalRest > 0 || goalProgress(S.goal) < S.goal.n) return;
+      const g = S.goal;
+      S.cash += g.pay; S.earned += g.pay;
+      S.goal = makeGoal(g.i + 1);
+      sim.goalRest = 1.6;                             // let the player enjoy it before the next one can finish
+      emit('goalDone', { goal: Object.assign({ text: goalText(g) }, g) });
+    }
+
     // ---- customers ----------------------------------------------------------
     const COLS = [0, -1, 1, -2, 2];              // a wide crowd: five abreast, the front row is served together
     const NC = COLS.length;
@@ -508,7 +598,8 @@
           if (c.got < c.need && c.take <= 0 && L.pile.count > 0) {
             c.take = 0.2 / Math.min(3, Math.sqrt(crowdMult(S)));
             L.pile.count--; c.got++;
-            const price = D.price(S);
+            const exact = D.price(S) * bookBonus(S) + (sim.cents || 0), price = Math.floor(exact);
+            sim.cents = exact - price; S.stats.sold++;
             L.cash.flights.push({ t: 0, dur: 0.5, amount: price, fx: c.x, fz: c.z });
             emit('take', { line: L.k, customer: c });
             emit('pay', { line: L.k, customer: c, amount: price });
@@ -683,16 +774,20 @@
       for (const pad of sim.pads) {
         const inside = Math.abs(p.x - pad.x) <= pad.w / 2 + 0.1 && Math.abs(p.z - pad.z) <= pad.w / 2 + 0.1;
         pad.active = inside && pad.armed;
-        if (!inside) { pad.acc = 0; pad.armed = true; continue; }
+        if (!inside) { pad.acc = 0; pad.dwell = 0; pad.armed = true; continue; }
         if (!pad.armed) continue;
+        // money only leaves the wallet once the player stops on the pad, never while running across it
+        if (sim.player.speed < 2.6) pad.dwell += h;
+        if (pad.dwell < (pad.type === 'lake' ? 0.8 : 0.2)) continue;
         const remaining = pad.cost - pad.paid;
         if (remaining <= 0) continue;
-        if (S.cash <= 0) {
+        // the lake pad takes the whole price at once or nothing: it lies on the way to the till and must not eat savings
+        if (S.cash <= 0 || (pad.type === 'lake' && S.cash < remaining && !pad.filling)) {
           pad.broke = (pad.broke || 0) + h;
           if (pad.broke > 0.45 && sim.t - (pad.brokeNote || -9) > 3) { pad.brokeNote = sim.t; emit('padBroke', { pad }); }
           continue;
         }
-        pad.broke = 0;
+        pad.broke = 0; pad.filling = true;
         // the lake pad is a big decision: it fills over ~4 s so nobody resets by walking across it
         pad.acc += (pad.type === 'lake' ? pad.cost * 0.25 : Math.max(20, pad.cost * 1.1)) * h;
         const take = Math.min(remaining, S.cash, Math.floor(pad.acc));
@@ -707,10 +802,12 @@
       S.stats.pads++;
       const t = pad.type;
       if (t === 'lake') {
-        // Prestige: move to a fresh, richer lake. Everything resets except stats; steaks sell for 1.5× more per lake.
+        // Prestige: move to a fresh, richer lake. The yard starts over; steaks sell for twice as much per lake. Boots, magnet, goals and the fish book stay.
         S.prestige++;
-        const keep = { prestige: S.prestige, stats: S.stats, savedAt: S.savedAt };
+        const own = { boots: S.levels.boots, magnet: S.levels.magnet };                 // what the player wears comes along
+        const keep = { prestige: S.prestige, stats: S.stats, savedAt: S.savedAt, goal: S.goal, book: S.book, gift: S.gift };
         Object.assign(S, freshState(), keep, { starter: true, carry: [] });
+        Object.assign(S.levels, own);
         // the new lake starts with a single line (the page reloads to rebuild the 3D world)
         sim.lines.length = 0; sim.customers.length = 0; sim.helpers.length = 0;
         sim.fish = sim.fish.filter(f => f.state === 'frozen');
@@ -737,7 +834,7 @@
     function objective() {
       let afford = null;
       for (const pad of sim.pads) if (S.cash >= pad.cost - pad.paid && S.cash > 0 && (!afford || pad.cost < afford.cost)) afford = pad;
-      if (afford) return { type: 'pad', x: afford.x, z: afford.z, pad: afford, text: 'Step on the pad to upgrade!' };
+      if (afford) return { type: 'pad', x: afford.x, z: afford.z, pad: afford, text: afford.type === 'lake' ? 'New lake: a fresh start, steaks sell for double!' : 'Step on the pad to upgrade!' };
       let bestCash = null;
       for (const L of sim.lines) if (L.cash.amount >= 4 && (!bestCash || L.cash.amount > bestCash.cash.amount)) bestCash = L;
       if (bestCash) return { type: 'cash', x: X.cash, z: bestCash.z0 + Z.cash, text: 'Collect the cash!' };
@@ -758,14 +855,32 @@
       S.savedAt = Date.now();
       // what is waiting on the serving plates and cash pads survives a reload too
       S.carry = sim.lines.map(L => ({ pile: L.pile.count, cash: L.cash.amount }));
+      S.paid = {}; for (const p of sim.pads) if (p.paid > 0) S.paid[p.type] = p.paid;
       try { storage.setItem(SAVE_KEY, JSON.stringify(S)); } catch (_) { /* quota */ }
     }
     function applyOffline(seconds) {
-      const away = clamp(seconds, 0, 7200);
+      const away = clamp(seconds, 0, AWAY_MAX);
       if (away < 30 || S.income <= 0.05) return 0;
-      const gain = Math.floor(S.income * away * 0.4);
+      const gain = Math.floor(S.income * awaySeconds(away));
       if (gain > 0) { S.cash += gain; S.earned += gain; sim.offlineGain = gain; emit('offline', { amount: gain, seconds: away }); }
       return gain;
+    }
+    /** What the daily gift is worth on visit day `n` (2 = the first time the player comes back). */
+    function giftWorth(n) { return tidy(Math.max(50 * n, S.income * 60 * (1 + Math.min(n, 7)))); }
+    /** Call with the local calendar day number. Returns {n, amount} once per new day, else null.
+     *  Days may be skipped without losing the count. */
+    function dailyGift(day) {
+      const g = S.gift;
+      if (g.day > day + 1) g.day = day;               // the phone's clock was once set ahead
+      if (!(day > g.day)) return null;
+      const first = g.day === 0 && S.stats.pads === 0;
+      g.day = day; g.n++;
+      if (first) { save(); return null; }              // the very first launch: the gift starts tomorrow
+      if (g.n < 2) g.n = 2;
+      const amount = giftWorth(g.n);
+      S.cash += amount; S.earned += amount;
+      save();
+      return { n: g.n, amount };
     }
 
     // ---- main step ---------------------------------------------------------------------
@@ -780,6 +895,7 @@
       }
       updateLeavers(h);
       updatePads(h);
+      updateGoal(h);
       // keep the lake stocked (a new catch freezes in a couple of seconds after one is freed)
       sim.spawnTimer -= h;
       if (sim.spawnTimer <= 0) {
@@ -825,7 +941,7 @@
     sim.refreshPads = refreshPads;
 
     Object.assign(sim, {
-      update, objective, save, applyOffline, padCost, cashRect, distToFish, fishHead,
+      update, objective, save, applyOffline, dailyGift, giftWorth, goalProgress, padCost, cashRect, distToFish, fishHead,
       drainEvents() { const e = sim.events; sim.events = []; return e; },
       /** Erase the saved game for good: later save() calls (pagehide, autosave) become no-ops. */
       reset() {
@@ -840,7 +956,7 @@
   }
 
   return {
-    create, SAVE_KEY, lakeCost, LAKE_BONUS, X, Z, LINE_DZ, MAX_LINES, LAKE, TIERS, UPGRADES, PRICE, WINCH_CAP, PAD_SLOT, PLAYER_R,
+    create, SAVE_KEY, lakeCost, LAKE_BONUS, GOALS, goalText, STAR_AT, STAR_BONUS, stars, bookStars, bookBonus, awaySeconds, AWAY_MAX, X, Z, LINE_DZ, MAX_LINES, LAKE, TIERS, UPGRADES, PRICE, WINCH_CAP, PAD_SLOT, PLAYER_R,
     lineZ, angleDiff, mulberry32, sanitize, freshState, derived: D,
     __test: { sanitize, freshState },
   };

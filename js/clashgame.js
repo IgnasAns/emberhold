@@ -376,12 +376,14 @@
     }
     root.addEventListener('click', onClick);
     root.addEventListener('keydown', onKey);
-    initThree(); renderUi();
+    renderUi();
 
+    let built = false;                 // the 3D battlefield is built on the first visit, not at app start
     function show() {
       if (state.destroyed) throw new Error('EmberholdClash instance was destroyed');
       if (state.visible) return;
       root.hidden = false; state.visible = true;
+      if (!built) { built = true; initThree(); renderUi(); }
       resize(); lastFrame = 0; animation = requestAnimationFrame(frame);
     }
     function hide() {

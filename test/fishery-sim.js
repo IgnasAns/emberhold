@@ -160,6 +160,9 @@ function run(seconds, seed, opts = {}) {
   const g = sim.applyOffline(1000);
   assert.equal(g, Math.floor(5 * 1000 * 0.4));
   assert.equal(sim.applyOffline(5), 0, 'short absences earn nothing');
+  const night = sim.applyOffline(8 * 3600), week = sim.applyOffline(7 * 86400);
+  assert.ok(night > sim.applyOffline(7200), 'a night away pays more than two hours');
+  assert.equal(night, week, 'capped at 8 hours');
 }
 
 {
@@ -263,9 +266,72 @@ function run(seconds, seed, opts = {}) {
   const fresh = Sim.create({ seed: 14, storage });
   assert.equal(fresh.S.prestige, 1, 'prestige is saved');
   assert.equal(fresh.lines.length, 1);
-  assert.equal(Sim.derived.price(fresh.S), Math.round(2 * 1.5), 'steaks sell for 1.5x on lake #2');
+  assert.equal(Sim.derived.price(fresh.S), 2 * Sim.LAKE_BONUS, 'steaks sell for double on lake #2');
   assert.ok(priceBefore > 0);
   assert.ok(Sim.lakeCost({ prestige: 1 }) > Sim.lakeCost({ prestige: 0 }), 'each lake costs more');
+}
+
+{
+  // the lake pad lies on the way to the till: without the whole price it must not touch the savings
+  const sim = Sim.create({ seed: 15, state: { lines: 4, levels: { winch: 8 }, cash: 5000, earned: 9e6, goal: { i: 90, k: 'earn', n: 1e12, base: 0, pay: 1 } } });
+  sim.refreshPads(); sim.fish.length = 0;
+  const pad = sim.pads.find(p => p.type === 'lake');
+  sim.player.x = pad.x; sim.player.z = pad.z;
+  for (let i = 0; i < 30 * 5; i++) { sim.update(1 / 30, { x: 0, z: 0 }); sim.fish.length = 0; }
+  assert.equal(pad.paid, 0); assert.ok(sim.S.cash >= 5000, 'savings untouched');
+  assert.equal(sim.S.prestige, 0);
+}
+{
+  // running across a pad costs nothing
+  const sim = Sim.create({ seed: 16 });
+  sim.fish.length = 0;
+  const pad = sim.pads.find(p => p.type === 'winch');
+  sim.S.cash = 500; sim.player.x = pad.x - 3; sim.player.z = pad.z;
+  for (let i = 0; i < 30 && sim.player.x < pad.x + 2.5; i++) sim.update(1 / 30, { x: 1, z: 0 });
+  assert.ok(sim.player.x > pad.x, 'crossed the pad'); assert.equal(pad.paid, 0, 'nothing paid while running over it');
+}
+{
+  // money already in a pad survives closing the game
+  const storage = memory(), a = Sim.create({ seed: 17, storage });
+  a.pads.find(p => p.type === 'winch').paid = 12; a.save();
+  assert.equal(Sim.create({ seed: 17, storage }).pads.find(p => p.type === 'winch').paid, 12);
+}
+{
+  // goals: always one, paid automatically, kept in the save; old saves skip what they already did
+  const { sim } = run(400, 9);
+  assert.ok(sim.S.goal.i >= 6, 'goals move on, at ' + sim.S.goal.i);
+  const storage = memory();
+  storage.setItem(Sim.SAVE_KEY, JSON.stringify({ v: 1, lines: 3, helpers: 1, cash: 100, earned: 9000, stats: { cut: 60, steaks: 900, pads: 26 } }));
+  const old = Sim.create({ seed: 1, storage });
+  old.update(1 / 30, { x: 0, z: 0 });
+  assert.ok(old.S.goal.n > 0 && Sim.goalText(old.S.goal), 'an old save gets a goal');
+  assert.equal(old.S.stats.sold, 900, 'steaks sold carried over');
+  assert.equal(old.S.lines, 3); assert.equal(old.S.cash, 100, 'nothing is lost');
+  for (let i = 0; i < Sim.GOALS.length; i++) assert.ok(Sim.goalText(Sim.GOALS[i]).length > 5);
+  storage.setItem(Sim.SAVE_KEY, JSON.stringify({ goal: { k: '__proto__', n: 'x' }, book: { char: { n: -4, best: 'q' }, junk: 1 }, gift: { day: 'a', n: -1 }, paid: { winch: 1e99 } }));
+  const bad = Sim.create({ seed: 1, storage });
+  bad.update(1 / 30, { x: 0, z: 0 });
+  assert.ok(bad.S.goal.n > 0); assert.deepEqual(bad.S.book, {}); assert.equal(bad.S.gift.n, 0);
+}
+{
+  // fish book: stars raise the steak price; book and goals move along to the next lake
+  assert.equal(Sim.bookBonus({ book: {} }), 1);
+  assert.equal(Sim.bookStars({ book: { char: { n: 10, best: 50 }, trout: { n: 1, best: 100 } } }), 3);
+  const sim = Sim.create({ seed: 18, state: { lines: 4, levels: { winch: 8, boots: 3 }, cash: 5e6, earned: 9e6, book: { char: { n: 12, best: 50 } } } });
+  sim.refreshPads(); sim.fish.length = 0;
+  const pad = sim.pads.find(p => p.type === 'lake'); sim.player.x = pad.x; sim.player.z = pad.z;
+  for (let i = 0; i < 30 * 7; i++) sim.update(1 / 30, { x: 0, z: 0 });
+  assert.equal(sim.S.prestige, 1); assert.equal(sim.S.book.char.n, 12); assert.equal(sim.S.levels.boots, 3);
+}
+{
+  // daily gift: nothing on the very first day, once per new day after that, days may be skipped
+  const sim = Sim.create({ seed: 19 });
+  assert.equal(sim.dailyGift(100), null); assert.equal(sim.dailyGift(100), null);
+  const two = sim.dailyGift(101); assert.equal(two.n, 2); assert.ok(two.amount > 0 && sim.S.cash === two.amount);
+  assert.equal(sim.dailyGift(101), null);
+  assert.equal(sim.dailyGift(105).n, 3);
+  assert.equal(sim.dailyGift(50), null); assert.ok(sim.dailyGift(51), 'a clock set back does not lock the gift');
+  assert.ok(Sim.create({ seed: 1, state: { stats: { pads: 9 } } }).dailyGift(7).amount > 0, 'players from before gifts get one at once');
 }
 
 console.log('FISHERY SIM OK');

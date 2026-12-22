@@ -6,13 +6,13 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { startServer } from './serve.mjs';
+import { startServer, findChrome } from './serve.mjs';
 
 const args = Object.fromEntries(process.argv.slice(2).map(a => { const m = /^--([a-z]+)=(.*)$/.exec(a); return m ? [m[1], m[2]] : [a.replace(/^--/, ''), true]; }));
 const W = Number(args.w) || 1920, H = Number(args.h) || 1080;
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const outDir = path.resolve(root, args.out || 'play-store/screenshots');
-const chromePath = process.env.CHROME || 'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe';
+const chromePath = findChrome();
 const local = await startServer(0);
 const port = 9600 + Math.floor(Math.random() * 150);
 const profile = fs.mkdtempSync(path.join(os.tmpdir(), 'emberhold-shots-'));

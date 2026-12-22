@@ -1,0 +1,21 @@
+[
+  {
+    "id": 1000,
+    "description": "First minute on a real phone: start, run to the first fish, saw it, stand still. Memory use goes to logcat (tag EMBMEM).",
+    "crawlStage": "crawl",
+    "contextDescriptor": { "condition": "app_under_test_shown" },
+    "actions": [
+      { "eventType": "WAIT", "delayTime": 20000 },
+      { "eventType": "ADB_SHELL_COMMAND", "replacementText": "dumpsys meminfo -s com.ianskaitis.lumen | log -t EMBMEM" },
+      { "eventType": "ADB_SHELL_COMMAND", "replacementText": "input swipe 800 300 640 460 1900" },
+      { "eventType": "WAIT", "delayTime": 15000 },
+      { "eventType": "ADB_SHELL_COMMAND", "replacementText": "input swipe 640 460 800 300 3500" },
+      { "eventType": "WAIT", "delayTime": 5000 },
+      { "eventType": "ADB_SHELL_COMMAND", "replacementText": "input swipe 640 300 800 460 1500" },
+      { "eventType": "WAIT", "delayTime": 15000 },
+      { "eventType": "ADB_SHELL_COMMAND", "replacementText": "dumpsys meminfo -s com.ianskaitis.lumen | log -t EMBMEM" },
+      { "eventType": "WAIT", "delayTime": 2000 },
+      { "eventType": "TERMINATE_CRAWL" }
+    ]
+  }
+]

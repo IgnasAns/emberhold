@@ -6,13 +6,13 @@ import { spawn } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { startServer } from './serve.mjs';
+import { startServer, findChrome } from './serve.mjs';
 
 const minutes = Number(process.argv.find(a => /^\d+(\.\d+)?$/.test(a))) || 10;
 const shots = process.argv.includes('--shots');
 const root = path.resolve(path.dirname(new URL(import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, '$1')), '..');
 const outDir = path.join(root, 'play-store', 'qa');
-const chromePath = process.env.CHROME || 'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe';
+const chromePath = findChrome();
 const local = await startServer(0);
 const port = 9800 + Math.floor(Math.random() * 150);
 const profile = fs.mkdtempSync(path.join(os.tmpdir(), 'emberhold-qa-'));

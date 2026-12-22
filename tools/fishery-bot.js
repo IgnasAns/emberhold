@@ -34,5 +34,19 @@
       return { x: mx, z: mz };
     };
   }
-  return { makeBot };
+  /** The same player, but a person: needs a moment to react to every new target, wanders a little and
+   *  runs at less than full stick. Used for first-session timing. */
+  function makeHuman(Sim, seed) {
+    const bot = makeBot(Sim), rnd = Sim.mulberry32(seed === undefined ? 7 : seed);
+    let key = '', hold = 0, drift = 0, driftT = 0;
+    return function humanMove(sim, dt) {
+      const o = sim.objective(), k = o.type + (o.pad ? o.pad.id : o.fish ? o.fish.id : '');
+      if (k !== key) { key = k; hold = 0.35 + rnd() * 0.65; }
+      if (hold > 0) { hold -= dt; return { x: 0, z: 0 }; }
+      if ((driftT -= dt) <= 0) { driftT = 0.5 + rnd(); drift = (rnd() - 0.5) * 0.5; }
+      const m = bot(sim, dt), c = Math.cos(drift), s = Math.sin(drift);
+      return { x: (m.x * c - m.z * s) * 0.92, z: (m.x * s + m.z * c) * 0.92 };
+    };
+  }
+  return { makeBot, makeHuman };
 });

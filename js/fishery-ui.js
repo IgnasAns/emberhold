@@ -20,14 +20,24 @@
   }
   const CASH_SVG = `<svg viewBox="0 0 128 128" aria-hidden="true"><g transform="translate(70 80) rotate(8)"><rect x="-52" y="-30" width="104" height="60" rx="10" fill="#27b83a" stroke="#0e7a20" stroke-width="5"/><circle r="21" fill="#8df08a"/><text y="12" text-anchor="middle" font-family="Arial Black,Arial" font-weight="900" font-size="34" fill="#1b8a2c">$</text><circle cx="-38" r="4.5" fill="#c9ffbf"/><circle cx="38" r="4.5" fill="#c9ffbf"/></g><g transform="translate(58 62) rotate(-8)"><rect x="-52" y="-30" width="104" height="60" rx="10" fill="#3fd24a" stroke="#0e7a20" stroke-width="5"/><circle r="21" fill="#a6f7a0"/><text y="12" text-anchor="middle" font-family="Arial Black,Arial" font-weight="900" font-size="34" fill="#1b8a2c">$</text><circle cx="-38" r="4.5" fill="#d8ffd0"/><circle cx="38" r="4.5" fill="#d8ffd0"/></g></svg>`;
 
+  const FISH_SVG = '<svg viewBox="0 0 64 40" aria-hidden="true"><path d="M4 21C12 7 32 3 46 16L60 7Q55 20 60 33L46 25C32 37 12 34 4 21Z"/><circle cx="15" cy="18" r="2.6" fill="#fff"/></svg>';
+  function fmtTime(seconds) {
+    const m = Math.max(1, Math.round(seconds / 60)), h = Math.floor(m / 60);
+    return h ? `${h} h${m % 60 ? ` ${m % 60} min` : ''}` : `${m} min`;
+  }
+  /** The player's own calendar day as a number, for the daily gift. */
+  const today = () => Math.floor((Date.now() - new Date().getTimezoneOffset() * 60000) / 864e5);
+
   function create(options) {
     if (!options || !options.mount || typeof options.mount.appendChild !== 'function') throw new TypeError('EmberholdFishery.create requires a mount element');
     if (!T || !Sim || !View || !AudioApi) throw new Error('Fishery scripts are missing');
     const mount = options.mount, doc = mount.ownerDocument || document, win = doc.defaultView || window;
     const storage = options.storage || safeStorage(win);
-    let settings = { sound: true, music: true, gfx: 'high' };
+    let settings = { sound: true, music: true, gfx: 'auto' };
     try { Object.assign(settings, JSON.parse(storage.getItem(SETTINGS_KEY) || '{}')); } catch (_) { /* defaults */ }
     const saveSettings = () => { try { storage.setItem(SETTINGS_KEY, JSON.stringify(settings)); } catch (_) { /* ignore */ } };
+    // before 1.2 everyone had 'high' stored without choosing it, so only a picked value counts
+    const gfx = () => settings.pick || (settings.gfx === 'low' ? 'low' : 'auto');
     const audio = AudioApi.create({ enabled: settings.sound, music: settings.music });
     const sim = Sim.create({ storage, seed: (Date.now() ^ (Math.random() * 1e9)) >>> 0 });
     if (options.seedState) Object.assign(sim.S, options.seedState);
@@ -41,6 +51,8 @@
       <div class="fy-fallback" hidden></div>
       <button type="button" class="fy-menu" aria-label="Menu" data-fy="menu"><i></i><i></i><i></i></button>
       <div class="fy-cash" role="status" aria-live="off" aria-label="Cash"><span class="fy-cash-ico">${CASH_SVG}</span><b data-fy="cash">0</b></div>
+      <button type="button" class="fy-book" aria-label="Fish book" data-fy="book">${FISH_SVG}<b data-fy="bookN">0/7</b></button>
+      <div class="fy-goal" data-fy="goal" role="status" aria-live="off"><span data-fy="goalText"></span><b data-fy="goalPay"></b><i><u data-fy="goalBar"></u></i></div>
       <div class="fy-hint" data-fy="hint" aria-live="polite"></div>
       <div class="fy-toast" data-fy="toast" aria-live="polite"></div>
       <div class="fy-edge" data-fy="edge" hidden><span></span></div>
@@ -59,8 +71,9 @@
           <p class="fy-help"><b>How to play:</b> walk to a frozen fish to saw it free. The harpoon hauls it through the grill and slicer; customers buy the steaks. Grab the cash, then step on pads to upgrade and expand.</p>
         </div>
       </div>
-      <div class="fy-offline" data-fy="offline" hidden><div class="fy-panel"><h2>Welcome back!</h2><p data-fy="offlineText"></p><button type="button" class="fy-btn fy-btn--go" data-fy="offlineOk">Collect</button></div></div>
-      <div class="fy-offline" data-fy="ask" role="dialog" aria-modal="true" aria-label="Play statistics" hidden><div class="fy-panel"><h2>Help improve Emberhold?</h2><p class="fy-stats">Share anonymous play statistics: which upgrades get bought and how far the lakes go. No name, no advertising ID. You can turn it off any time in the menu.</p><div class="fy-row"><button type="button" class="fy-btn" data-fy="askNo">No thanks</button><button type="button" class="fy-btn fy-btn--go" data-fy="askYes">Share</button></div></div></div>`;
+      <div class="fy-offline" data-fy="offline" hidden><div class="fy-panel"><h2>Welcome back!</h2><p data-fy="offlineText"></p><p class="fy-gift" data-fy="giftText"></p><button type="button" class="fy-btn fy-btn--go" data-fy="offlineOk">Collect</button></div></div>
+      <div class="fy-modal" data-fy="album" role="dialog" aria-modal="true" aria-label="Fish book" hidden><div class="fy-panel fy-album"><h2>Fish book</h2><p class="fy-stats" data-fy="albumInfo"></p><ul data-fy="albumList"></ul><button type="button" class="fy-btn fy-btn--go" data-fy="albumOk">Back to the ice</button></div></div>
+      <div class="fy-ask" data-fy="ask" role="group" aria-label="Play statistics" hidden><b>Help improve Emberhold?</b><p>Share anonymous play statistics: which upgrades and goals get done and how far the lakes go. No name, no advertising ID. You can turn it off any time in the menu.</p><div class="fy-row"><button type="button" class="fy-btn" data-fy="askNo">No thanks</button><button type="button" class="fy-btn fy-btn--go" data-fy="askYes">Share</button></div></div>`;
     mount.appendChild(ui);
     const q = s => ui.querySelector(`[data-fy="${s}"]`);
     const FA = globalThis.EmberholdAnalytics, faBtn = q('fa'), ask = q('ask');   // play statistics (see below)
@@ -75,7 +88,9 @@
       pixelRatio: Math.min(dpr, coarse ? 1.6 : 2), shadowSize: coarse ? 1024 : 2048, softShadows: !coarse,
       aa: !coarse || dpr < 2, lowTex: coarse, snow: coarse ? 150 : 260,
     };
-    if (settings.gfx === 'low') Object.assign(quality, { pixelRatio: Math.min(dpr, 1), shadowSize: 1024, softShadows: false, aa: false, lowTex: true, snow: 90 });
+    const weak = gfx() === 'auto' && (settings.weak || (win.navigator.deviceMemory || 8) <= 2);     // cheap phone: start light instead of stuttering first
+    if (weak) Object.assign(quality, { pixelRatio: Math.min(dpr, 1.2), softShadows: false, aa: false, lowTex: true, snow: 90 });
+    if (gfx() === 'low') Object.assign(quality, { pixelRatio: Math.min(dpr, 1), shadowSize: 1024, softShadows: false, aa: false, lowTex: true, snow: 90 });
     if (options.quality) Object.assign(quality, options.quality);
     quality.maxRatio = quality.pixelRatio;
 
@@ -88,6 +103,9 @@
         onToast: toast, onOffline: onOffline,
         onEvent: e => {
           track(e);
+          if (e.type === 'goalDone') goalDone(e.goal);
+          else if (e.type === 'species') { newFish = true; toast(`New fish: ${e.fish.name}! +$${fmtCash(e.pay)}`, 'good'); audio.play('fanfare'); }
+          else if (e.type === 'star') { newFish = true; toast(`${e.fish.name}: ${e.stars} stars! All steaks +${Math.round((e.bonus - 1) * 100)}%`, 'good'); audio.play('upgrade'); }
           if (e.type === 'prestige') { paused = true; els.fallback.hidden = true; win.setTimeout(() => win.location.reload(), 2400); return; }
           if (e.type === 'take' && ++pendingSupply >= 12) { pendingSupply -= 12; if (options.onSupply) options.onSupply({ food: 6 }); } },
       });
@@ -102,16 +120,70 @@
     // ---- toasts / hints -------------------------------------------------------
     function toast(message, kind) {
       els.toast.textContent = message;
-      els.toast.className = 'fy-toast is-on' + (kind === 'warn' ? ' is-warn' : '');
+      els.toast.className = 'fy-toast is-on' + (kind === 'warn' ? ' is-warn' : kind === 'good' ? ' is-good' : '');
       win.clearTimeout(toastTimer);
       toastTimer = win.setTimeout(() => { els.toast.className = 'fy-toast'; }, 2600);
     }
     function onOffline(amount, seconds) {
-      const mins = Math.max(1, Math.round(seconds / 60));
-      els.offlineText.innerHTML = `Your fishery kept serving for <b>${mins} min</b> while you were away.<br>You earned <b class="fy-money">$${fmtCash(amount)}</b>.`;
-      els.offline.hidden = false; paused = true;
+      els.offlineText.innerHTML = `Your crew kept working for <b>${fmtTime(seconds)}</b> and earned <b class="fy-money">$${fmtCash(amount)}</b>`;
+      welcome();
     }
-    q('offlineOk').addEventListener('click', () => { els.offline.hidden = true; paused = !q('ask').hidden; audio.resume(); audio.play('coin'); });
+    function giveGift() {
+      const gift = sim.dailyGift(today());
+      if (!gift) return;
+      q('giftText').innerHTML = `Day ${gift.n} gift <b class="fy-money">$${fmtCash(gift.amount)}</b><small>Come back tomorrow for $${fmtCash(sim.giftWorth(gift.n + 1))}</small>`;
+      if (FA) FA.log('daily_gift', { day: gift.n });
+      welcome();
+    }
+    function welcome() { els.offline.hidden = false; refreshPaused(); }
+    q('offlineOk').addEventListener('click', () => { els.offline.hidden = true; els.offlineText.innerHTML = q('giftText').innerHTML = ''; refreshPaused(); audio.resume(); audio.play('coin'); });
+    function refreshPaused() {
+      paused = !els.modal.hidden || !els.offline.hidden || !album.hidden;
+      if (paused) { joy.active = false; joy.id = null; joy.dx = joy.dy = 0; els.joy.hidden = true; keys.clear(); }
+    }
+
+    // ---- goal card and fish book ------------------------------------------------
+    const album = q('album'), goalBox = q('goal');
+    let newFish = false, doneT = 0;
+    function goalDone(goal) {
+      doneT = 1.5;
+      goalBox.classList.add('is-done');
+      q('goalText').textContent = 'Goal done!'; q('goalPay').textContent = `+$${fmtCash(goal.pay)}`; q('goalBar').style.transform = 'scaleX(1)';
+      audio.play('fanfare');
+      if (FA) FA.log('goal_done', { goal: goal.i + 1 });
+    }
+    function setText(el, text) { if (el.textContent !== text) el.textContent = text; }
+    function updateGoalCard(dt) {
+      if (doneT > 0) { doneT -= dt; if (doneT > 0) return; goalBox.classList.remove('is-done'); }
+      const g = sim.S.goal;
+      goalBox.hidden = !g;
+      if (!g) return;
+      const v = sim.goalProgress(g);
+      setText(q('goalText'), Sim.goalText(g) + (g.n > 1 && (g.k === 'cut' || g.k === 'sold' || g.k === 'pads') ? ` (${fmtCash(v)}/${fmtCash(g.n)})` : ''));
+      setText(q('goalPay'), `$${fmtCash(g.pay)}`);
+      const w = `scaleX(${(v / g.n).toFixed(3)})`;
+      if (q('goalBar').style.transform !== w) q('goalBar').style.transform = w;
+    }
+    function updateBookButton() {
+      setText(q('bookN'), `${Object.keys(sim.S.book).length}/${Sim.TIERS.length}`);
+      q('book').classList.toggle('is-new', newFish);
+    }
+    function openAlbum(open) {
+      album.hidden = !open;
+      if (open) {
+        newFish = false;
+        const S = sim.S;
+        q('albumInfo').textContent = `Catch 1, 10 and 40 of a fish to earn its stars. Every star: all steaks +${Math.round(Sim.STAR_BONUS * 100)}%. Now +${Math.round((Sim.bookBonus(S) - 1) * 100)}%.`;
+        q('albumList').innerHTML = Sim.TIERS.map(t => {
+          const e = S.book[t.id], n = Sim.stars(e), next = Sim.STAR_AT[n];
+          return `<li class="fy-fish fy-fish--${t.id}${e ? '' : ' is-unknown'}">${FISH_SVG}<span><b>${e ? t.name : '???'}</b><small>${e ? `Best ${fmtCash(e.best)} lb · caught ${fmtCash(e.n)}${next ? ` of ${next}` : ''}` : `${fmtCash(t.min)}-${fmtCash(t.max)} lb, needs winch Lv ${t.minWinch}`}</small></span><em aria-label="${n} of 3 stars">${'★'.repeat(n)}<s>${'★'.repeat(3 - n)}</s></em></li>`;
+        }).join('');
+      }
+      refreshPaused(); audio.resume(); audio.play('click');
+    }
+    q('book').addEventListener('click', () => openAlbum(true));
+    q('albumOk').addEventListener('click', () => openAlbum(false));
+    album.addEventListener('pointerdown', e => { if (e.target === album) openAlbum(false); });
 
     // ---- input ----------------------------------------------------------------
     const joy = { id: null, ox: 0, oy: 0, x: 0, z: 0, active: false, dx: 0, dy: 0 };
@@ -156,7 +228,7 @@
     const KEYMAP = { ArrowUp: [0, -1], ArrowDown: [0, 1], ArrowLeft: [-1, 0], ArrowRight: [1, 0], w: [0, -1], s: [0, 1], a: [-1, 0], d: [1, 0], W: [0, -1], S: [0, 1], A: [-1, 0], D: [1, 0] };
     function onKeyDown(e) {
       if (!active) return;
-      if (e.key === 'Escape') { toggleMenu(); return; }
+      if (e.key === 'Escape') { if (!album.hidden) openAlbum(false); else toggleMenu(); return; }
       if (KEYMAP[e.key]) { keys.add(e.key); audio.resume(); moved = true; els.tip.hidden = true; e.preventDefault(); }
     }
     function onKeyUp(e) { keys.delete(e.key); }
@@ -184,14 +256,14 @@
     // ---- menu -----------------------------------------------------------------
     function toggleMenu(force) {
       const open = force === undefined ? els.modal.hidden : force;
-      els.modal.hidden = !open; paused = open || !els.offline.hidden || !q('ask').hidden;
+      if (open) album.hidden = true;
+      els.modal.hidden = !open; refreshPaused();
       if (open) {
         const s = sim.S;
-        els.stats.textContent = `${s.prestige ? `Lake #${s.prestige + 1} (steaks ×${Math.pow(Sim.LAKE_BONUS, s.prestige).toFixed(2).replace(/\.?0+$/, '')}) · ` : ''}Lines ${s.lines} · Helpers ${s.helpers} · Fish cut ${s.stats.cut} · Steaks sold ${s.stats.steaks}`;
+        els.stats.textContent = `${s.prestige ? `Lake #${s.prestige + 1} (steaks ×${Math.pow(Sim.LAKE_BONUS, s.prestige).toFixed(2).replace(/\.?0+$/, '')}) · ` : ''}Lines ${s.lines} · Helpers ${s.helpers} · Fish cut ${s.stats.cut} · Steaks sold ${fmtCash(s.stats.sold)} · Gift tomorrow $${fmtCash(sim.giftWorth(Math.max(2, s.gift.n + 1)))}`;
         els.sound.textContent = `Sound: ${audio.isEnabled() ? 'on' : 'off'}`;
         q('music').textContent = `Music: ${audio.isMusicEnabled() ? 'on' : 'off'}`;
-        q('gfx').textContent = `Graphics: ${settings.gfx === 'low' ? 'low (faster)' : 'high'}`;
-        joy.active = false; els.joy.hidden = true; keys.clear();
+        q('gfx').textContent = `Graphics: ${{ auto: 'automatic', high: 'high', low: 'low (faster)' }[gfx()]}`;
         sim.save();
       }
       audio.resume(); audio.play('click');
@@ -208,14 +280,15 @@
       e.currentTarget.textContent = `Music: ${settings.music ? 'on' : 'off'}`; audio.play('click');
     });
     q('gfx').addEventListener('click', () => {
-      settings.gfx = settings.gfx === 'low' ? 'high' : 'low'; saveSettings(); sim.save();
+      settings.pick = { auto: 'high', high: 'low', low: 'auto' }[gfx()]; settings.gfx = settings.pick; settings.weak = false; saveSettings(); sim.save();
       win.location.reload();                              // renderer settings apply on a fresh start
     });
     // ---- play statistics (Android with the player's yes only; see js/analytics.js) ----
     const faLabel = () => { faBtn.textContent = `Play statistics: ${FA.state() === 'yes' ? 'on' : 'off'}`; };
     if (FA && FA.state() !== 'none') { faBtn.hidden = false; faLabel(); }
     faBtn.addEventListener('click', () => { FA.set(FA.state() !== 'yes'); faLabel(); audio.play('click'); });
-    function answer(yes) { ask.hidden = true; FA.set(yes); faLabel(); paused = !els.modal.hidden || !els.offline.hidden; audio.play('click'); }
+    function answer(yes) { ask.hidden = true; FA.set(yes); faLabel(); audio.play('click'); }
+    let asked = false;
     q('askYes').addEventListener('click', () => answer(true));
     q('askNo').addEventListener('click', () => answer(false));
     function track(e) {
@@ -223,10 +296,11 @@
       const t = e.type;
       if (t === 'padDone' && e.pad) {
         FA.log('upgrade', { kind: e.pad.type, level: e.pad.level, lake: sim.S.prestige + 1 });
-        // ask once, at the calm moment right after the first upgrade (never over a menu)
-        if (FA.state() === 'ask' && els.modal.hidden && els.offline.hidden && e.pad.type !== 'lake') { ask.hidden = false; paused = true; }
+        // one small card per session, once the player knows the game; it never stops play and leaves by itself
+        if (!asked && FA.state() === 'ask' && sim.S.stats.pads >= 6 && e.pad.type !== 'lake') { asked = true; ask.hidden = false; win.setTimeout(() => { ask.hidden = true; }, 30000); }
       } else if (t === 'lineBuilt') FA.log('line_built', { lines: sim.S.lines });
       else if (t === 'prestige') FA.log('new_lake', { lake: e.level + 1 });
+      else if (t === 'species') FA.log('new_fish', { fish: e.fish.tier });
       else if (t === 'pay') FA.logOnce('first_sale');
     }
     q('city').addEventListener('click', () => { toggleMenu(false); if (options.onMode) options.onMode('city'); });
@@ -248,6 +322,7 @@
       if (Math.abs(S.cash - shownCash) < 0.6) shownCash = S.cash;
       const text = fmtCash(shownCash);
       if (els.cash.textContent !== text) els.cash.textContent = text;
+      updateGoalCard(dt); updateBookButton();
       popT = Math.max(0, popT - dt);
       els.cashBox.classList.toggle('is-pop', popT > 0);
       // objective hint + off-screen pointer
@@ -268,11 +343,13 @@
     }
 
     // ---- loop -----------------------------------------------------------------
-    let raf = 0, last = 0, slowT = 0, fastT = 0, degraded = false, shadowsOn = true;
+    let raf = 0, last = 0, slowT = 0, fastT = 0, settleT = 2, degraded = false, shadowsOn = !(weak || gfx() === 'low');
+    if (view && !shadowsOn) view.setShadows(false);              // before the first picture, so nothing is compiled twice
     function frame(now) {
       if (!active) return;
       raf = win.requestAnimationFrame(frame);
       const dt = Math.min(0.1, Math.max(0, (now - (last || now)) / 1000));
+      const prev = last || now;
       last = now;
       if (!paused) sim.update(dt, currentMove());
       if (view && !contextLost) {
@@ -280,14 +357,17 @@
         view.render();
       }
       updateHud(dt);
-      // adaptive quality: shed resolution (then shadows) when the device can't hold ~30 fps, recover when idle-fast
+      // adaptive quality: when the device can't hold ~30 fps give up sharpness, then shadows, then more sharpness.
+      // Real frame time counts here (dt is capped), and the first moments of loading don't.
       if (!paused && dt > 0) {
-        if (dt > 0.036) slowT += dt; else slowT = Math.max(0, slowT - dt * 0.5);
-        if (dt < 0.02) fastT += dt; else fastT = 0;
-        if (slowT > 1.4) {
-          slowT = 0; fastT = 0;
-          if (quality.pixelRatio > 0.72) { quality.pixelRatio = Math.max(0.7, quality.pixelRatio * 0.82); degraded = true; resize(); }
-          else if (shadowsOn && view) { shadowsOn = false; view.setShadows(false); }
+        const real = Math.min(0.5, (now - prev) / 1000);
+        settleT = Math.max(0, settleT - real);
+        if (settleT <= 0) { if (real > 0.036) slowT += real; else slowT = Math.max(0, slowT - real * 0.5); }
+        if (real < 0.02) fastT += real; else fastT = 0;
+        if (slowT > 1) {
+          slowT = 0; fastT = 0; settleT = 0.6;
+          if (quality.pixelRatio > 1.25 || (!shadowsOn && quality.pixelRatio > 0.8)) { quality.pixelRatio = Math.max(0.8, quality.pixelRatio * 0.78); degraded = true; resize(); }
+          else if (shadowsOn && view) { shadowsOn = false; view.setShadows(false); settings.weak = true; saveSettings(); }     // remembered: next time it starts light
         } else if (fastT > 9 && degraded && quality.pixelRatio < quality.maxRatio) {
           fastT = 0; quality.pixelRatio = Math.min(quality.maxRatio, quality.pixelRatio * 1.1); resize();
         }
@@ -310,6 +390,7 @@
       else if (active) {
         audio.resume();
         if (hiddenAt) { const away = (Date.now() - hiddenAt) / 1000; hiddenAt = 0; if (away > 30) { sim.applyOffline(away); } }
+        giveGift();
         last = 0;
       }
     }
@@ -336,11 +417,12 @@
       const away = (Date.now() - sim.S.savedAt) / 1000;
       if (away > 60) sim.applyOffline(away);
     }
+    giveGift();
 
     const api = {
       sim, view, audio, ui,
       show() {
-        ui.hidden = false; active = true; last = 0; paused = !els.modal.hidden || !els.offline.hidden || !q('ask').hidden;
+        ui.hidden = false; active = true; last = 0; refreshPaused();
         if (leftAt) {                                   // back from the City / Clash: the line kept serving (at the offline rate)
           const away = (Date.now() - leftAt) / 1000; leftAt = 0;
           if (away > 30) sim.applyOffline(away);
@@ -356,6 +438,12 @@
       },
       menu: toggleMenu,
       menuOpen: () => !els.modal.hidden,
+      /** Android Back closes the fish book or the welcome card first. */
+      closeTop() {
+        if (!album.hidden) { openAlbum(false); return true; }
+        if (!els.offline.hidden) { q('offlineOk').click(); return true; }
+        return false;
+      },
       // QA / screenshot hooks: freeze the live loop and drive time by hand
       debug: {
         pause(v) { paused = !!v; moved = true; els.tip.hidden = true; },

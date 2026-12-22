@@ -8,7 +8,7 @@ import { spawn } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { startServer } from './serve.mjs';
+import { startServer, findChrome } from './serve.mjs';
 
 const args = process.argv.slice(2);
 let url = args[0];
@@ -22,7 +22,7 @@ for (const a of args.slice(2)) {
 let local = null;
 if (!/^(https?|file):/.test(url)) { local = await startServer(0); url = local.url + '/' + url.replace(/^[\/\\]+/, ''); }
 const W = Number(opt.w) || 1280, H = Number(opt.h) || 720, DPR = Number(opt.dpr) || 1;
-const chromePath = process.env.CHROME || 'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe';
+const chromePath = findChrome();
 const port = 9300 + Math.floor(Math.random() * 500);
 const profile = fs.mkdtempSync(path.join(os.tmpdir(), 'emberhold-shot-'));
 const browser = spawn(chromePath, [

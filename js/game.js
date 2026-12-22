@@ -1480,9 +1480,36 @@ document.addEventListener('visibilitychange', () => {
 let last = performance.now();
 let uiT = 0;
 
-let cityPaused = false;
+// Under the app shell (<body data-shell>) the settlement starts asleep behind the Fishery.
+let cityPaused = !!(document.body && document.body.dataset && 'shell' in document.body.dataset);
+let canvasReady = false;
+/** Build the settlement's 3D scene the first time it is really shown: phones that only
+ *  play the Fishery never pay for a second graphics context. Falls back to canvas 2D. */
+function startRenderer() {
+  canvasReady = true;
+  if (globalThis.FrostRenderer3D) {
+    try {
+      R3 = globalThis.FrostRenderer3D.create({
+        canvas,
+        state: () => S,
+        GRID, BUILDINGS, FURNACE,
+        cheby, heatRadius, darkness, workerScale,
+        canPlace: (x, y) => canPlace(x, y),
+        getBuildMode: () => buildMode,
+        getSelected: () => selected,
+        getHover: () => hoverTile,
+      });
+      R3.init();
+    } catch (err) {
+      console.warn('3D renderer unavailable, falling back to 2D:', err);
+      R3 = null;
+    }
+  }
+  if (!R3) ctx = canvas.getContext('2d');
+}
 function frame(now) {
   if (cityPaused) { last = now; requestAnimationFrame(frame); return; }   // another game mode is on screen
+  if (!canvasReady) startRenderer();
   const dt = Math.min(0.1, (now - last) / 1000);
   last = now;
   tick(dt);
@@ -1517,26 +1544,6 @@ globalThis.__frost = {
 (function init() {
   const hadSave = load();
   if (!hadSave) S = freshState();
-  // Prefer the Three.js 3D renderer when available; fall back to canvas 2D.
-  if (globalThis.FrostRenderer3D) {
-    try {
-      R3 = globalThis.FrostRenderer3D.create({
-        canvas,
-        state: () => S,
-        GRID, BUILDINGS, FURNACE,
-        cheby, heatRadius, darkness, workerScale,
-        canPlace: (x, y) => canPlace(x, y),
-        getBuildMode: () => buildMode,
-        getSelected: () => selected,
-        getHover: () => hoverTile,
-      });
-      R3.init();
-    } catch (err) {
-      console.warn('3D renderer unavailable, falling back to 2D:', err);
-      R3 = null;
-    }
-  }
-  if (!R3) ctx = canvas.getContext('2d');
   renderTopbar();
   renderBuildbar();
   renderPanel();

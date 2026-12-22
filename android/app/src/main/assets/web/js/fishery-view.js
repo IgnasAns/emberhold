@@ -14,6 +14,14 @@
   const angDiff = Sim.angleDiff;
   const CAM = { yaw: Math.PI / 4, pitch: 53 * Math.PI / 180, fov: 30 };
 
+  // every new lake has its own ice and daylight, so moving on shows at a glance
+  const LOOKS = [
+    { ice: 0xffffff, sky: 0xe3eaf6, light: 0xeef4ff },      // home: clear blue
+    { ice: 0xffb4e0, sky: 0xf3e2ee, light: 0xffeaf4 },      // rose dusk
+    { ice: 0xb9ffb0, sky: 0xdff0e6, light: 0xecfff2 },      // green ice
+    { ice: 0xc9a8ff, sky: 0xe4def5, light: 0xf0eaff },      // violet evening
+    { ice: 0xffe49a, sky: 0xf6ecd6, light: 0xfff6e2 },      // golden morning
+  ];
   function create(opts) {
     const sim = opts.sim, canvas = opts.canvas, audio = opts.audio || { play() {}, set() {} };
     const quality = Object.assign({ pixelRatio: Math.min(root.devicePixelRatio || 1, 2), shadowSize: 2048, softShadows: true, aa: true, lowTex: false, snow: 260 }, opts.quality);
@@ -24,13 +32,14 @@
     renderer.shadowMap.type = quality.softShadows ? T.PCFSoftShadowMap : T.PCFShadowMap;
     renderer.localClippingEnabled = true;
     const scene = new T.Scene();
-    scene.background = G.col(0xe3eaf6);
-    scene.fog = new T.Fog(G.col(0xe3eaf6), 62, 150);
+    const look = LOOKS[sim.S.prestige % LOOKS.length];
+    scene.background = G.col(look.sky);
+    scene.fog = new T.Fog(G.col(look.sky), 62, 150);
     const camera = new T.PerspectiveCamera(CAM.fov, 16 / 9, 1, 260);
     const env = G.envCube();
 
     // lights: soft sky fill + a high warm sun from the north-west (shadows fall down-right on screen)
-    const hemi = new T.HemisphereLight(G.col(0xeef4ff), G.col(0xaebde0), 0.63);
+    const hemi = new T.HemisphereLight(G.col(look.light), G.col(0xaebde0), 0.63);
     scene.add(hemi);
     const sun = new T.DirectionalLight(G.col(0xfff1de), 0.35);
     sun.castShadow = true;
@@ -52,6 +61,7 @@
     };
 
     const world = W3.create({ scene, mats, quality, env });
+    world.ice.material.color.copy(G.col(look.ice));
     for (let k = 0; k < sim.S.lines; k++) world.buildLine(k);
     world.setLocked(sim.S.lines);
     let knownLines = sim.S.lines;

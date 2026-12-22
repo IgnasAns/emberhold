@@ -30,6 +30,17 @@ export function startServer(port = 0) {
   });
 }
 
+/** A Chromium browser on this PC: $CHROME, installed Chrome, else the newest Playwright one. */
+export function findChrome() {
+  const installed = 'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe';
+  if (process.env.CHROME) return process.env.CHROME;
+  if (fs.existsSync(installed)) return installed;
+  const base = path.join(process.env.LOCALAPPDATA || '', 'ms-playwright');
+  const builds = fs.existsSync(base) ? fs.readdirSync(base).filter(d => /^chromium-\d+$/.test(d)).sort((a, b) => b.split('-')[1] - a.split('-')[1]) : [];
+  for (const b of builds) { const exe = path.join(base, b, 'chrome-win64', 'chrome.exe'); if (fs.existsSync(exe)) return exe; }
+  throw new Error('No Chrome found: set CHROME to a Chromium browser');
+}
+
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   const { url } = await startServer(Number(process.argv[2]) || 5173);
   console.log(url);

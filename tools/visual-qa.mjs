@@ -4,10 +4,11 @@ import { spawn } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { findChrome } from './serve.mjs';
 import { pathToFileURL } from 'node:url';
 
 const root = path.resolve(import.meta.dirname, '..');
-const chromePath = 'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe';
+const chromePath = findChrome();
 const profile = fs.mkdtempSync(path.join(os.tmpdir(), 'emberhold-qa-'));
 const browser = spawn(chromePath, [
   '--headless=new', '--no-sandbox', '--disable-gpu', '--hide-scrollbars',

@@ -79,6 +79,7 @@
     if (booting) return true;                              // still loading: ignore Back
     if (!fishery) return false;
     if (mode !== 'fishery') { setMode('fishery'); return true; }
+    if (fishery.closeTop && fishery.closeTop()) return true;
     if (fishery.menuOpen && fishery.menuOpen()) {
       if (now - exitArmedAt < 2500) return false;          // second Back inside the window: exit
       exitArmedAt = now;
