@@ -18,7 +18,7 @@ body {
 #app { position: relative; height: 100vh; height: 100dvh; overflow: hidden; }
 main { width: 100%; height: 100%; }
 #stage {
-  position: absolute; inset: 0; padding: 0; overflow: hidden;
+  position: absolute; top: 0; right: 0; bottom: 0; left: 0; padding: 0; overflow: hidden;
   background: linear-gradient(#7bc0f6 0%, #c9e8ff 52%, #f4faff 100%);
 }
 #game {
@@ -26,7 +26,7 @@ main { width: 100%; height: 100%; }
   border-radius: 0; box-shadow: none;
 }
 #stage::after {
-  inset: 0; border-radius: 0;
+  top: 0; right: 0; bottom: 0; left: 0; border-radius: 0;
   background: linear-gradient(180deg, rgba(45, 117, 190, .11), transparent 22%, transparent 70%, rgba(28, 74, 121, .16));
 }
 
@@ -90,7 +90,7 @@ main { width: 100%; height: 100%; }
 
 /* Full-screen live panels. The art and controls are separate, so buttons remain real. */
 #sidepanel {
-  position: fixed; inset: 0; z-index: 28; width: 100vw; height: 100vh; height: 100dvh;
+  position: fixed; top: 0; right: 0; bottom: 0; left: 0; z-index: 28; width: 100vw; height: 100vh; height: 100dvh;
   max-height: none; margin: 0; padding: 0; border: 0; border-radius: 0;
   overflow: auto; background: var(--showcase-deep); transform: translateX(102%);
   transition: transform .22s ease;
@@ -219,7 +219,7 @@ main { width: 100%; height: 100%; }
 /* Fishing is a true play screen: scene art underneath live timing and buttons. */
 #fishgame { z-index: 50; display: block; padding: 0; overflow: hidden; background: #9cdbff; }
 .fg-screen { position: relative; width: 100%; height: 100vh; height: 100dvh; overflow: hidden; }
-.fg-scene { position: absolute; inset: 0; background-image: url('../assets/scenes/fishing.png'); background-position: center; }
+.fg-scene { position: absolute; top: 0; right: 0; bottom: 0; left: 0; background-image: url('../assets/scenes/fishing.png'); background-position: center; }
 .fg-fisher, .fg-ice { display: none; }
 .fg-header { position: absolute; z-index: 2; top: max(15px, env(safe-area-inset-top)); left: 50%;
   width: min(48vw, 640px); transform: translateX(-50%); text-align: center; }
@@ -322,7 +322,7 @@ main { width: 100%; height: 100%; }
   .panel-screen--home { display: block; padding: 65px 12px 20px; }
   .panel-screen--home > * { margin-bottom: 12px; }
   .raid-scene { min-height: 0; height: 230px; }
-  .fg-scene { inset: 0 0 18%; background-position: 42% center; }
+  .fg-scene { top: 0; right: 0; bottom: 18%; left: 0; background-position: 42% center; }
   .fg-header { width: 86%; }
   .fg-controls { left: 0; right: 0; bottom: 22px; }
   .fg-btn { width: 90px; }

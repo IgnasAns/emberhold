@@ -12,7 +12,7 @@
 .ehc button { font: inherit; color: inherit; cursor: pointer; touch-action: manipulation; }
 .ehc button:focus-visible { outline: 3px solid #ffe5a8; outline-offset: 2px; }
 .ehc button:disabled { cursor: not-allowed; opacity: .53; }
-.ehc-world, .ehc-vignette { position: absolute; inset: 0; }
+.ehc-world, .ehc-vignette { position: absolute; top: 0; right: 0; bottom: 0; left: 0; }
 .ehc-world canvas { display: block; width: 100%; height: 100%; }
 .ehc-world--fallback {
   background: radial-gradient(ellipse at 51% 43%, #ffcd86 0 2%, #d8edf5 12%, #c8e5ee 39%, #a6cfdf 100%);
@@ -78,7 +78,7 @@
 .ehc-primary { border: 2px solid #ffe4a1; color: #4c2c20 !important; background: linear-gradient(#ffdc82,#f6a746); box-shadow: 0 4px 0 #984e30, 0 8px 20px #ff9c4a40; text-shadow: 0 1px #fff1bd; }
 .ehc-primary:hover { filter: brightness(1.08); }
 .ehc-primary span { margin-left: 13px; font-size: 20px; vertical-align: -1px; }
-.ehc-result { position: absolute; z-index: 5; inset: 0; display: grid; place-items: center; padding: 16px; background: #081e33a8; backdrop-filter: blur(5px); }
+.ehc-result { position: absolute; z-index: 5; top: 0; right: 0; bottom: 0; left: 0; display: grid; place-items: center; padding: 16px; background: #081e33a8; backdrop-filter: blur(5px); }
 .ehc-result-card { width: min(520px, 100%); padding: 27px; text-align: center; border: 2px solid #c4ecf2; border-radius: 15px; background: linear-gradient(145deg,#1e4b60,#0c263a); box-shadow: 0 20px 70px #001322ba, inset 0 1px #ffffff55; }
 .ehc-result-card h2 { margin: 5px 0 4px; color: #ffdf9b; font-size: clamp(24px,3vw,36px); line-height: 1.1; }
 .ehc-result-card p { color: #c9e1e8; }

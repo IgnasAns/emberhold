@@ -89,3 +89,11 @@ body, .ehc { font-family: Fredoka, "Trebuchet MS", system-ui, sans-serif; font-w
   .city-sheet #sheet-toggle { top: max(10px, env(safe-area-inset-top)); bottom: auto; } .city-build #sheet-toggle { display: none; } .heroes-head { padding: 66px 15px 12px; }
   .wm-field { aspect-ratio: 4/5; } .wm-node { width: 17.5vw; min-height: 0; padding: 3px 2px 4px; border-width: 2px; border-radius: 12px; font-size: 9px; } .wm-node .ni .ic { width: 34px; height: 34px; } .wm-node small .ic { width: 15px; height: 15px; vertical-align: -4px; }
 }
+
+/* Phones whose web engine never updates (before version 88) do not know aspect-ratio. */
+@supports not (aspect-ratio: 1) {
+  .fish-pic { height: 0; padding-bottom: 70%; }
+  .wm-field { min-height: 56vh; }
+  .fg-hole { width: 150px; height: 150px; }
+  .fg-btn { width: 74px; height: 74px; }
+}

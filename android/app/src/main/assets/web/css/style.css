@@ -188,7 +188,7 @@ main { display: flex; flex: 1; min-height: 0; }
 /* soft cinematic vignette over the scene */
 #stage::after {
   content: '';
-  position: absolute; inset: 10px;
+  position: absolute; top: 10px; right: 10px; bottom: 10px; left: 10px;
   border-radius: 12px; pointer-events: none;
   background: radial-gradient(ellipse at center, transparent 60%, rgba(6, 12, 26, 0.22) 100%);
 }
@@ -236,7 +236,7 @@ main { display: flex; flex: 1; min-height: 0; }
 
 /* ---------- World map overlay ---------- */
 #worldmap {
-  position: fixed; inset: 0; z-index: 30;
+  position: fixed; top: 0; right: 0; bottom: 0; left: 0; z-index: 30;
   background: linear-gradient(180deg, #274a86 0%, #1b3258 100%);
   display: flex; flex-direction: column; align-items: center;
   padding: max(12px, env(safe-area-inset-top)) 12px max(12px, env(safe-area-inset-bottom)); overflow: auto;
@@ -274,7 +274,7 @@ main { display: flex; flex: 1; min-height: 0; }
 
 /* ---------- Ice fishing overlay (sample 09) ---------- */
 #fishgame {
-  position: fixed; inset: 0; z-index: 28;
+  position: fixed; top: 0; right: 0; bottom: 0; left: 0; z-index: 28;
   background: linear-gradient(180deg, #7fb8ef 0%, #4f97d8 100%);
   box-sizing: border-box; padding: max(12px, env(safe-area-inset-top)) 16px max(12px, env(safe-area-inset-bottom));
   display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 20px;

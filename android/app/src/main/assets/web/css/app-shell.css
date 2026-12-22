@@ -3,7 +3,7 @@
 @font-face { font-family: Fredoka; font-weight: 700 900; font-display: block; src: url(../assets/fonts/fredoka-700.woff2) format("woff2"); }
 html { background: #e3eaf6; }
 /* boot card: shown until the first frame of the fishery is on screen */
-#boot { position: fixed; inset: 0; z-index: 200; display: grid; place-items: center; background: #e3eaf6; transition: opacity .45s ease; }
+#boot { position: fixed; top: 0; right: 0; bottom: 0; left: 0; z-index: 200; display: grid; place-items: center; background: #e3eaf6; transition: opacity .45s ease; }
 #boot.is-done { opacity: 0; pointer-events: none; }
 .boot-card { display: grid; justify-items: center; gap: 6px; transform: rotate(-3deg); }
 .boot-card b {
@@ -19,7 +19,7 @@ html { background: #e3eaf6; }
 @keyframes bootSlide { 0% { transform: translateX(-110%); } 100% { transform: translateX(260%); } }
 @media (prefers-reduced-motion: reduce) { .boot-bar u { animation: none; width: 100%; } }
 body:not([data-mode="city"]) #app { visibility: hidden; }   /* no flash of the settlement UI behind the fishery */
-.game-mode { position: fixed; inset: 0; z-index: 64; overflow: hidden; }
+.game-mode { position: fixed; top: 0; right: 0; bottom: 0; left: 0; z-index: 64; overflow: hidden; }
 .game-mode[hidden] { display: none !important; }
 #mode-nav[hidden] { display: none !important; }
 #mode-nav {
