@@ -73,7 +73,49 @@
   ]);
   const WINCH_CAP = [0, 140, 270, 480, 760, 1150, 1700, 2500, 3800, 5600, 8200, 11000, 15000];
   const PRICE = [0, 2, 3, 4, 5, 7, 9, 12, 16, 21, 28, 37, 49, 65];
-  const crowdMult = s => 1 + 0.12 * s.stats.pads;   // a thriving fishery draws bigger orders
+  // Six waters, visited in turn. Each has its own seven fish (same order as TIERS) and one thing it does better.
+  const WATERS = Object.freeze([
+    { name: 'Ember Lake', note: '', twist: {}, fish: ['Arctic Char', 'Glacier Trout', 'Frost Tuna', 'Frostjaw', 'Leviathan', 'Glacier Whale', 'Abyss King'] },
+    { name: 'Rose Lake', note: 'Bigger crowds', twist: { crowd: 1.5 }, fish: ['Rose Smelt', 'Blush Salmon', 'Coral Tuna', 'Thornjaw', 'Rosefin', 'Dusk Whale', 'Rose Queen'] },
+    { name: 'Jade Lake', note: 'Soft ice, saws cut faster', twist: { saw: 1.4 }, fish: ['Moss Perch', 'Jade Trout', 'Kelp Tuna', 'Vinejaw', 'Bog Serpent', 'Jade Whale', 'Old Mossback'] },
+    { name: 'Violet Lake', note: 'Twice as many golden fish', twist: { gold: 2 }, fish: ['Violet Char', 'Plum Salmon', 'Night Tuna', 'Duskjaw', 'Moon Serpent', 'Star Whale', 'Night Emperor'] },
+    { name: 'Honey Lake', note: 'Steaks sell for 25% more', twist: { price: 1.25 }, fish: ['Honey Perch', 'Amber Trout', 'Sun Tuna', 'Lionjaw', 'Sunback', 'Dawn Whale', 'Sun King'] },
+    { name: 'Storm Lake', note: 'The crew works faster', twist: { crew: 1.5 }, fish: ['Slate Perch', 'Rain Trout', 'Storm Tuna', 'Thunderjaw', 'Gale Serpent', 'Storm Whale', 'Storm Lord'] },
+  ]);
+  // Colour of every fish: [hue, saturation, lightness]. Ember Lake keeps its mixed colours, the others stay in one family.
+  const EMBER_HSL = [[202, 100, 75], [104, 60, 71], [218, 100, 68], [270, 100, 77], [14, 100, 71], [174, 70, 67], [326, 85, 66]];
+  const WATER_HUE = [[], [342, 82], [140, 55], [264, 75], [26, 92], [206, 24]];
+  const TIER_SHIFT = [[0, 72], [16, 64], [-14, 58], [28, 54], [-28, 56], [8, 66], [-40, 48]];
+  function fishColor(water, id) {
+    const j = Math.max(0, TIERS.findIndex(t => t.id === id));
+    if (!water) return EMBER_HSL[j].slice();
+    const [hue, sat] = WATER_HUE[water], [turn, light] = TIER_SHIFT[j];
+    return [(hue + turn + 360) % 360, sat, light];
+  }
+  const waterOf = s => (s.prestige || 0) % WATERS.length;
+  const twist = (s, k) => WATERS[waterOf(s)].twist[k] || 1;
+  const fishKey = (water, id) => (water ? water + '-' : '') + id;
+  const allFish = () => WATERS.flatMap((w, i) => TIERS.map((t, j) => ({ key: fishKey(i, t.id), water: i, tier: t, name: w.fish[j] })));
+
+  // Pearls come from golden fish, daily tasks and new lakes. They buy perks that stay for good.
+  const PERKS = Object.freeze({
+    saw: { name: 'Sharp saw', step: 0.2, text: v => `Cut ice ${v}% faster` },
+    grill: { name: 'Secret sauce', step: 0.15, text: v => `Steaks sell for ${v}% more` },
+    crew: { name: 'Strong crew', step: 0.2, text: v => `Cutters work ${v}% faster` },
+    start: { name: 'Packed sled', step: 1, text: v => `New lakes start with winch, slicer and saw ${v} ${v === 1 ? 'level' : 'levels'} up`, whole: true },
+    night: { name: 'Night shift', step: 0.25, text: v => `Earn ${v}% more while away` },
+    luck: { name: 'Golden hook', step: 0.3, text: v => `Golden fish ${v}% more often` },
+    fame: { name: 'Good name', step: 0.25, text: v => `Goals and gifts pay ${v}% more` },
+  });
+  const PERK_MAX = 5;
+  const perkLv = (s, k) => (s.perks && s.perks[k]) || 0;
+  const perk = (s, k) => 1 + PERKS[k].step * perkLv(s, k);
+  const perkCost = lv => 3 + 3 * lv;
+  const perkText = (k, lv) => PERKS[k].text(PERKS[k].whole ? lv : Math.round(PERKS[k].step * lv * 100));
+  const GOLD_CHANCE = 0.008, GOLD_PAY = 8;
+
+  const owned = s => s.lines - 1 + s.helpers + Object.values(s.levels).reduce((n, v) => n + v - 1, 0);
+  const crowdMult = s => (1 + 0.12 * owned(s)) * twist(s, 'crowd');   // a thriving fishery draws bigger orders
 
   // ----------------------------------------------------------- upgrade table
   function ladder(base, growth, n) {          // tidy geometric cost ladder
@@ -95,8 +137,13 @@
     line: { name: 'New line', max: MAX_LINES, costs: [60, 600, 8000] },
     lake: { name: 'New lake', max: Infinity, costs: [] },        // prestige: cost grows with every lake (see padCost)
   });
-  const LAKE_BASE = 6e5, LAKE_GROWTH = 3, LAKE_BONUS = 2;
-  const lakeCost = s => LAKE_BASE * Math.pow(LAKE_GROWTH, s.prestige || 0);
+  // The first move comes after about 20 minutes. Later lakes are bigger: prices there rise almost as fast as income,
+  // so every lake is a full game of its own instead of a sprint.
+  const LAKE_BASE = 6e5, LAKE_NEXT = 3e6, LAKE_STEP = 0.9, PAD_STEP = 0.9, LAKE_TOP = 25, LAKE_BONUS = 2, LAKE_PEARLS = 5;
+  // Steak prices double per lake (up to LAKE_TOP); stars and perks add roughly another step per lake, so costs do too.
+  const lakePower = s => Math.min(s.prestige || 0, LAKE_TOP);
+  const lakePrice = s => Math.pow(LAKE_BONUS, lakePower(s));
+  const lakeCost = s => (s.prestige ? tidy(LAKE_NEXT * lakePrice(s) * (1 + LAKE_STEP * lakePower(s))) : LAKE_BASE);
   // Pads sit in a tidy row on the yard's south apron; `line` pads sit at the
   // rope boundary of the next plot instead.
   const PAD_SLOT = {
@@ -137,22 +184,27 @@
     weigh: n => `Land a fish over ${count(n)} lb`,
     lakes: () => 'Move to a new lake',
     earn: n => `Earn $${count(n)}`,
+    gold: n => (n === 1 ? 'Land a golden fish' : `Land ${count(n)} golden fish`),
+    goals: n => `Finish ${count(n)} goals`,
   };
   const goalText = g => GOAL_TEXT[g.k](g.n);
+  const TASKS_FROM = 12;            // daily tasks start once the player knows the basics
+  const TASKS = ['cut', 'sold', 'pads', 'gold', 'goals', 'cut', 'sold'];
   function tidy(v) { const mag = Math.pow(10, Math.max(0, Math.floor(Math.log10(Math.max(1, v))) - 1)); return Math.round(v / mag) * mag; }
 
   // ------------------------------------------------------------- fish book
   // Every species earns up to three stars; each star makes every steak worth a little more, on every lake.
-  const STAR_AT = [1, 10, 40], STAR_BONUS = 0.05;
+  const STAR_AT = [1, 20, 80], STAR_BONUS = 0.03;
   const stars = e => (e ? STAR_AT.filter(n => e.n >= n).length : 0);
-  const bookStars = s => TIERS.reduce((n, t) => n + stars(s.book && s.book[t.id]), 0);
+  const bookStars = s => Object.values(s.book || {}).reduce((n, e) => n + stars(e), 0);
   const bookBonus = s => 1 + STAR_BONUS * bookStars(s);
+  const saleMult = s => bookBonus(s) * perk(s, 'grill') * twist(s, 'price');
 
   // ------------------------------------------------------- away and daily gift
   // The crew works on for up to 8 hours: 40% of the usual pace at first, then a slow trickle,
   // so a night away is worth coming back for without skipping half the game.
   const AWAY_MAX = 8 * 3600;
-  function awaySeconds(t) { t = clamp(t, 0, AWAY_MAX); return Math.min(t, 1500) * 0.4 + Math.max(0, t - 1500) * 0.05; }
+  function awaySeconds(t) { t = clamp(t, 0, AWAY_MAX); return Math.min(t, 1500) * 0.4 + Math.max(0, t - 1500) * 0.015; }
 
   // ---------------------------------------------------------- derived stats
   const D = {
@@ -161,9 +213,11 @@
     haulSpeed: (s, f) => 4.4 * (1 + 0.17 * (s.levels.winch - 1)) * (1 - 0.32 * clamp(f.weight / D.winchCap(s), 0, 1)),
     beltSpeed: s => 2.6 * (1 + 0.1 * (s.levels.slicer - 1)),
     sliceRate: s => 3.2 * (1 + 0.45 * (s.levels.slicer - 1)),
-    sawMult: s => 1 + 0.45 * (s.levels.saw - 1),
+    sawMult: s => (1 + 0.45 * (s.levels.saw - 1)) * perk(s, 'saw') * twist(s, 'saw'),
+    crew: s => perk(s, 'crew') * twist(s, 'crew'),
+    goldChance: s => GOLD_CHANCE * perk(s, 'luck') * twist(s, 'gold'),
     cutTime: (s, f) => (1 + 0.5 * Math.sqrt(f.weight / 10)) / D.sawMult(s),
-    price: s => Math.round(PRICE[Math.min(s.levels.price, PRICE.length - 1)] * Math.pow(LAKE_BONUS, s.prestige || 0)),
+    price: s => Math.round(PRICE[Math.min(s.levels.price, PRICE.length - 1)] * lakePrice(s)),
     magnet: s => (s.levels.magnet - 1) * 1.6,
     steaks: f => Math.max(2, Math.round(f.weight / 10)),
   };
@@ -173,37 +227,42 @@
     return {
       v: 1, cash: 0, earned: 0, lines: 1, helpers: 0, prestige: 0,
       levels: { winch: 1, slicer: 1, saw: 1, price: 1, boots: 1, magnet: 1 },
-      stats: { cut: 0, steaks: 0, sold: 0, served: 0, pads: 0, spent: 0, playTime: 0 },
+      stats: { cut: 0, steaks: 0, sold: 0, served: 0, pads: 0, spent: 0, playTime: 0, gold: 0, goals: 0 },
       starter: true, income: 0, savedAt: 0, carry: [], paid: {},
-      goal: null, book: {}, gift: { day: 0, n: 0 },
+      goal: null, book: {}, gift: { day: 0, n: 0 }, pearls: 0, perks: {}, tasks: null,
     };
   }
   function sanitize(raw) {
     const s = freshState();
     if (!raw || typeof raw !== 'object') return s;
     const n = (v, lo, hi, d) => (Number.isFinite(v) ? clamp(Math.floor(v), lo, hi) : d);
-    s.cash = n(raw.cash, 0, 1e12, 0);
-    s.earned = n(raw.earned, 0, 1e13, 0);
+    s.cash = n(raw.cash, 0, 9e15, 0);
+    s.earned = n(raw.earned, 0, 9e15, 0);
     s.lines = n(raw.lines, 1, MAX_LINES, 1);
     s.helpers = n(raw.helpers, 0, 3, 0);
-    s.prestige = n(raw.prestige, 0, 50, 0);
+    s.prestige = n(raw.prestige, 0, 9999, 0);
     for (const k of Object.keys(s.levels)) s.levels[k] = n(raw.levels && raw.levels[k], 1, UPGRADES[k].max, 1);
-    for (const k of Object.keys(s.stats)) s.stats[k] = n(raw.stats && raw.stats[k], 0, 1e13, 0);
+    for (const k of Object.keys(s.stats)) s.stats[k] = n(raw.stats && raw.stats[k], 0, 9e15, 0);
     s.starter = raw.starter === undefined ? false : !!raw.starter;
-    s.income = Number.isFinite(raw.income) ? clamp(raw.income, 0, 1e9) : 0;
+    s.income = Number.isFinite(raw.income) ? clamp(raw.income, 0, 1e13) : 0;
     s.savedAt = Number.isFinite(raw.savedAt) ? raw.savedAt : 0;
     if (Array.isArray(raw.carry)) s.carry = raw.carry.slice(0, MAX_LINES).map(c => ({
-      pile: n(c && c.pile, 0, 120, 0), cash: n(c && c.cash, 0, 1e9, 0),
+      pile: n(c && c.pile, 0, 120, 0), cash: n(c && c.cash, 0, 1e15, 0),
     }));
     if (raw.stats && raw.stats.sold === undefined) s.stats.sold = s.stats.steaks;       // saves from before 1.2
-    for (const k of Object.keys(UPGRADES)) { const v = n(raw.paid && raw.paid[k], 0, 1e12, 0); if (v) s.paid[k] = v; }
-    for (const t of TIERS) {
-      const e = raw.book && raw.book[t.id], c = n(e && e.n, 0, 1e9, 0);
-      if (c) s.book[t.id] = { n: c, best: n(e.best, t.min, t.max, t.min) };
+    for (const k of Object.keys(UPGRADES)) { const v = n(raw.paid && raw.paid[k], 0, 9e15, 0); if (v) s.paid[k] = v; }
+    for (const { key, tier: t } of allFish()) {
+      const e = raw.book && raw.book[key], c = n(e && e.n, 0, 1e9, 0);
+      if (c) s.book[key] = { n: c, best: n(e.best, t.min, t.max, t.min), g: n(e.g, 0, 1e6, 0) };
     }
+    s.pearls = n(raw.pearls, 0, 1e6, 0);
+    for (const k of Object.keys(PERKS)) { const v = n(raw.perks && raw.perks[k], 0, PERK_MAX, 0); if (v) s.perks[k] = v; }
+    const tk = raw.tasks;
+    if (tk && Array.isArray(tk.list) && tk.list.length === 3 && tk.list.every(t => t && TASKS.includes(t.k)))
+      s.tasks = { day: n(tk.day, 0, 1e6, 0), list: tk.list.map(t => ({ k: t.k, n: n(t.n, 1, 9e15, 1), base: n(t.base, 0, 9e15, 0), done: !!t.done })) };
     s.gift = { day: n(raw.gift && raw.gift.day, 0, 1e6, 0), n: n(raw.gift && raw.gift.n, 0, 1e6, 0) };
     const g = raw.goal;
-    if (g && GOAL_KINDS.includes(g.k)) s.goal = { i: n(g.i, 0, 1e6, 0), k: g.k, n: n(g.n, 1, 1e13, 1), base: n(g.base, 0, 1e13, 0), pay: n(g.pay, 0, 1e12, 0) };
+    if (g && GOAL_KINDS.includes(g.k)) s.goal = { i: n(g.i, 0, 1e6, 0), k: g.k, n: n(g.n, 1, 9e15, 1), base: n(g.base, 0, 9e15, 0), pay: n(g.pay, 0, 9e15, 0) };
     return s;
   }
 
@@ -277,7 +336,9 @@
     function padCost(type) {
       if (type === 'lake') return lakeCost(S);
       const lvl = type === 'helper' ? S.helpers + 1 : type === 'line' ? S.lines : S.levels[type];
-      return UPGRADES[type].costs[lvl - 1];
+      const worn = type === 'boots' || type === 'magnet';       // these come along, so they keep their price
+      const cost = UPGRADES[type].costs[lvl - 1];
+      return S.prestige && !worn ? tidy(cost * lakePrice(S) * (1 + PAD_STEP * lakePower(S))) : cost;
     }
     function padMaxed(type) {
       if (type === 'lake') return false;
@@ -329,7 +390,8 @@
     function makeFish(tier, x, z, heading, opts) {
       const weight = Math.round(lerp(tier.min, tier.max, rand()) / 5) * 5;
       const f = {
-        id: sim.nextId++, tier: tier.id, body: tier.body, name: tier.name, weight,
+        id: sim.nextId++, tier: tier.id, body: tier.body, name: WATERS[waterOf(S)].fish[TIERS.indexOf(tier)], weight,
+        gold: !(opts && opts.trophy) && !(opts && opts.first) && (S.stats.cut >= 14 && S.stats.gold === 0 ? !sim.fish.some(g => g.gold) : rand() < D.goldChance(S)),      // everyone meets the first one early
         len: tier.len * lerp(0.94, 1.06, rand()), x, z, h: heading, state: 'frozen',
         cut: 0, cutIdle: 0, line: -1, spawn: 0, locked: weight > D.winchCap(S),
         headX: 0, sliceP: 0, steaks: 0, emitted: 0, trophy: !!(opts && opts.trophy), seed: rand(), born: sim.t,
@@ -337,6 +399,7 @@
       f.hw = f.len * 0.13;                       // half-width (z) used for reach tests
       sim.fish.push(f);
       emit('spawnFish', { fish: f });
+      if (f.gold && sim.t > 5) emit('goldSeen', { fish: f });
       return f;
     }
     function fishHead(f) { return [f.x + Math.cos(f.h) * f.len / 2, f.z + Math.sin(f.h) * f.len / 2]; }
@@ -372,7 +435,7 @@
       const len = tier.len;
       const spot = first || findSpot(len);
       if (!spot) return null;
-      const f = makeFish(tier, spot[0], spot[1], rand() * TAU);
+      const f = makeFish(tier, spot[0], spot[1], rand() * TAU, { first });
       if (first) { f.weight = 60; f.len = tier.len * 1.1; f.hw = f.len * 0.13; f.locked = false; }
       return f;
     }
@@ -512,14 +575,51 @@
 
     // ---- fish book ------------------------------------------------------------
     function logCatch(f) {
-      const e = S.book[f.tier] || (S.book[f.tier] = { n: 0, best: 0 }), before = stars(e);
+      const key = fishKey(waterOf(S), f.tier);
+      const e = S.book[key] || (S.book[key] = { n: 0, best: 0, g: 0 }), before = stars(e);
       e.n++; e.best = Math.max(e.best, f.weight);
+      if (f.gold) {
+        const pay = Math.round(D.steaks(f) * D.price(S) * saleMult(S) * GOLD_PAY), pearls = e.g ? 1 : 3;
+        e.g = (e.g || 0) + 1; S.stats.gold++;
+        S.cash += pay; S.earned += pay; S.pearls += pearls;
+        emit('gold', { fish: f, pay, pearls });
+      }
       if (e.n === 1) {
-        const pay = (TIERS.find(t => t.id === f.tier) || {}).first || 0;
+        const pay = Math.round(((TIERS.find(t => t.id === f.tier) || {}).first || 0) * lakePrice(S));
         S.cash += pay; S.earned += pay;
         emit('species', { fish: f, pay });
       } else if (stars(e) > before) emit('star', { fish: f, stars: stars(e), bonus: bookBonus(S) });
     }
+
+    // ---- daily tasks and perks ---------------------------------------------------
+    function rollTasks(day) {
+      const pick = mulberry32(day * 7919 + 17), kinds = [];
+      while (kinds.length < 3) { const k = TASKS[Math.floor(pick() * TASKS.length)]; if (!kinds.includes(k)) kinds.push(k); }
+      const size = { cut: 30 + 10 * (S.lines + S.helpers), sold: tidy(Math.max(200, 150 * crowdMult(S) * S.lines)), pads: 6, gold: 1, goals: 4 };
+      S.tasks = { day, list: kinds.map(k => ({ k, n: size[k], base: goalValue(k), done: false })) };
+    }
+    function updateTasks() {
+      if (sim.today && S.stats.pads >= TASKS_FROM && (!S.tasks || S.tasks.day !== sim.today)) rollTasks(sim.today);
+      if (!S.tasks) return;
+      for (const t of S.tasks.list) {
+        if (t.done || goalProgress(t) < t.n) continue;
+        t.done = true;
+        const all = S.tasks.list.every(x => x.done), pearls = all ? 3 : 1;
+        S.pearls += pearls;
+        emit('taskDone', { task: t, text: goalText(t), pearls, all });
+      }
+    }
+    /** Spend pearls on the next level of a perk. */
+    function buyPerk(k) {
+      if (!PERKS[k]) return false;
+      const lv = perkLv(S, k), cost = perkCost(lv);
+      if (lv >= PERK_MAX || S.pearls < cost) return false;
+      S.pearls -= cost; S.perks[k] = lv + 1;
+      emit('perk', { perk: k, level: lv + 1 });
+      save();
+      return true;
+    }
+    const canBuyPerk = () => Object.keys(PERKS).some(k => perkLv(S, k) < PERK_MAX && S.pearls >= perkCost(perkLv(S, k)));
 
     // ---- goals ------------------------------------------------------------------
     function goalValue(k) {
@@ -536,6 +636,7 @@
       const n = k === 'cut' ? 10 + 4 * (S.lines + S.helpers) : k === 'sold' ? tidy(40 * crowdMult(S) * S.lines) : k === 'earn' ? tidy(Math.max(200, S.income * 75)) : 3;
       return { i, k, n, base: goalValue(k), pay: tidy(Math.max(50, S.income * 30)) };
     }
+    const goalPay = g => Math.round(g.pay * perk(S, 'fame'));
     const goalProgress = g => clamp(goalValue(g.k) - g.base, 0, g.n);
     function updateGoal(h) {
       if (!S.goal) {                                  // a new game, or a save from before goals: skip what is already done
@@ -544,11 +645,11 @@
       }
       sim.goalRest = Math.max(0, (sim.goalRest || 0) - h);
       if (sim.goalRest > 0 || goalProgress(S.goal) < S.goal.n) return;
-      const g = S.goal;
-      S.cash += g.pay; S.earned += g.pay;
+      const g = S.goal, pay = goalPay(g);
+      S.cash += pay; S.earned += pay; S.stats.goals++;
       S.goal = makeGoal(g.i + 1);
       sim.goalRest = 1.6;                             // let the player enjoy it before the next one can finish
-      emit('goalDone', { goal: Object.assign({ text: goalText(g) }, g) });
+      emit('goalDone', { goal: Object.assign({ text: goalText(g) }, g, { pay }) });
     }
 
     // ---- customers ----------------------------------------------------------
@@ -598,7 +699,7 @@
           if (c.got < c.need && c.take <= 0 && L.pile.count > 0) {
             c.take = 0.2 / Math.min(3, Math.sqrt(crowdMult(S)));
             L.pile.count--; c.got++;
-            const exact = D.price(S) * bookBonus(S) + (sim.cents || 0), price = Math.floor(exact);
+            const exact = D.price(S) * saleMult(S) + (sim.cents || 0), price = Math.floor(exact);
             sim.cents = exact - price; S.stats.sold++;
             L.cash.flights.push({ t: 0, dur: 0.5, amount: price, fx: c.x, fz: c.z });
             emit('take', { line: L.k, customer: c });
@@ -740,14 +841,14 @@
         if (d > 1.0) {
           // walk toward the fish's near flank
           const dx = f.x - hp.x, dz = f.z - hp.z, dd = Math.hypot(dx, dz) || 1;
-          const sp = 4.4;
+          const sp = 4.4 * Math.sqrt(D.crew(S));
           hp.vx = dx / dd * sp; hp.vz = dz / dd * sp;
           hp.x += hp.vx * h; hp.z += hp.vz * h;
           hp.heading = Math.atan2(dz, dx); hp.sawing = false;
         } else {
           hp.vx = hp.vz = 0; hp.sawing = true; hp.heading = Math.atan2(f.z - hp.z, f.x - hp.x);
           if (freeWaiting() < sim.lines.length * 2) {
-            if (sawFish(f, h, 0.7)) { hp.sawing = false; hp.target = 0; }
+            if (sawFish(f, h, 0.7 * D.crew(S))) { hp.sawing = false; hp.target = 0; }
           }
         }
       }
@@ -805,9 +906,10 @@
         // Prestige: move to a fresh, richer lake. The yard starts over; steaks sell for twice as much per lake. Boots, magnet, goals and the fish book stay.
         S.prestige++;
         const own = { boots: S.levels.boots, magnet: S.levels.magnet };                 // what the player wears comes along
-        const keep = { prestige: S.prestige, stats: S.stats, savedAt: S.savedAt, goal: S.goal, book: S.book, gift: S.gift };
+        const keep = { prestige: S.prestige, stats: S.stats, savedAt: S.savedAt, goal: S.goal, book: S.book, gift: S.gift, perks: S.perks, tasks: S.tasks, pearls: S.pearls + LAKE_PEARLS };
         Object.assign(S, freshState(), keep, { starter: true, carry: [] });
         Object.assign(S.levels, own);
+        for (const k of ['winch', 'slicer', 'saw']) S.levels[k] += perkLv(S, 'start');
         // the new lake starts with a single line (the page reloads to rebuild the 3D world)
         sim.lines.length = 0; sim.customers.length = 0; sim.helpers.length = 0;
         sim.fish = sim.fish.filter(f => f.state === 'frozen');
@@ -834,7 +936,7 @@
     function objective() {
       let afford = null;
       for (const pad of sim.pads) if (S.cash >= pad.cost - pad.paid && S.cash > 0 && (!afford || pad.cost < afford.cost)) afford = pad;
-      if (afford) return { type: 'pad', x: afford.x, z: afford.z, pad: afford, text: afford.type === 'lake' ? 'New lake: a fresh start, steaks sell for double!' : 'Step on the pad to upgrade!' };
+      if (afford) return { type: 'pad', x: afford.x, z: afford.z, pad: afford, text: afford.type === 'lake' ? `Move on to ${WATERS[(S.prestige + 1) % WATERS.length].name}: new fish, steaks sell for double!` : 'Step on the pad to upgrade!' };
       let bestCash = null;
       for (const L of sim.lines) if (L.cash.amount >= 4 && (!bestCash || L.cash.amount > bestCash.cash.amount)) bestCash = L;
       if (bestCash) return { type: 'cash', x: X.cash, z: bestCash.z0 + Z.cash, text: 'Collect the cash!' };
@@ -842,10 +944,10 @@
       let bf = null, bd = 1e9;
       for (const f of sim.fish) {
         if (f.state !== 'frozen' || f.locked) continue;
-        const d = Math.hypot(f.x - p.x, f.z - p.z);
+        const d = Math.hypot(f.x - p.x, f.z - p.z) - (f.gold ? 100 : 0);
         if (d < bd) { bd = d; bf = f; }
       }
-      if (bf && freeWaiting() < sim.lines.length * 2) return { type: 'fish', x: bf.x, z: bf.z, fish: bf, text: 'Cut a frozen fish!' };
+      if (bf && freeWaiting() < sim.lines.length * 2) return { type: 'fish', x: bf.x, z: bf.z, fish: bf, text: bf.gold ? 'A golden fish! Cut it free!' : 'Cut a frozen fish!' };
       return { type: 'none', text: '' };
     }
 
@@ -861,16 +963,17 @@
     function applyOffline(seconds) {
       const away = clamp(seconds, 0, AWAY_MAX);
       if (away < 30 || S.income <= 0.05) return 0;
-      const gain = Math.floor(S.income * awaySeconds(away));
+      const gain = Math.floor(S.income * awaySeconds(away) * perk(S, 'night'));
       if (gain > 0) { S.cash += gain; S.earned += gain; sim.offlineGain = gain; emit('offline', { amount: gain, seconds: away }); }
       return gain;
     }
     /** What the daily gift is worth on visit day `n` (2 = the first time the player comes back). */
-    function giftWorth(n) { return tidy(Math.max(50 * n, S.income * 60 * (1 + Math.min(n, 7)))); }
+    function giftWorth(n) { return tidy(Math.max(50 * n, S.income * 60 * (1 + Math.min(n, 7))) * perk(S, 'fame')); }
     /** Call with the local calendar day number. Returns {n, amount} once per new day, else null.
      *  Days may be skipped without losing the count. */
     function dailyGift(day) {
       const g = S.gift;
+      sim.today = day;
       if (g.day > day + 1) g.day = day;               // the phone's clock was once set ahead
       if (!(day > g.day)) return null;
       const first = g.day === 0 && S.stats.pads === 0;
@@ -896,6 +999,7 @@
       updateLeavers(h);
       updatePads(h);
       updateGoal(h);
+      updateTasks();
       // keep the lake stocked (a new catch freezes in a couple of seconds after one is freed)
       sim.spawnTimer -= h;
       if (sim.spawnTimer <= 0) {
@@ -941,7 +1045,7 @@
     sim.refreshPads = refreshPads;
 
     Object.assign(sim, {
-      update, objective, save, applyOffline, dailyGift, giftWorth, goalProgress, padCost, cashRect, distToFish, fishHead,
+      update, objective, save, applyOffline, dailyGift, giftWorth, goalProgress, goalPay, buyPerk, canBuyPerk, padCost, cashRect, distToFish, fishHead,
       drainEvents() { const e = sim.events; sim.events = []; return e; },
       /** Erase the saved game for good: later save() calls (pagehide, autosave) become no-ops. */
       reset() {
@@ -956,6 +1060,7 @@
   }
 
   return {
+    WATERS, waterOf, fishColor, fishKey, TASKS_FROM, LAKE_PEARLS, allFish, PERKS, PERK_MAX, perkLv, perkCost, perkText, saleMult,
     create, SAVE_KEY, lakeCost, LAKE_BONUS, GOALS, goalText, STAR_AT, STAR_BONUS, stars, bookStars, bookBonus, awaySeconds, AWAY_MAX, X, Z, LINE_DZ, MAX_LINES, LAKE, TIERS, UPGRADES, PRICE, WINCH_CAP, PAD_SLOT, PLAYER_R,
     lineZ, angleDiff, mulberry32, sanitize, freshState, derived: D,
     __test: { sanitize, freshState },

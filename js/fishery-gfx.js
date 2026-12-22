@@ -552,7 +552,7 @@
   G.compact = function (n) {
     n = Math.max(0, Math.floor(n));
     if (n < 10000) return String(n);
-    const units = ['K', 'M', 'B', 'T'];
+    const units = ['K', 'M', 'B', 'T', 'Q'];
     let v = n, u = -1;
     while (v >= 1000 && u < units.length - 1) { v /= 1000; u++; }
     return (v >= 100 ? v.toFixed(0) : v >= 10 ? v.toFixed(1) : v.toFixed(2)).replace(/\.0+$|(\.\d*[1-9])0+$/, '$1') + units[u];

@@ -112,11 +112,13 @@ public class MainActivity extends Activity {
         enterImmersive();
     }
 
-    /** The page's door to play statistics (js/analytics.js). */
-    static final class NativeBridge {
+    /** The page's door to play statistics (js/analytics.js) and the daily reminder. */
+    final class NativeBridge {
         @JavascriptInterface public String analyticsState() { return Analytics.state(); }
         @JavascriptInterface public void setAnalytics(boolean yes) { Analytics.setConsent(yes); }
         @JavascriptInterface public void logEvent(String name, String params) { Analytics.event(name, params); }
+        @JavascriptInterface public boolean reminder() { return Reminder.isOn(MainActivity.this); }
+        @JavascriptInterface public void setReminder(boolean on) { Reminder.set(MainActivity.this, on); }
     }
 
     private long lastBackAt = 0;
@@ -177,11 +179,13 @@ public class MainActivity extends Activity {
     @Override
     protected void onResume() {
         super.onResume();
+        Reminder.cancel(this);
         if (web != null) web.onResume();
     }
 
     @Override
     protected void onPause() {
+        Reminder.plan(this);
         if (web != null) web.onPause();
         super.onPause();
     }

@@ -21,6 +21,7 @@
     { ice: 0xb9ffb0, sky: 0xdff0e6, light: 0xecfff2 },      // green ice
     { ice: 0xc9a8ff, sky: 0xe4def5, light: 0xf0eaff },      // violet evening
     { ice: 0xffe49a, sky: 0xf6ecd6, light: 0xfff6e2 },      // golden morning
+    { ice: 0xa9bccd, sky: 0xc9d3de, light: 0xdfe8f2 },      // storm grey
   ];
   function create(opts) {
     const sim = opts.sim, canvas = opts.canvas, audio = opts.audio || { play() {}, set() {} };
@@ -32,7 +33,7 @@
     renderer.shadowMap.type = quality.softShadows ? T.PCFSoftShadowMap : T.PCFShadowMap;
     renderer.localClippingEnabled = true;
     const scene = new T.Scene();
-    const look = LOOKS[sim.S.prestige % LOOKS.length];
+    const water = Sim.waterOf(sim.S), look = LOOKS[water % LOOKS.length];
     scene.background = G.col(look.sky);
     scene.fog = new T.Fog(G.col(look.sky), 62, 150);
     const camera = new T.PerspectiveCamera(CAM.fov, 16 / 9, 1, 260);
@@ -134,23 +135,34 @@
     const clipConstFar = 1e4;
     const shellMat = new T.MeshStandardMaterial({ color: G.col(0xc9eeff), roughness: 0.08, metalness: 0, transparent: true, opacity: 0.14, depthWrite: false, envMap: env, envMapIntensity: 0.8 });
     const crackTex = G.crackDecal(), holeTex = G.holeDecal();
-    const COOK_PATCH = shader => {
+    const COOK_PATCH = (shader, tint) => {
+      shader.uniforms.uTint = tint;
       shader.uniforms.uCookX = { value: X.arch - 0.1 };
       shader.vertexShader = shader.vertexShader
         .replace('#include <common>', '#include <common>\nattribute vec3 colorB; varying vec3 vColB; varying float vWx;')
         .replace('#include <begin_vertex>', '#include <begin_vertex>\nvColB = colorB; vWx = (modelMatrix * vec4(position, 1.0)).x;');
       shader.fragmentShader = shader.fragmentShader
-        .replace('#include <common>', '#include <common>\nvarying vec3 vColB; varying float vWx; uniform float uCookX;')
+        .replace('#include <common>', '#include <common>\nvarying vec3 vColB; varying float vWx; uniform float uCookX; uniform vec4 uTint;')
         .replace('#include <color_fragment>', `
           float cookT = smoothstep(uCookX - 0.15, uCookX + 0.9, vWx);
-          diffuseColor.rgb *= mix(vColor.rgb, vColB, cookT);
+          float skin = dot(vColor.rgb, vec3(0.3, 0.59, 0.11));
+          vec3 raw = mix(vColor.rgb, uTint.rgb * (0.35 + 1.5 * skin), uTint.a);
+          diffuseColor.rgb *= mix(raw, vColB, cookT);
           float hotT = cookT * (1.0 - smoothstep(0.0, 6.0, vWx - uCookX));`)
         .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += vec3(1.0, 0.34, 0.04) * hotT * 0.5;');
     };
-    function makeFishMaterial(clip) {
+    // every kind of fish has its own colour (the same one as in the fish book); golden ones outshine them all
+    function fishTint(f) {
+      if (f.gold) { const c = G.col(0xffc21c); return new T.Vector4(c.r * 1.25, c.g * 1.25, c.b * 1.25, 0.92); }
+      const [h, sat, l] = Sim.fishColor(water, f.tier), c = new T.Color().setHSL(h / 360, sat / 100, l / 100 * 0.88).convertSRGBToLinear();
+      return new T.Vector4(c.r, c.g, c.b, water ? 0.72 : f.tier === 'char' ? 0 : 0.55);
+    }
+    function makeFishMaterial(clip, f) {
       const m = new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.3, metalness: 0.0, envMap: env, envMapIntensity: 0.75 });
       m.clippingPlanes = [clip]; m.clipShadows = true;
-      m.onBeforeCompile = COOK_PATCH;
+      const tint = { value: fishTint(f) };
+      m.onBeforeCompile = shader => COOK_PATCH(shader, tint);
+      if (f.gold) { m.emissive = G.col(0xffa800); m.emissiveIntensity = 0.28; m.roughness = 0.18; }
       m.customProgramCacheKey = () => 'fish-cook';
       return m;
     }
@@ -163,7 +175,7 @@
       const body = fishBodyGeos[kind] || (fishBodyGeos[kind] = G.models.fishBody(kind));
       const group = new T.Group();
       const clip = new T.Plane(new T.Vector3(-1, 0, 0), clipConstFar);
-      const mat = makeFishMaterial(clip);
+      const mat = makeFishMaterial(clip, f);
       const mesh = new T.Mesh(geo, mat); mesh.castShadow = true; mesh.receiveShadow = true;
       group.add(mesh);
       const shell = new T.Mesh(body, shellMat); shell.scale.set(1.05, 1.1, 1.16); shell.position.y = 0.012; shell.renderOrder = 4;
@@ -322,7 +334,7 @@
       for (const p of sim.pads) { const d = Math.hypot(p.x - sim.player.x, p.z - sim.player.z); if (d < nd) { nd = d; near = p; } }
       if (!near) { padLabel.visible = false; return; }
       const sep = near.type === 'helper' || near.type === 'line' || near.type === 'lake' ? ' #' : ' Lv ';
-      const e = textTexture(PAD_NAMES[near.type] + sep + near.level, 'pad');
+      const e = textTexture(near.type === 'lake' ? Sim.WATERS[(sim.S.prestige + 1) % Sim.WATERS.length].name : PAD_NAMES[near.type] + sep + near.level, 'pad');
       if (padLabel.material.map !== e.texture) { padLabel.material.map = e.texture; padLabel.material.needsUpdate = true; }
       padLabel.scale.set(0.62 * e.aspect, 0.62, 1);
       padLabel.position.set(near.x + 1.1, 0.35, near.z - 1.1);         // just above the pad's far edge, clear of the player
@@ -488,12 +500,12 @@
                 winch: () => `Winch Lv ${lv.winch}: hauls up to ${D.winchCap(S)} lb`,
                 slicer: () => `Slicer Lv ${lv.slicer}: ${D.sliceRate(S).toFixed(1)} steaks per second`,
                 saw: () => `Ice saw Lv ${lv.saw}: cuts ${Math.round((D.sawMult(S) - 1) * 100)}% faster`,
-                price: () => `Steaks now sell for $${D.price(S)} each`,
+                price: () => `Steaks now sell for $${G.compact(D.price(S))} each`,
                 boots: () => `Boots Lv ${lv.boots}: you run faster`,
                 magnet: () => `Cash magnet reaches ${D.magnet(S).toFixed(1)} m`,
                 helper: () => `A cutter joined you! (${S.helpers} on the ice)`,
                 line: () => `Line ${S.lines} is open for business!`,
-                lake: () => `Off to lake #${S.prestige + 1}: steaks sell for ×${Math.pow(Sim.LAKE_BONUS, S.prestige).toFixed(2).replace(/\.?0+$/, '')}!`,
+                lake: () => `Off to ${Sim.WATERS[Sim.waterOf(S)].name}!`,
               }[kind];
               if (msg) opts.onToast(msg(), 'info');
             }
@@ -513,6 +525,14 @@
           }
           case 'tooHeavy': { const f = e.fish; floatText('TOO HEAVY!', f.x, 3.2, f.z, 'locked', 1.4, 0.8); audio.play('nope'); if (opts.onToast) opts.onToast('Upgrade the winch to haul this giant!', 'warn'); break; }
           case 'lineBusy': if (opts.onToast) opts.onToast('Lines are full - wait for the belt!', 'info'); break;
+          case 'gold': {
+            const f = e.fish;
+            shockwave(f.x, f.z, 0xffd84a, 6);
+            burst(poolAdd, 60, f.x, 0.8, f.z, { speed: 5.5, up: 8, s0: 0.4, s1: 0.04, c0: COL.yellow, life: 1.3, grav: 6, spread: 1.6 });
+            floatText(`+$${G.compact(e.pay)}`, f.x, 3.4, f.z, 'up', 1.9, 1.5);
+            cam.shake = Math.max(cam.shake, 0.25);
+            break;
+          }
           case 'offline': if (opts.onOffline) opts.onOffline(e.amount, e.seconds); break;
           default: break;
         }
@@ -555,6 +575,11 @@
           fv.crack.position.set(f.x, 0.05, f.z); fv.crack.rotation.order = 'YXZ'; fv.crack.rotation.set(-Math.PI / 2, -f.h, 0);
           fv.crack.scale.set(f.len * 1.22, f.len * 0.62, 1);
           fv.crack.material.opacity = clamp(f.cut * 1.25, 0, 0.98);
+        }
+        if (f.gold && f.state !== 'slicing' && (fv.glint = (fv.glint || 0) - dt) <= 0) {
+          fv.glint = 0.16;
+          const along = (Math.random() - 0.5) * f.len * 0.9;
+          burst(poolAdd, 1, f.x + Math.cos(f.h) * along, fv.y + f.len * 0.16, f.z + Math.sin(f.h) * along, { speed: 0.5, up: 1.3, s0: 0.34, s1: 0.03, c0: COL.yellow, life: 0.9, grav: -0.4 });
         }
         // steam while it cooks inside the arch
         if (f.state === 'belt' || f.state === 'slicing') {

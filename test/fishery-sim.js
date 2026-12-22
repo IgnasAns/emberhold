@@ -9,7 +9,7 @@ function memory() {
   return { getItem: k => (values.has(k) ? values.get(k) : null), setItem: (k, v) => values.set(k, String(v)), values };
 }
 
-const { makeBot } = require('../tools/fishery-bot.js');
+const { makeBot, makeHuman } = require('../tools/fishery-bot.js');
 
 function run(seconds, seed, opts = {}) {
   const sim = Sim.create({ seed, storage: opts.storage });
@@ -316,12 +316,70 @@ function run(seconds, seed, opts = {}) {
 {
   // fish book: stars raise the steak price; book and goals move along to the next lake
   assert.equal(Sim.bookBonus({ book: {} }), 1);
-  assert.equal(Sim.bookStars({ book: { char: { n: 10, best: 50 }, trout: { n: 1, best: 100 } } }), 3);
+  assert.equal(Sim.bookStars({ book: { char: { n: 20, best: 50 }, '1-trout': { n: 1, best: 100 } } }), 3);
   const sim = Sim.create({ seed: 18, state: { lines: 4, levels: { winch: 8, boots: 3 }, cash: 5e6, earned: 9e6, book: { char: { n: 12, best: 50 } } } });
   sim.refreshPads(); sim.fish.length = 0;
   const pad = sim.pads.find(p => p.type === 'lake'); sim.player.x = pad.x; sim.player.z = pad.z;
   for (let i = 0; i < 30 * 7; i++) sim.update(1 / 30, { x: 0, z: 0 });
   assert.equal(sim.S.prestige, 1); assert.equal(sim.S.book.char.n, 12); assert.equal(sim.S.levels.boots, 3);
+}
+{
+  // six lakes with their own fish: 42 names, none twice; the catch lands on the right page
+  const all = Sim.allFish();
+  assert.equal(all.length, 42); assert.equal(new Set(all.map(f => f.name)).size, 42); assert.equal(new Set(all.map(f => f.key)).size, 42);
+  for (const f of all) assert.equal(Sim.fishColor(f.water, f.tier.id).length, 3);
+  const sim = Sim.create({ seed: 21, state: { prestige: 1, lines: 1 } });
+  assert.ok(sim.fish.every(f => Sim.WATERS[1].fish.includes(f.name)), 'rose lake has rose fish');
+  const bot = makeHuman(Sim, 5);
+  for (let i = 0; i < 30 * 90; i++) sim.update(1 / 30, bot(sim, 1 / 30));
+  assert.ok(sim.S.book['1-char'] && !sim.S.book.char, 'caught fish go to the page of their own lake');
+}
+{
+  // golden fish: one shows up early for everybody, pays cash and pearls, and is marked in the book
+  const sim = Sim.create({ seed: 22 }), bot = makeHuman(Sim, 22); let gold = null;
+  for (let i = 0; i < 30 * 400 && !gold; i++) { sim.update(1 / 30, bot(sim, 1 / 30)); gold = sim.drainEvents().find(e => e.type === 'gold'); }
+  assert.ok(gold && gold.pay > 0 && gold.pearls === 3, 'a golden fish within the first minutes');
+  assert.equal(sim.S.pearls, 3); assert.equal(sim.S.book[gold.fish.tier].g, 1);
+}
+{
+  // perks: cost pearls, make a difference, survive a new lake and a restart; bad saves are cleaned
+  const storage = memory(), sim = Sim.create({ seed: 23, storage, state: { lines: 4, levels: { winch: 8 }, cash: 5e6, earned: 9e6, pearls: 6 } });
+  const before = Sim.derived.sawMult(sim.S);
+  assert.ok(sim.canBuyPerk() && sim.buyPerk('saw') && sim.buyPerk('start')); assert.equal(sim.S.pearls, 0);
+  assert.ok(!sim.buyPerk('saw') && !sim.buyPerk('nonsense') && !sim.canBuyPerk());
+  assert.ok(Sim.derived.sawMult(sim.S) > before * 1.15);
+  sim.refreshPads(); sim.fish.length = 0;
+  const pad = sim.pads.find(p => p.type === 'lake'); sim.player.x = pad.x; sim.player.z = pad.z;
+  for (let i = 0; i < 30 * 7; i++) sim.update(1 / 30, { x: 0, z: 0 });
+  assert.equal(sim.S.prestige, 1); assert.equal(sim.S.pearls, Sim.LAKE_PEARLS);
+  assert.deepEqual(sim.S.perks, { saw: 1, start: 1 }); assert.equal(sim.S.levels.winch, 2, 'the packed sled gives a head start');
+  const again = Sim.create({ seed: 1, storage });
+  assert.deepEqual(again.S.perks, { saw: 1, start: 1 }); assert.equal(again.S.pearls, Sim.LAKE_PEARLS);
+  storage.setItem(Sim.SAVE_KEY, JSON.stringify({ pearls: -5, perks: { saw: 99, evil: 3 }, tasks: { day: 1, list: [{ k: '__proto__', n: 1 }, {}, {}] } }));
+  const bad = Sim.create({ seed: 1, storage });
+  assert.equal(bad.S.pearls, 0); assert.deepEqual(bad.S.perks, { saw: Sim.PERK_MAX }); assert.equal(bad.S.tasks, null);
+  for (const k of Object.keys(Sim.PERKS)) for (let l = 1; l <= Sim.PERK_MAX; l++) assert.ok(Sim.perkText(k, l).length > 8);
+}
+{
+  // daily tasks: three different ones, not before the basics, new ones each day, pearls when done
+  const sim = Sim.create({ seed: 24 });
+  sim.dailyGift(100); sim.update(1 / 30, { x: 0, z: 0 });
+  assert.equal(sim.S.tasks, null, 'no tasks for a beginner');
+  sim.S.stats.pads = Sim.TASKS_FROM; sim.update(1 / 30, { x: 0, z: 0 });
+  const kinds = sim.S.tasks.list.map(t => t.k);
+  assert.equal(new Set(kinds).size, 3); assert.ok(sim.S.tasks.list.every(t => !t.done && Sim.goalText(t)));
+  for (const k of ['cut', 'sold', 'pads', 'gold', 'goals']) sim.S.stats[k] += 1e6;
+  sim.update(1 / 30, { x: 0, z: 0 });
+  assert.equal(sim.S.pearls, 5, '1 + 1 + 3 for finishing the day');
+  sim.update(1 / 30, { x: 0, z: 0 }); assert.equal(sim.S.pearls, 5, 'paid once');
+  sim.dailyGift(101); sim.update(1 / 30, { x: 0, z: 0 });
+  assert.equal(sim.S.tasks.day, 101); assert.ok(sim.S.tasks.list.every(t => !t.done));
+}
+{
+  // later lakes: everything costs more, crowds start small again, numbers stay finite
+  const cost = p => { const s = Sim.create({ seed: 25, state: { prestige: p } }); return s.padCost('saw'); };
+  assert.ok(cost(1) > cost(0) && cost(6) > cost(5) && Number.isSafeInteger(cost(200)));
+  assert.ok(Sim.lakeCost({ prestige: 1 }) > Sim.lakeCost({ prestige: 0 }) && Number.isSafeInteger(Sim.lakeCost({ prestige: 9999 })));
 }
 {
   // daily gift: nothing on the very first day, once per new day after that, days may be skipped

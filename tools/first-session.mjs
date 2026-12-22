@@ -1,5 +1,6 @@
 // Play the first minutes like a new player on a phone screen and take pictures on the way.
-//   node tools/first-session.mjs [--minutes 10] [--portrait] [--out tmp/first-session] [--at 5,20,60] [--seed 7] [--save file.json] [--page index.html]
+//   node tools/first-session.mjs [--minutes 10] [--portrait] [--out tmp/first-session] [--at 5,20,60] [--seed 7] [--save file.json] [--page index.html] [--weak] [--areas]
+//   --weak: like a cheap phone (light graphics)   --areas: also show the menu, fish book, City and Clash at the end
 // The page runs for real (HUD, hints, pop-ups); time is fast-forwarded and only the pictures are drawn.
 // The player is a slowed-down fishery-bot: it needs a moment to react to every new hint and wanders a little.
 import { spawn } from 'node:child_process';
@@ -49,6 +50,8 @@ const player = `(() => {
       else if (e.type === 'reveal' && !seen.has(e.pad.type)) { seen.add(e.pad.type); note('pad appears: ' + e.pad.type + ' $' + e.pad.cost); }
       else if (e.type === 'goalDone') note('goal done: ' + e.goal.text);
       else if (e.type === 'species') note('new species: ' + e.fish.name);
+      else if (e.type === 'gold') note('golden ' + e.fish.name + ' +$' + e.pay);
+      else if (e.type === 'taskDone') note('daily task done: ' + e.text);
       else if (once.includes(e.type) && !seen.has(e.type)) { seen.add(e.type); note('first ' + e.type); }
     }
     return events;
@@ -86,6 +89,7 @@ try {
   // stand in for the Android shell: statistics not answered yet, like a fresh install
   await send('Page.addScriptToEvaluateOnNewDocument', { source: `
     window.EmberholdNative = { s: 'ask', log: [], analyticsState() { return this.s; }, setAnalytics(y) { this.s = y ? 'yes' : 'no'; }, logEvent(n, p) { this.log.push([n, p]); } };
+    ${process.argv.includes('--weak') ? "Object.defineProperty(navigator, 'deviceMemory', { value: 2 });" : ''}
     ${save ? `if (!localStorage.getItem('emberhold.fishery.v1')) localStorage.setItem('emberhold.fishery.v1', ${JSON.stringify(save)});` : ''}` });
   const t0 = Date.now(); let ready = false;
   await send('Page.navigate', { url: `http://127.0.0.1:${local.port}/${arg('page', 'index.html')}` });
@@ -106,6 +110,15 @@ try {
     await evaluate('__play.draw()'); await delay(150); await snap(String(mark).padStart(3, '0') + 's');
   }
   const r = JSON.parse(await evaluate(`JSON.stringify(Object.assign({}, __play, { S: EmberholdApp.fishery.sim.S, saved: localStorage.getItem('emberhold.fishery.v1') }))`));
+  if (process.argv.includes('--areas')) {
+    const show = async (name, js, ms = 500) => { if (await evaluate(`(() => { const el = ${js}; if (el) el.click(); return !!el; })()`)) { await delay(ms); await snap(name); } };
+    const fy = n => `document.querySelector('[data-fy="${n}"]')`;
+    await show('z1-book', fy('book'));
+    for (const t of ['tasks', 'perks', 'fish']) await show('z1-' + t, `document.querySelector('[data-fy="tabs"]:not([hidden]) [data-tab="${t}"]')`);
+    await show('z2-play', fy('albumOk')); await show('z3-menu', fy('menu'));
+    await show('z4-city', fy('city'), 6000); await show('z5-clash', `document.querySelector('#mode-nav [data-mode="clash"]')`, 6000);
+    await show('z6-back', `document.querySelector('#mode-nav [data-mode="fishery"]')`, 2500);
+  }
   const pct = v => Math.round(100 * v / r.t) + '%';
   console.log(r.log.join('\n'));
   console.log(`after ${Math.round(r.t)} s: earned $${r.S.earned}, income $${r.S.income.toFixed(1)}/s, ${r.S.stats.cut} fish, ${r.S.stats.pads} pads; sawing ${pct(r.saw)}, walking ${pct(r.walk)}, standing ${pct(r.idle)}, no goal on screen ${pct(r.wait)}`);

@@ -21,6 +21,8 @@
   const CASH_SVG = `<svg viewBox="0 0 128 128" aria-hidden="true"><g transform="translate(70 80) rotate(8)"><rect x="-52" y="-30" width="104" height="60" rx="10" fill="#27b83a" stroke="#0e7a20" stroke-width="5"/><circle r="21" fill="#8df08a"/><text y="12" text-anchor="middle" font-family="Arial Black,Arial" font-weight="900" font-size="34" fill="#1b8a2c">$</text><circle cx="-38" r="4.5" fill="#c9ffbf"/><circle cx="38" r="4.5" fill="#c9ffbf"/></g><g transform="translate(58 62) rotate(-8)"><rect x="-52" y="-30" width="104" height="60" rx="10" fill="#3fd24a" stroke="#0e7a20" stroke-width="5"/><circle r="21" fill="#a6f7a0"/><text y="12" text-anchor="middle" font-family="Arial Black,Arial" font-weight="900" font-size="34" fill="#1b8a2c">$</text><circle cx="-38" r="4.5" fill="#d8ffd0"/><circle cx="38" r="4.5" fill="#d8ffd0"/></g></svg>`;
 
   const FISH_SVG = '<svg viewBox="0 0 64 40" aria-hidden="true"><path d="M4 21C12 7 32 3 46 16L60 7Q55 20 60 33L46 25C32 37 12 34 4 21Z"/><circle cx="15" cy="18" r="2.6" fill="#fff"/></svg>';
+  const PEARL = '<i class="fy-pearl" aria-hidden="true"></i>';
+  const pearls = n => `${n} ${n === 1 ? 'pearl' : 'pearls'}`;
   function fmtTime(seconds) {
     const m = Math.max(1, Math.round(seconds / 60)), h = Math.floor(m / 60);
     return h ? `${h} h${m % 60 ? ` ${m % 60} min` : ''}` : `${m} min`;
@@ -51,7 +53,7 @@
       <div class="fy-fallback" hidden></div>
       <button type="button" class="fy-menu" aria-label="Menu" data-fy="menu"><i></i><i></i><i></i></button>
       <div class="fy-cash" role="status" aria-live="off" aria-label="Cash"><span class="fy-cash-ico">${CASH_SVG}</span><b data-fy="cash">0</b></div>
-      <button type="button" class="fy-book" aria-label="Fish book" data-fy="book">${FISH_SVG}<b data-fy="bookN">0/7</b></button>
+      <button type="button" class="fy-book" aria-label="Fish book" data-fy="book">${FISH_SVG}<b data-fy="bookN">0</b></button>
       <div class="fy-goal" data-fy="goal" role="status" aria-live="off"><span data-fy="goalText"></span><b data-fy="goalPay"></b><i><u data-fy="goalBar"></u></i></div>
       <div class="fy-hint" data-fy="hint" aria-live="polite"></div>
       <div class="fy-toast" data-fy="toast" aria-live="polite"></div>
@@ -71,11 +73,15 @@
           <p class="fy-help"><b>How to play:</b> walk to a frozen fish to saw it free. The harpoon hauls it through the grill and slicer; customers buy the steaks. Grab the cash, then step on pads to upgrade and expand.</p>
         </div>
       </div>
-      <div class="fy-offline" data-fy="offline" hidden><div class="fy-panel"><h2>Welcome back!</h2><p data-fy="offlineText"></p><p class="fy-gift" data-fy="giftText"></p><button type="button" class="fy-btn fy-btn--go" data-fy="offlineOk">Collect</button></div></div>
-      <div class="fy-modal" data-fy="album" role="dialog" aria-modal="true" aria-label="Fish book" hidden><div class="fy-panel fy-album"><h2>Fish book</h2><p class="fy-stats" data-fy="albumInfo"></p><ul data-fy="albumList"></ul><button type="button" class="fy-btn fy-btn--go" data-fy="albumOk">Back to the ice</button></div></div>
-      <div class="fy-ask" data-fy="ask" role="group" aria-label="Play statistics" hidden><b>Help improve Emberhold?</b><p>Share anonymous play statistics: which upgrades and goals get done and how far the lakes go. No name, no advertising ID. You can turn it off any time in the menu.</p><div class="fy-row"><button type="button" class="fy-btn" data-fy="askNo">No thanks</button><button type="button" class="fy-btn fy-btn--go" data-fy="askYes">Share</button></div></div>`;
+      <div class="fy-offline" data-fy="offline" hidden><div class="fy-panel"><h2 data-fy="offlineTitle">Welcome back!</h2><p data-fy="lakeText"></p><p data-fy="offlineText"></p><p class="fy-gift" data-fy="giftText"></p><button type="button" class="fy-btn fy-btn--go" data-fy="offlineOk">Collect</button></div></div>
+      <div class="fy-modal" data-fy="album" role="dialog" aria-modal="true" aria-label="Fish book" hidden><div class="fy-panel fy-album">
+        <div class="fy-tabs" role="tablist" data-fy="tabs"><button type="button" role="tab" data-tab="fish">Fish</button><button type="button" role="tab" data-tab="tasks">Today</button><button type="button" role="tab" data-tab="perks">Perks</button></div>
+        <div class="fy-page" data-fy="page"></div>
+        <button type="button" class="fy-btn fy-btn--go" data-fy="albumOk">Back to the ice</button></div></div>
+      <div class="fy-ask" data-fy="ask" role="group" aria-label="Question" hidden><b data-fy="askTitle">Help improve Emberhold?</b><p data-fy="askText">Share anonymous play statistics: which upgrades and goals get done and how far the lakes go. No name, no advertising ID. You can turn it off any time in the menu.</p><div class="fy-row"><button type="button" class="fy-btn" data-fy="askNo">No thanks</button><button type="button" class="fy-btn fy-btn--go" data-fy="askYes">Share</button></div></div>`;
     mount.appendChild(ui);
     const q = s => ui.querySelector(`[data-fy="${s}"]`);
+    const phone = globalThis.EmberholdNative && globalThis.EmberholdNative.setReminder ? globalThis.EmberholdNative : null;     // daily reminder, Android only
     const FA = globalThis.EmberholdAnalytics, faBtn = q('fa'), ask = q('ask');   // play statistics (see below)
     const canvas = ui.querySelector('canvas');
     const els = { cash: q('cash'), hint: q('hint'), toast: q('toast'), edge: q('edge'), joy: q('joy'), tip: q('tip'), modal: q('modal'),
@@ -106,6 +112,9 @@
           if (e.type === 'goalDone') goalDone(e.goal);
           else if (e.type === 'species') { newFish = true; toast(`New fish: ${e.fish.name}! +$${fmtCash(e.pay)}`, 'good'); audio.play('fanfare'); }
           else if (e.type === 'star') { newFish = true; toast(`${e.fish.name}: ${e.stars} stars! All steaks +${Math.round((e.bonus - 1) * 100)}%`, 'good'); audio.play('upgrade'); }
+          else if (e.type === 'gold') { newFish = true; toast(`Golden ${e.fish.name}! +$${fmtCash(e.pay)} and ${pearls(e.pearls)}`, 'good'); audio.play('fanfare'); }
+          else if (e.type === 'goldSeen') toast('A golden fish froze into the ice!', 'good');
+          else if (e.type === 'taskDone') { toast(e.all ? `All of today's tasks done! +${pearls(e.pearls)}` : `Task done: ${e.text}. +${pearls(e.pearls)}`, 'good'); audio.play('fanfare'); }
           if (e.type === 'prestige') { paused = true; els.fallback.hidden = true; win.setTimeout(() => win.location.reload(), 2400); return; }
           if (e.type === 'take' && ++pendingSupply >= 12) { pendingSupply -= 12; if (options.onSupply) options.onSupply({ food: 6 }); } },
       });
@@ -130,13 +139,26 @@
     }
     function giveGift() {
       const gift = sim.dailyGift(today());
+      newLake();
       if (!gift) return;
       q('giftText').innerHTML = `Day ${gift.n} gift <b class="fy-money">$${fmtCash(gift.amount)}</b><small>Come back tomorrow for $${fmtCash(sim.giftWorth(gift.n + 1))}</small>`;
       if (FA) FA.log('daily_gift', { day: gift.n });
       welcome();
     }
+    /** The first look at a new lake: its name, what is special there and how many new fish wait. */
+    function newLake() {
+      const S = sim.S, i = Sim.waterOf(S), w = Sim.WATERS[i];
+      if ((settings.lake || 0) === S.prestige) return;
+      settings.lake = S.prestige; saveSettings();
+      if (!S.prestige) return;
+      const fresh = Sim.TIERS.filter(t => !S.book[Sim.fishKey(i, t.id)]).length;
+      q('offlineTitle').textContent = w.name;
+      q('lakeText').innerHTML = `${w.note ? `<b>${w.note}.</b> ` : ''}${fresh ? `${fresh} new fish to find.` : 'Bigger prices, more stars to earn.'} Steaks sell for double again.${S.pearls ? `<br>You have ${PEARL}<b>${S.pearls}</b> to spend on perks.` : ''}`;
+      q('offlineOk').textContent = 'Start fishing';
+      welcome();
+    }
     function welcome() { els.offline.hidden = false; refreshPaused(); }
-    q('offlineOk').addEventListener('click', () => { els.offline.hidden = true; els.offlineText.innerHTML = q('giftText').innerHTML = ''; refreshPaused(); audio.resume(); audio.play('coin'); });
+    q('offlineOk').addEventListener('click', () => { els.offline.hidden = true; els.offlineText.innerHTML = q('giftText').innerHTML = q('lakeText').innerHTML = ''; q('offlineTitle').textContent = 'Welcome back!'; q('offlineOk').textContent = 'Collect'; refreshPaused(); audio.resume(); audio.play('coin'); });
     function refreshPaused() {
       paused = !els.modal.hidden || !els.offline.hidden || !album.hidden;
       if (paused) { joy.active = false; joy.id = null; joy.dx = joy.dy = 0; els.joy.hidden = true; keys.clear(); }
@@ -160,27 +182,67 @@
       if (!g) return;
       const v = sim.goalProgress(g);
       setText(q('goalText'), Sim.goalText(g) + (g.n > 1 && (g.k === 'cut' || g.k === 'sold' || g.k === 'pads') ? ` (${fmtCash(v)}/${fmtCash(g.n)})` : ''));
-      setText(q('goalPay'), `$${fmtCash(g.pay)}`);
+      setText(q('goalPay'), `$${fmtCash(sim.goalPay(g))}`);
       const w = `scaleX(${(v / g.n).toFixed(3)})`;
       if (q('goalBar').style.transform !== w) q('goalBar').style.transform = w;
     }
+    const ALL_FISH = Sim.allFish();
+    let tab = 'fish', shownWater = 0;
+    const deep = () => !!(sim.S.tasks || sim.S.pearls || Object.keys(sim.S.perks).length);      // tasks and perks appear once they matter
     function updateBookButton() {
-      setText(q('bookN'), `${Object.keys(sim.S.book).length}/${Sim.TIERS.length}`);
-      q('book').classList.toggle('is-new', newFish);
+      setText(q('bookN'), `${Object.keys(sim.S.book).length}/${ALL_FISH.length}`);
+      q('book').classList.toggle('is-new', newFish || sim.canBuyPerk());
     }
-    function openAlbum(open) {
+    function fishPage() {
+      const S = sim.S, W = Sim.WATERS[shownWater], here = Sim.waterOf(S) === shownWater, been = S.prestige >= shownWater;
+      const mine = ALL_FISH.filter(f => f.water === shownWater), golden = ALL_FISH.filter(f => S.book[f.key] && S.book[f.key].g).length;
+      return `<div class="fy-pager"><button type="button" data-step="-1" aria-label="Previous lake">‹</button><h2>${been ? W.name : 'Unknown lake'}<small>${here ? 'You are here' : been ? `${mine.filter(f => S.book[f.key]).length} of 7 found` : `Lake ${shownWater + 1}`}</small></h2><button type="button" data-step="1" aria-label="Next lake">›</button></div>
+        <ul>${mine.map(f => {
+          const e = S.book[f.key], n = Sim.stars(e), next = Sim.STAR_AT[n], [h, s, l] = e && e.g ? [46, 100, 60] : Sim.fishColor(f.water, f.tier.id);
+          const info = e ? `Best ${fmtCash(e.best)} lb · caught ${fmtCash(e.n)}${next ? ` of ${next}` : ''}${e.g ? ` · ${fmtCash(e.g)} golden` : ''}` : been ? `${fmtCash(f.tier.min)}-${fmtCash(f.tier.max)} lb, needs winch Lv ${f.tier.minWinch}` : 'Move on to this lake to find it';
+          return `<li class="fy-fish${e ? '' : ' is-unknown'}"${e ? ` style="--fish:hsl(${h} ${s}% ${l}%)"` : ''}>${FISH_SVG}<span><b>${e ? f.name : '???'}</b><small>${info}</small></span><em aria-label="${n} of 3 stars">${'★'.repeat(n)}<s>${'★'.repeat(3 - n)}</s></em></li>`;
+        }).join('')}</ul>
+        <p class="fy-stats">Every star: all steaks +${Math.round(Sim.STAR_BONUS * 100)}% (now +${Math.round((Sim.bookBonus(S) - 1) * 100)}%)${golden ? ` · Golden ${golden}/${ALL_FISH.length}` : ''}</p>`;
+    }
+    function tasksPage() {
+      const t = sim.S.tasks;
+      if (!t) return `<h2>Today's tasks</h2><p class="fy-stats">Buy ${Sim.TASKS_FROM} upgrades and the first tasks arrive.</p>`;
+      return `<h2>Today's tasks</h2><ul>${t.list.map(x => {
+        const v = x.done ? x.n : Math.min(x.n, sim.goalProgress(x));
+        return `<li class="fy-task${x.done ? ' is-done' : ''}"><span><b>${Sim.goalText(x)}</b><small>${x.done ? 'Done' : `${fmtCash(v)} of ${fmtCash(x.n)}`}</small><i><u style="transform:scaleX(${(v / x.n).toFixed(3)})"></u></i></span><em>${x.done ? '✓' : `+1${PEARL}`}</em></li>`;
+      }).join('')}</ul><p class="fy-stats">Finish all three for ${PEARL}2 extra. New tasks every day.</p>${phone ? `<button type="button" class="fy-btn fy-btn--alt" data-remind="1">Remind me tomorrow: ${phone.reminder() ? 'on' : 'off'}</button>` : ''}`;
+    }
+    function perksPage() {
+      const S = sim.S;
+      return `<h2>Perks <span class="fy-have">${PEARL}${fmtCash(S.pearls)}</span></h2><p class="fy-stats">Perks stay with you on every lake. Pearls come from golden fish, daily tasks and new lakes.</p><ul>${Object.keys(Sim.PERKS).map(k => {
+        const lv = Sim.perkLv(S, k), max = lv >= Sim.PERK_MAX, cost = Sim.perkCost(lv);
+        return `<li class="fy-task"><span><b>${Sim.PERKS[k].name} <s>${'●'.repeat(lv)}<q>${'●'.repeat(Sim.PERK_MAX - lv)}</q></s></b><small>${Sim.perkText(k, max ? lv : lv + 1)}</small></span><button type="button" class="fy-btn${!max && S.pearls >= cost ? ' fy-btn--go' : ''}" data-perk="${k}"${max || S.pearls < cost ? ' disabled' : ''}>${max ? 'Max' : `${cost}${PEARL}`}</button></li>`;
+      }).join('')}</ul>`;
+    }
+    function drawPage() {
+      q('tabs').hidden = !deep();
+      for (const b of q('tabs').children) { b.setAttribute('aria-selected', String(b.dataset.tab === tab)); b.classList.toggle('is-new', b.dataset.tab === 'perks' && sim.canBuyPerk()); }
+      q('page').innerHTML = { fish: fishPage, tasks: tasksPage, perks: perksPage }[tab]();
+    }
+    function openAlbum(open, which) {
       album.hidden = !open;
       if (open) {
-        newFish = false;
-        const S = sim.S;
-        q('albumInfo').textContent = `Catch 1, 10 and 40 of a fish to earn its stars. Every star: all steaks +${Math.round(Sim.STAR_BONUS * 100)}%. Now +${Math.round((Sim.bookBonus(S) - 1) * 100)}%.`;
-        q('albumList').innerHTML = Sim.TIERS.map(t => {
-          const e = S.book[t.id], n = Sim.stars(e), next = Sim.STAR_AT[n];
-          return `<li class="fy-fish fy-fish--${t.id}${e ? '' : ' is-unknown'}">${FISH_SVG}<span><b>${e ? t.name : '???'}</b><small>${e ? `Best ${fmtCash(e.best)} lb · caught ${fmtCash(e.n)}${next ? ` of ${next}` : ''}` : `${fmtCash(t.min)}-${fmtCash(t.max)} lb, needs winch Lv ${t.minWinch}`}</small></span><em aria-label="${n} of 3 stars">${'★'.repeat(n)}<s>${'★'.repeat(3 - n)}</s></em></li>`;
-        }).join('');
+        tab = which || (!newFish && deep() ? (sim.canBuyPerk() ? 'perks' : 'tasks') : 'fish');
+        newFish = false; shownWater = Sim.waterOf(sim.S);
+        drawPage();
       }
       refreshPaused(); audio.resume(); audio.play('click');
     }
+    album.addEventListener('click', e => {
+      const b = e.target.closest('button'); if (!b) return;
+      if (b.dataset.tab) { tab = b.dataset.tab; q('page').scrollTop = 0; }
+      else if (b.dataset.step) shownWater = (shownWater + Number(b.dataset.step) + Sim.WATERS.length) % Sim.WATERS.length;
+      else if (b.dataset.remind) { const on = !phone.reminder(); phone.setReminder(on); settings.remind = 1; saveSettings(); audio.play('click'); win.setTimeout(drawPage, 500); return; }
+      else if (b.dataset.perk) { if (!sim.buyPerk(b.dataset.perk)) return; if (FA) FA.log('perk', { perk: b.dataset.perk, level: Sim.perkLv(sim.S, b.dataset.perk) }); audio.play('upgrade'); drawPage(); return; }
+      else return;
+      audio.play('click'); drawPage();
+    });
+    win.addEventListener('focus', () => { if (!album.hidden) drawPage(); });       // back from the phone's permission question
     q('book').addEventListener('click', () => openAlbum(true));
     q('albumOk').addEventListener('click', () => openAlbum(false));
     album.addEventListener('pointerdown', e => { if (e.target === album) openAlbum(false); });
@@ -260,7 +322,7 @@
       els.modal.hidden = !open; refreshPaused();
       if (open) {
         const s = sim.S;
-        els.stats.textContent = `${s.prestige ? `Lake #${s.prestige + 1} (steaks ×${Math.pow(Sim.LAKE_BONUS, s.prestige).toFixed(2).replace(/\.?0+$/, '')}) · ` : ''}Lines ${s.lines} · Helpers ${s.helpers} · Fish cut ${s.stats.cut} · Steaks sold ${fmtCash(s.stats.sold)} · Gift tomorrow $${fmtCash(sim.giftWorth(Math.max(2, s.gift.n + 1)))}`;
+        els.stats.textContent = `${s.prestige ? `${Sim.WATERS[Sim.waterOf(s)].name} (lake ${s.prestige + 1}) · ` : ''}Lines ${s.lines} · Helpers ${s.helpers} · Fish cut ${s.stats.cut} · Steaks sold ${fmtCash(s.stats.sold)} · Gift tomorrow $${fmtCash(sim.giftWorth(Math.max(2, s.gift.n + 1)))}`;
         els.sound.textContent = `Sound: ${audio.isEnabled() ? 'on' : 'off'}`;
         q('music').textContent = `Music: ${audio.isMusicEnabled() ? 'on' : 'off'}`;
         q('gfx').textContent = `Graphics: ${{ auto: 'automatic', high: 'high', low: 'low (faster)' }[gfx()]}`;
@@ -287,20 +349,37 @@
     const faLabel = () => { faBtn.textContent = `Play statistics: ${FA.state() === 'yes' ? 'on' : 'off'}`; };
     if (FA && FA.state() !== 'none') { faBtn.hidden = false; faLabel(); }
     faBtn.addEventListener('click', () => { FA.set(FA.state() !== 'yes'); faLabel(); audio.play('click'); });
-    function answer(yes) { ask.hidden = true; FA.set(yes); faLabel(); audio.play('click'); }
-    let asked = false;
+    function answer(yes) {
+      ask.hidden = true;
+      if (asking === 'remind') { phone.setReminder(yes); audio.play('click'); if (FA) FA.log('reminder', { on: yes ? 1 : 0 }); return; }
+      FA.set(yes); faLabel(); audio.play('click');
+    }
+    let asked = false, asking = 'stats', askTimer = 0;
+    function showAsk() { ask.hidden = false; win.clearTimeout(askTimer); askTimer = win.setTimeout(() => { ask.hidden = true; }, 30000); }
+    /** Once ever, late in the first visit, when there is something to come back for. */
+    function offerReminder() {
+      if (!phone || settings.remind || !ask.hidden || sim.S.stats.pads < 20 || phone.reminder() || (FA && FA.state() === 'ask' && !asked)) return;
+      settings.remind = 1; saveSettings(); asking = 'remind';
+      q('askTitle').textContent = 'Remind you tomorrow?';
+      q('askText').textContent = 'Your crew keeps earning while you are away, and tomorrow brings a gift and three new tasks. One short note, never at night.';
+      q('askYes').textContent = 'Remind me';
+      showAsk();
+    }
     q('askYes').addEventListener('click', () => answer(true));
     q('askNo').addEventListener('click', () => answer(false));
     function track(e) {
+      if (e.type === 'padDone' && e.pad && e.pad.type !== 'lake') offerReminder();
       if (!FA) return;
       const t = e.type;
       if (t === 'padDone' && e.pad) {
         FA.log('upgrade', { kind: e.pad.type, level: e.pad.level, lake: sim.S.prestige + 1 });
         // one small card per session, once the player knows the game; it never stops play and leaves by itself
-        if (!asked && FA.state() === 'ask' && sim.S.stats.pads >= 6 && e.pad.type !== 'lake') { asked = true; ask.hidden = false; win.setTimeout(() => { ask.hidden = true; }, 30000); }
+        if (!asked && asking === 'stats' && FA.state() === 'ask' && sim.S.stats.pads >= 6 && e.pad.type !== 'lake') { asked = true; showAsk(); }
       } else if (t === 'lineBuilt') FA.log('line_built', { lines: sim.S.lines });
       else if (t === 'prestige') FA.log('new_lake', { lake: e.level + 1 });
-      else if (t === 'species') FA.log('new_fish', { fish: e.fish.tier });
+      else if (t === 'species') FA.log('new_fish', { fish: e.fish.tier, lake: sim.S.prestige + 1 });
+      else if (t === 'gold') FA.log('golden_fish', { fish: e.fish.tier, lake: sim.S.prestige + 1 });
+      else if (t === 'taskDone') FA.log('task_done', { task: e.task.k, all: e.all ? 1 : 0 });
       else if (t === 'pay') FA.logOnce('first_sale');
     }
     q('city').addEventListener('click', () => { toggleMenu(false); if (options.onMode) options.onMode('city'); });
