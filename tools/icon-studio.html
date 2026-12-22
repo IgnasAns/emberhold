@@ -10,6 +10,7 @@
 <script src="icon-studio.js"></script>
 <script src="icon-models.js"></script>
 <script src="city-models.js"></script>
+<script src="shop-models.js"></script>
 <script src="app-icon.js"></script>
 <script>
 const q = new URLSearchParams(location.search), size = Number(q.get('size')) || 240, sheet = q.get('sheet');
@@ -20,7 +21,7 @@ if (sheet === 'fish') {
   for (const w of (q.get('lakes') || '0,1,2,3,4,5').split(',').map(Number)) { const r = row(); for (const k of kinds) cell(r, Studio.fish(k, Math.max(0, w), w < 0, size, Math.round(size * 0.7)), k + (w < 0 ? ' gold' : ' ' + w)); }
   document.title = kinds.map(k => k + ' ' + Studio.triangles(k)).join(', ');
 }
-if (sheet === 'icons') { const names = (q.get('names') || Object.keys(q.get('set') === 'city' ? CityModels : IconModels).join()).split(','), per = Number(q.get('per')) || 10; let r; names.forEach((n, i) => { if (i % per === 0) r = row(); cell(r, Studio.icon(n, size), n); }); }
+if (sheet === 'icons') { const names = (q.get('names') || Object.keys(({ city: CityModels, shop: ShopModels })[q.get('set')] || IconModels).join()).split(','), per = Number(q.get('per')) || 10; let r; names.forEach((n, i) => { if (i % per === 0) r = row(); cell(r, Studio.icon(n, size), n); }); }
 if (sheet === 'app') { const r = row(); for (const k of JSON.parse(q.get('looks') || '[{}]')) cell(r, Studio.appIcon(size, Number(q.get('zoom')) || 1, k), JSON.stringify(k)); }
 window.done = true;
 </script></body></html>

@@ -292,7 +292,7 @@
     },
     play() { const [g, put] = kit(); put(plate(s => { s.moveTo(-0.5, 0.7); s.quadraticCurveTo(-0.5, 0.86, -0.34, 0.78); s.lineTo(0.76, 0.12); s.quadraticCurveTo(0.9, 0, 0.76, -0.12); s.lineTo(-0.34, -0.78); s.quadraticCurveTo(-0.5, -0.86, -0.5, -0.7); s.closePath(); }, 0.24, 0.1), C.cream, { rough: 0.25 }); return [g, { yaw: 0.35, pitch: 0.12 }]; },
   };
-  window.IconKit = { T, G, TAU, V, C, kit, ball, box, rod, tube, turned, plate, poly, starShape, fishShape, flame, blade };
+  window.IconKit = { T, G, TAU, V, C, kit, ball, box, rod, tube, turned, plate, poly, starShape, fishShape, flame, blade, pearl };
   // what the game calls them → which picture
   window.IconModels = {
     'perk-saw': ICON.saw, 'perk-grill': ICON.sauce, 'perk-crew': ICON.crew, 'perk-start': ICON.sled, 'perk-night': ICON.night, 'perk-luck': ICON.hook, 'perk-fame': ICON.rosette,
@@ -301,5 +301,5 @@
     sound: ICON.speaker, music: ICON.music, graphics: ICON.screen, statistics: ICON.chart, reset: ICON.restart, play: ICON.play, city: ICON.city, clash: ICON.clash,
     'pad-winch': ICON.winch, 'pad-slicer': ICON.slicer, 'pad-saw': ICON.icesaw, 'pad-price': ICON.price, 'pad-boots': ICON.boots, 'pad-magnet': ICON.magnet, 'pad-helper': ICON.helper, 'pad-lake': ICON.newlake, 'pad-line': ICON.line,
   };
-  window.Studio.icon = (name, size) => { const [group, look] = (window.IconModels[name] || window.CityModels[name])(); return window.Studio.shoot(group, size, size, Object.assign({ outline: 0.032 }, look)); };
+  window.Studio.icon = (name, size) => { const [group, look] = (window.IconModels[name] || window.CityModels[name] || window.ShopModels[name])(); return window.Studio.shoot(group, size, size, Object.assign({ outline: 0.032 }, look)); };
 })();

@@ -75,7 +75,7 @@
 }
 .fy-hint.is-on { opacity: 1; transform: translate(-50%, 0); }
 .fy-toast {
-  position: absolute; z-index: 4; left: 50%; top: max(78px, calc(env(safe-area-inset-top) + 66px)); transform: translate(-50%, -8px);
+  position: absolute; z-index: 12; left: 50%; top: max(78px, calc(env(safe-area-inset-top) + 66px)); transform: translate(-50%, -8px);
   padding: 9px 18px; border-radius: 15px; background: var(--plate); border: 3px solid var(--ink); box-shadow: inset 0 0 0 2px var(--edge), 0 4px 0 var(--lip); opacity: 0; pointer-events: none;
   font-weight: 600; font-size: clamp(14.5px, 2.4vh, 18px); line-height: 1.2; text-shadow: 0 1px 0 var(--ink); transition: opacity .2s, transform .2s; width: max-content; max-width: min(86vw, 460px); text-align: center;
 }
@@ -159,9 +159,9 @@
 
 /* fish book */
 .fy-album { grid-template-rows: auto minmax(0, 1fr) auto; } .fy-tabs { grid-row: 1; } .fy-page { grid-row: 2; } .fy-album > .fy-btn { grid-row: 3; }
-.fy-page { overflow-y: auto; display: grid; gap: 9px; align-content: start; margin: 0 -6px; padding: 2px 6px 4px; }
+.fy-page { overflow-y: auto; display: grid; grid-auto-rows: max-content; gap: 9px; align-content: start; margin: 0 -6px; padding: 2px 6px 4px; }
 .fy-page ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 7px; text-align: left; }
-.fy-tabs { display: grid; grid-template-columns: repeat(3, 1fr); gap: 7px; }
+.fy-tabs { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
 .fy-tabs[hidden] { display: none; }
 .fy-tabs button { position: relative; min-height: 50px; padding: 4px 4px 6px; border: 3px solid var(--ink); border-radius: 16px; cursor: pointer; display: flex; align-items: center; justify-content: center; gap: 4px; background: linear-gradient(#a9c0df, #7f9cc6); color: #fff; font-weight: 700; font-size: 16px; line-height: 1; text-shadow: var(--line); box-shadow: inset 0 2px 0 rgba(255, 255, 255, .5), 0 3px 0 var(--lip); }
 .fy-tabs .ic { width: 34px; height: 34px; margin: -4px 0; }
@@ -195,15 +195,36 @@
 .fy-task.is-done { background: linear-gradient(#e6fbd9, #b4e79c); } .fy-task.is-done .fy-bar u { background: linear-gradient(#86ea6c, #38b843); }
 .fy-pay { display: flex; align-items: center; font-style: normal; font-weight: 700; font-size: 20px; color: #fff; text-shadow: var(--line); } .fy-pay .ic { width: 30px; height: 30px; margin-left: 2px; }
 .fy-check { width: 34px; height: 34px; border-radius: 50%; border: 3px solid var(--ink); background: linear-gradient(#86ea6c, #2cb23d); position: relative; } .fy-check::after { content: ''; position: absolute; left: 9px; top: 4px; width: 8px; height: 14px; border: solid #fff; border-width: 0 4px 4px 0; transform: rotate(42deg); }
-.fy-pips { display: flex; gap: 4px; margin-top: 5px; } .fy-pips u { width: 20px; height: 9px; border-radius: 4px; border: 2px solid var(--ink); background: #a9bbd4; } .fy-pips .on { background: linear-gradient(#ffe36a, #ffb01c); }
+.fy-pips { display: flex; gap: 3px; margin-top: 5px; } .fy-pips u { flex: 1; max-width: 20px; height: 9px; border-radius: 4px; border: 2px solid var(--ink); background: #a9bbd4; } .fy-pips .on { background: linear-gradient(#ffe36a, #ffb01c); }
 .fy-task .fy-btn { min-width: 72px; min-height: 46px; padding: 4px 8px 6px; gap: 3px; font-size: 19px; } .fy-task .fy-btn .ic { width: 27px; height: 27px; }
 .fy-have { margin-left: 4px; white-space: nowrap; } .fy-have .ic { width: 1.15em; height: 1.15em; vertical-align: -.24em; margin-right: 3px; }
+
+/* shop */
+.fy-tabs button { flex-direction: column; gap: 1px; min-height: 58px; font-size: 15px; } .fy-tabs button .ic { margin: -2px 0 0; }
+.fy-shopbtn { top: calc(max(16px, env(safe-area-inset-top)) + 124px); } .fy-shopbtn b { background: #b8342f; }
+.fy-book[hidden], .fy-rush[hidden], .fy-btn[hidden] { display: none; }
+.fy-rush { position: absolute; z-index: 3; top: calc(max(16px, env(safe-area-inset-top)) + 64px); right: max(16px, env(safe-area-inset-right)); height: 40px; padding: 0 12px 0 44px; border: 3px solid var(--ink); border-radius: 14px; background: var(--plate); box-shadow: inset 0 0 0 2px var(--edge), 0 3px 0 var(--lip); color: #fff; cursor: pointer; }
+.fy-rush .ic:first-child { position: absolute; left: -10px; top: -9px; width: 52px; height: 52px; } .fy-rush .ic:last-child { display: none; width: 30px; height: 30px; vertical-align: middle; } .fy-rush.is-free .ic:last-child { display: inline-block; } .fy-rush b { font-weight: 700; font-size: 18px; line-height: 1; text-shadow: var(--line); }
+.fy-rush.is-free { background: linear-gradient(#5cb8fb, #2a7bd8); }
+.fy-page h3 { margin: 6px 0 -1px; font-weight: 700; font-size: 20px; line-height: 1.05; color: var(--text); } .fy-page h3 small { display: block; margin-top: 2px; font-size: 13px; font-weight: 600; color: #46608f; }
+.fy-offer { position: relative; display: grid; grid-template-columns: 128px 1fr; column-gap: 8px; align-items: center; padding: 9px 11px 12px; border-radius: 20px; border: 3px solid var(--ink); overflow: hidden; background: linear-gradient(#ffe88a, #ffb42e); box-shadow: inset 0 2px 0 rgba(255, 255, 255, .7), 0 4px 0 var(--lip); text-align: left; }
+.fy-offer::before { content: ''; position: absolute; left: -110px; top: -90px; width: 360px; height: 360px; background: repeating-conic-gradient(rgba(255, 255, 255, .4) 0 9deg, transparent 9deg 24deg); border-radius: 50%; }
+.fy-offer > * { position: relative; } .fy-offer .ic { grid-row: 1 / 4; width: 134px; height: 134px; margin: 0 0 0 -4px; }
+.fy-page .fy-offer h3 { margin: 0; font-size: 23px; color: #fff; text-shadow: var(--line), 0 3px 0 var(--ink); } .fy-offer p { margin: 5px 0 7px; } .fy-offer p b { display: block; font-size: 15.5px; line-height: 1.25; font-weight: 700; color: #5b3207; }
+.fy-ways { display: grid; gap: 7px; } .fy-ways .fy-btn { min-height: 44px; }
+.fy-page .fy-wear { grid-template-columns: repeat(6, 1fr); } .fy-wear .fy-card { grid-column: span 2; } .fy-wear .fy-card:nth-child(n + 7) { grid-column: span 3; } .fy-wear .fy-card:nth-child(7):last-child { grid-column: 1 / -1; } .fy-wear .fy-card:nth-child(n + 7) .fy-plate .ic { width: 112px; height: 112px; } .fy-wear .ic { display: block; width: 84px; height: 84px; margin: 0 auto; } .fy-packs .ic { display: block; width: 104px; height: 104px; margin: 0 auto; }
+.fy-wear .fy-plate, .fy-packs .fy-plate { --l0: #e2f6ff; --l1: #8fd0f5; --l2: #3f93d6; padding: 3px 0; } .fy-wear .is-gold .fy-plate { --l0: #fff6d6; --l1: #f9d07b; --l2: #d98b25; }
+.fy-wear .fy-card > b { font-size: 14.5px; margin-top: 5px; } .fy-packs .fy-card > b { margin-top: 6px; }
+.fy-card .fy-btn { width: 94%; min-height: 44px; margin-top: 5px; padding: 3px 4px 5px; gap: 2px; font-size: 18px; } .fy-card .fy-btn .ic { width: 25px; height: 25px; margin: 0; } .fy-wear .fy-check { margin: 9px 0 1px; }
+.fy-more { position: absolute; z-index: 3; right: -5px; top: -6px; padding: 3px 8px 4px; border-radius: 10px; border: 2px solid var(--ink); background: linear-gradient(#ff7a68, #d8362c); font-style: normal; font-weight: 700; font-size: 14px; line-height: 1; color: #fff; text-shadow: 0 1px 0 var(--ink); transform: rotate(4deg); }
+.fy-page > .fy-row:last-child .fy-btn { min-height: 44px; font-size: 14.5px; } .fy-page > .fy-row .fy-btn:only-child { grid-column: 1 / -1; }
 
 /* held upright: the goal gets its own row under the menu and the cash */
 @media (max-aspect-ratio: 1/1) {
   .fy-goal { top: calc(max(16px, env(safe-area-inset-top)) + 60px); right: max(16px, env(safe-area-inset-right)); left: calc(max(16px, env(safe-area-inset-left)) + 60px); width: auto; }
   .fy-ask { top: calc(max(16px, env(safe-area-inset-top)) + 128px); left: max(16px, env(safe-area-inset-left)); width: auto; right: max(16px, env(safe-area-inset-right)); }
   .fy-toast { top: calc(max(16px, env(safe-area-inset-top)) + 126px); }
+  .fy-rush { top: calc(max(16px, env(safe-area-inset-top)) + 130px); }
   .fy-cash { height: 50px; min-width: 156px; padding: 0 14px 0 66px; }
   .fy-cash-ico .ic { width: 72px; height: 72px; }
   .fy-cash b { font-size: 29px; }
@@ -211,7 +232,7 @@
 /* held sideways: wide panels, four fish in a row */
 @media (max-height: 520px) and (min-aspect-ratio: 1/1) {
   .fy-album, .fy-modal[data-fy="modal"] .fy-panel { width: min(94vw, 760px); }
-  .fy-page .fy-cards { grid-template-columns: repeat(4, 1fr); } .fy-card.is-boss { grid-column: span 2; } .is-boss .fish-pic { width: 60%; } .is-boss .fy-goldtag { width: 64px; }
+  .fy-page .fy-cards { grid-template-columns: repeat(4, 1fr); } .fy-page .fy-wear .fy-card { grid-column: auto; } .fy-page .fy-wear .fy-card .fy-plate .ic { width: 84px; height: 84px; } .fy-tabs button { flex-direction: row; gap: 4px; min-height: 42px; } .fy-tabs button .ic { margin: -4px 0; } .fy-card.is-boss { grid-column: span 2; } .is-boss .fish-pic { width: 60%; } .is-boss .fy-goldtag { width: 64px; }
   .fy-page ul:not(.fy-cards) { grid-template-columns: 1fr 1fr; }
   .fy-row--set { grid-template-columns: repeat(4, 1fr); } .fy-place { flex-direction: row; } .fy-place .ic { width: 50px; height: 50px; margin: -6px 0; }
   .fy-show .ic { width: 92px; height: 92px; } .fy-school { max-width: 300px; margin: 0 auto; }

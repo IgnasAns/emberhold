@@ -1,5 +1,5 @@
 // Renders every picture in the menus from the game's own 3D models (see tools/icon-studio.js).
-//   node tools/render-icons.mjs [menu] [city] [0 1 2 3 4 5] [app]      (nothing: everything but app)
+//   node tools/render-icons.mjs [menu] [city] [shop] [0 1 2 3 4 5] [app]      (nothing: everything but app)
 // Writes assets/icons/fish-<lake>.webp (top row the seven fish, bottom row the golden ones),
 // assets/icons/menu.webp, assets/icons/city.webp and css/icons.css with one class per menu icon.
 // "app" writes the launcher icons of the Android app and play-store/icon-512.png (see tools/app-icon.js).
@@ -10,9 +10,9 @@ import path from 'node:path';
 import { startServer, findChrome } from './serve.mjs';
 
 const root = path.resolve(import.meta.dirname, '..'), out = path.join(root, 'assets', 'icons');
-const want = process.argv.slice(2), jobs = want.length ? want : ['menu', 'city', '0', '1', '2', '3', '4', '5'];
+const want = process.argv.slice(2), jobs = want.length ? want : ['menu', 'city', 'shop', '0', '1', '2', '3', '4', '5'];
 const FISH_W = 300, FISH_H = 210;
-const sheets = { menu: { models: 'IconModels', cell: 160, cols: 8 }, city: { models: 'CityModels', cell: 128, cols: 8 } };
+const sheets = { menu: { models: 'IconModels', cell: 160, cols: 8 }, city: { models: 'CityModels', cell: 128, cols: 8 }, shop: { models: 'ShopModels', cell: 208, cols: 7 } };
 const delay = ms => new Promise(r => setTimeout(r, ms));
 
 const server = await startServer(0), port = 9300 + Math.floor(Math.random() * 500);
@@ -46,14 +46,15 @@ try {
       save(`fish-${job}.webp`, await run(`(() => { const c = Studio.canvas(${7 * FISH_W}, ${2 * FISH_H}), g = c.getContext('2d'); [false, true].forEach((gold, y) => EmberholdGfx.fishKinds.forEach((k, x) => g.drawImage(Studio.fish(k, ${Number(job)}, gold, ${FISH_W}, ${FISH_H}), x * ${FISH_W}, y * ${FISH_H}))); return c.toDataURL('image/webp', 0.88); })()`));
     }
   }
-  // the stylesheet always covers both sheets
+  // the stylesheet always covers every sheet
   const pct = (i, n) => `${+(i / Math.max(1, n - 1) * 100).toFixed(3)}%`, at = async s => { const names = await run(`Object.keys(${s.models})`); return { names, rows: Math.ceil(names.length / s.cols), rule: (n, i) => `.ic-${n} { background-position: ${pct(i % s.cols, s.cols)} ${pct(Math.floor(i / s.cols), Math.ceil(names.length / s.cols))}; }` }; };
-  const menu = await at(sheets.menu), city = await at(sheets.city);
+  const menu = await at(sheets.menu), city = await at(sheets.city), shop = await at(sheets.shop);
   fs.writeFileSync(path.join(root, 'css', 'icons.css'), `/* The rendered icons. Made by tools/render-icons.mjs, do not edit by hand. */
 .ic { display: inline-block; flex: none; width: 1.6em; height: 1.6em; vertical-align: -.45em; background: url(../assets/icons/menu.webp) 0 0 / ${sheets.menu.cols * 100}% ${menu.rows * 100}% no-repeat; }
 ${city.names.map(n => '.ic-' + n).join(', ')} { background-image: url(../assets/icons/city.webp); background-size: ${sheets.city.cols * 100}% ${city.rows * 100}%; }
+${shop.names.map(n => '.ic-' + n).join(', ')} { background-image: url(../assets/icons/shop.webp); background-size: ${sheets.shop.cols * 100}% ${shop.rows * 100}%; }
 ${[0, 1, 2, 3, 4, 5].map(i => `.fish-lake-${i} { background-image: url(../assets/icons/fish-${i}.webp); }`).join('\n')}
-${[...menu.names.map(menu.rule), ...city.names.map(city.rule)].join('\n')}
+${[...menu.names.map(menu.rule), ...city.names.map(city.rule), ...shop.names.map(shop.rule)].join('\n')}
 `);
   socket.close();
 } finally {

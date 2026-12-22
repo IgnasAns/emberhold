@@ -553,10 +553,46 @@
     };
     return m;
   };
-  /** The explorer: blue parka, white fur hood, orange backpack. Returns a Group
-   *  with named parts for animation. */
+  /** The explorer's outfits: colours, and what is worn on top (add gets the part list, the part maker and a ball). */
+  const ring = (R, w) => new T.TorusGeometry(R, w, 8, 22), tubeOf = (pts, w) => new T.TubeGeometry(new T.CatmullRomCurve3(pts.map(p => new T.Vector3(...p))), 18, w, 7), GOLD = 0xffc428;
+  G.outfits = {
+    classic: {},
+    coral: { parka: 0xff6f61, hood: 0xff8a78, pack: 0x14b0ad, roll: 0xffe08a, legs: 0x0f7f86, add(b, P, ball) {      // diving mask pushed up, snorkel at the side
+      b.push(P(new T.CapsuleGeometry(0.12, 0.2, 4, 12), 0x0f8f94, { y: 1.42, z: 0.2, rz: Math.PI / 2, rx: -0.6, sz: 0.7 }), P(new T.CapsuleGeometry(0.085, 0.2, 4, 12), 0xaef0ff, { y: 1.44, z: 0.245, rz: Math.PI / 2, rx: -0.6, sz: 0.7 }));
+      b.push(P(ring(0.37, 0.03), 0x0f8f94, { y: 1.27, rx: Math.PI / 2 - 0.35 }), P(tubeOf([[0.2, 1.0, 0.33], [0.36, 1.02, 0.26], [0.43, 1.3, 0.1], [0.42, 1.68, 0.0]], 0.04), GOLD), P(new T.CylinderGeometry(0.055, 0.055, 0.12, 10), 0xe8412f, { x: 0.42, y: 1.7 }));
+    } },
+    forest: { parka: 0xc23b2c, hood: 0x3f8f45, pack: 0x7b4d2c, roll: 0x3f8f45, legs: 0x3b4d2c, add(b, P, ball) {       // checked shirt, full beard, axe on the pack
+      for (const y of [0.34, 0.62]) b.push(P(ring(y < 0.5 ? 0.365 : 0.335, 0.03), 0x7c1f18, { y, rx: Math.PI / 2, sy: 0.92 }));
+      for (let i = 0; i < 7; i++) { const a = Math.PI * (0.08 + 0.84 * i / 6); b.push(P(ball, i % 2 ? 0x9a5426 : 0x864619, { x: Math.cos(a) * 0.17, y: 1.04 - Math.sin(a) * 0.13, z: 0.33, s: 0.085 })); }
+      b.push(P(new T.CylinderGeometry(0.03, 0.03, 0.95, 8), 0xc98f58, { x: -0.1, y: 0.86, z: -0.53, rz: 0.5 }), P(G.roundedBox(0.3, 0.2, 0.06, 0.03, 2), 0xc9d6e6, { x: -0.36, y: 1.2, z: -0.53, rz: 0.5 }), P(G.roundedBox(0.1, 0.22, 0.09, 0.02, 2), 0x55637c, { x: -0.3, y: 1.23, z: -0.53, rz: 0.5 }));
+    } },
+    storm: { parka: 0xffc21f, hood: 0xffcf45, pack: 0x35507f, roll: 0xe8412f, legs: 0x35507f, add(b, P, ball) {        // oilskins and a sou'wester
+      b.push(P(new T.SphereGeometry(0.4, 20, 10, 0, TAU, 0, Math.PI / 2), 0xffb400, { y: 1.27, z: -0.02, sy: 0.72 }), P(new T.CylinderGeometry(0.4, 0.56, 0.1, 26), 0xffc21f, { y: 1.27, z: -0.05, rx: -0.16, sz: 1.08 }), P(ring(0.4, 0.03), 0x35507f, { y: 1.33, z: -0.02, rx: Math.PI / 2 }));
+      for (const y of [0.4, 0.6, 0.8]) b.push(P(ball, 0x35507f, { y, z: y > 0.7 ? 0.31 : 0.335, s: 0.034 }));
+    } },
+    violet: { parka: 0x6d43d6, hood: 0x8a5cf0, pack: 0x2c2f66, roll: 0xffd95a, legs: 0x2c2f66, add(b, P, ball) {       // headlamp, stars on the coat
+      b.push(P(ring(0.375, 0.035), 0x2c2f66, { y: 1.3, rx: Math.PI / 2 - 0.3 }), P(new T.CylinderGeometry(0.1, 0.12, 0.12, 16), 0x2c2f66, { y: 1.41, z: 0.33, rx: Math.PI / 2 - 0.25 }), P(ball, 0xfff3a8, { y: 1.42, z: 0.38, s: 0.095 }));
+      for (const [x, y, z] of [[-0.2, 0.7, 0.25], [0.16, 0.8, 0.24], [0.0, 0.34, 0.345], [-0.26, 0.36, 0.23]]) b.push(P(new T.OctahedronGeometry(0.055), 0xffe27a, { x, y, z }));
+    } },
+    polar: { parka: 0xf4f8ff, hood: 0xf4f8ff, pack: 0x5fb6ee, roll: 0xe8412f, legs: 0xd3deec, add(b, P, ball) {        // a bear's head for a hood, a red scarf
+      for (const s of [1, -1]) b.push(P(ball, 0xf4f8ff, { x: s * 0.25, y: 1.47, z: 0.02, sx: 0.13, sy: 0.13, sz: 0.08 }), P(ball, 0xf5b3bd, { x: s * 0.25, y: 1.47, z: 0.075, sx: 0.075, sy: 0.075, sz: 0.045 }), P(ball, 0x1f2430, { x: s * 0.11, y: 1.43, z: 0.245, s: 0.03 }));
+      b.push(P(ball, 0xffffff, { y: 1.37, z: 0.31, sx: 0.12, sy: 0.085, sz: 0.1 }), P(ball, 0x1f2430, { y: 1.4, z: 0.395, sx: 0.045, sy: 0.034, sz: 0.03 }), P(ring(0.29, 0.07), 0xe8412f, { y: 0.89, rx: Math.PI / 2 }), P(G.roundedBox(0.13, 0.34, 0.06, 0.03, 2), 0xd0332a, { x: 0.13, y: 0.7, z: 0.32, rx: -0.1 }));
+    } },
+    royal: { parka: 0xd32f3a, hood: 0xb3202e, pack: GOLD, roll: 0xf4f8ff, legs: 0x7c1622, add(b, P, ball) {            // crown and gold trimmings
+      b.push(P(new T.CylinderGeometry(0.27, 0.24, 0.15, 20), GOLD, { y: 1.52 }), P(ring(0.25, 0.035), 0xffe07a, { y: 1.46, rx: Math.PI / 2 }));
+      for (let i = 0; i < 6; i++) { const a = i / 6 * TAU + Math.PI / 6; b.push(P(new T.ConeGeometry(0.075, 0.19, 8), GOLD, { x: Math.cos(a) * 0.23, y: 1.67, z: Math.sin(a) * 0.23 }), P(ball, i % 2 ? 0x2f86f0 : 0x43c63e, { x: Math.cos(a) * 0.25, y: 1.53, z: Math.sin(a) * 0.25, s: 0.042 }), P(ball, 0xfff0b0, { x: Math.cos(a) * 0.23, y: 1.77, z: Math.sin(a) * 0.23, s: 0.035 })); }
+      b.push(P(ring(0.36, 0.05), 0xf6fbff, { y: 0.2, rx: Math.PI / 2, sy: 0.92 }), P(ring(0.335, 0.055), GOLD, { y: 0.5, rx: Math.PI / 2, sy: 0.93 }), P(G.roundedBox(0.16, 0.16, 0.07, 0.03, 2), 0xffe07a, { y: 0.5, z: 0.32 }));
+    } },
+    captain: { parka: 0x22407f, hood: 0x22407f, pack: 0x8a5a34, roll: 0xf4f8ff, legs: 0x16244a, add(b, P, ball) {      // white cap with a badge, brass buttons, epaulettes
+      b.push(P(new T.CylinderGeometry(0.42, 0.37, 0.13, 26), 0xf8fbff, { y: 1.51, z: 0.0, rx: 0.1 }), P(new T.CylinderGeometry(0.36, 0.36, 0.11, 26), 0x16244a, { y: 1.41, z: 0.01, rx: 0.1 }), P(new T.SphereGeometry(0.36, 22, 8, 0, TAU, 0, 0.75), 0x10182c, { y: 1.13, z: 0.2, rx: 0.42, sz: 0.95 }), P(ring(0.36, 0.022), GOLD, { y: 1.37, z: 0.01, rx: Math.PI / 2 + 0.1 }), P(ball, GOLD, { y: 1.5, z: 0.4, sx: 0.075, sy: 0.085, sz: 0.04 }));
+      for (const y of [0.34, 0.5, 0.66, 0.8]) for (const s of [1, -1]) b.push(P(ball, GOLD, { x: s * 0.09, y, z: y > 0.7 ? 0.3 : 0.33, s: 0.032 }));
+      for (const s of [1, -1]) b.push(P(G.roundedBox(0.2, 0.06, 0.22, 0.03, 2), GOLD, { x: s * 0.33, y: 1.08, z: -0.02, rz: -s * 0.35 }));
+    } },
+  };
+  /** The explorer: blue parka, white fur hood, orange backpack, or one of the outfits above.
+   *  Returns a Group with named parts for animation. */
   M.player = function (mats, pal) {
-    pal = Object.assign({ parka: 0x2f86f0, hood: 0x3d93ff, pack: 0xe8872a, roll: 0xe6c15b }, pal || {});
+    pal = Object.assign({ parka: 0x2f86f0, hood: 0x3d93ff, pack: 0xe8872a, roll: 0xe6c15b, legs: 0x2c4a86 }, pal || {});
     const g = new T.Group();
     const sph = new T.SphereGeometry(1, 14, 12);
     const body = [], P = G.part;
@@ -566,15 +602,16 @@
     body.push(P(new T.BoxGeometry(0.16, 0.16, 0.12), 0x6a4c3a, { x: 0.3, y: 0.46, z: 0.12 }));              // pouch
     body.push(P(sph, pal.hood, { y: 1.16, sx: 0.37, sy: 0.34, sz: 0.37 }));                                   // hood
     body.push(P(new T.TorusGeometry(0.235, 0.075, 8, 20), 0xf6fbff, { y: 1.14, z: 0.24, rx: 0.12, sy: 1.08 })); // fur ring
-    body.push(P(sph, 0xf2c9a5, { y: 1.11, z: 0.25, sx: 0.17, sy: 0.16, sz: 0.1 }));
+    body.push(P(sph, 0xf2c9a5, { y: 1.13, z: 0.24, sx: 0.215, sy: 0.21, sz: 0.165 }), P(sph, 0xe8a27e, { y: 1.09, z: 0.405, s: 0.034 }));      // face and nose
     for (const sgn of [1, -1]) {
-      body.push(P(sph, 0x1f2430, { x: sgn * 0.065, y: 1.14, z: 0.345, s: 0.024 }));
+      body.push(P(sph, 0x1f2430, { x: sgn * 0.075, y: 1.155, z: 0.388, sx: 0.024, sy: 0.032, sz: 0.02 }), P(sph, 0xf0a08a, { x: sgn * 0.13, y: 1.07, z: 0.353, sx: 0.035, sy: 0.024, sz: 0.02 }));
       body.push(P(sph, 0xf6fbff, { x: sgn * 0.3, y: 1.0, z: -0.06, sx: 0.12, sy: 0.12, sz: 0.2 }));           // fur on the shoulders
     }
     // backpack with bedroll + straps
     body.push(P(G.roundedBox(0.5, 0.56, 0.3, 0.07, 2), pal.pack, { y: 0.66, z: -0.34 }));
     body.push(P(new T.CylinderGeometry(0.12, 0.12, 0.54, 12), pal.roll, { y: 1.02, z: -0.34, rz: Math.PI / 2 }));
     for (const sgn of [1, -1]) body.push(P(new T.BoxGeometry(0.05, 0.5, 0.06), 0x3b3b44, { x: sgn * 0.17, y: 0.68, z: -0.2, rx: -0.1 }));
+    if (pal.add) pal.add(body, P, sph);
     const bodyMesh = new T.Mesh(G.merge(body), mats.lit);
     bodyMesh.castShadow = true; bodyMesh.name = 'body';
     g.add(bodyMesh);
@@ -583,7 +620,7 @@
       const m = new T.Mesh(G.merge(geoParts), mats.lit); m.castShadow = true; grp.add(m); g.add(grp); return grp;
     };
     for (const [name, sgn] of [['legL', 1], ['legR', -1]]) {
-      mk([P(new T.BoxGeometry(0.2, 0.28, 0.32), 0x4b3a33, { y: -0.1, z: 0.04 }), P(new T.BoxGeometry(0.2, 0.1, 0.34), 0x2c4a86, { y: 0.1, z: 0.0 })], name, sgn * 0.17, 0.2, 0);
+      mk([P(new T.BoxGeometry(0.2, 0.28, 0.32), 0x4b3a33, { y: -0.1, z: 0.04 }), P(new T.BoxGeometry(0.2, 0.1, 0.34), pal.legs, { y: 0.1, z: 0.0 })], name, sgn * 0.17, 0.2, 0);
     }
     for (const [name, sgn] of [['armL', 1], ['armR', -1]]) {
       const arm = mk([P(limb(0.28, 0.1), pal.parka, { y: -0.2 }), P(sph, 0xf6fbff, { y: -0.43, s: 0.12 }), P(sph, 0x4a3a34, { y: -0.5, s: 0.1 })], name, sgn * 0.42, 0.88, 0.02);

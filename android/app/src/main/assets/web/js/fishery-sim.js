@@ -92,17 +92,56 @@
     saw: { name: 'Sharp saw', step: 0.2, text: v => `Cut ice ${v}% faster` },
     grill: { name: 'Secret sauce', step: 0.15, text: v => `Steaks sell for ${v}% more` },
     crew: { name: 'Strong crew', step: 0.2, text: v => `Cutters work ${v}% faster` },
-    start: { name: 'Packed sled', step: 1, text: v => `New lakes start with winch, slicer and saw ${v} ${v === 1 ? 'level' : 'levels'} up`, whole: true },
+    start: { name: 'Packed sled', step: 1, max: 5, text: v => `New lakes start with winch, slicer and saw ${v} ${v === 1 ? 'level' : 'levels'} up`, whole: true },
     night: { name: 'Night shift', step: 0.25, text: v => `Earn ${v}% more while away` },
     luck: { name: 'Golden hook', step: 0.3, text: v => `Golden fish ${v}% more often` },
     fame: { name: 'Good name', step: 0.25, text: v => `Goals and gifts pay ${v}% more` },
   });
-  const PERK_MAX = 5;
+  const PERK_MAX = 10, perkMax = k => PERKS[k].max || PERK_MAX;
   const perkLv = (s, k) => (s.perks && s.perks[k]) || 0;
   const perk = (s, k) => 1 + PERKS[k].step * perkLv(s, k);
   const perkCost = lv => 3 + 3 * lv;
   const perkText = (k, lv) => PERKS[k].text(PERKS[k].whole ? lv : Math.round(PERKS[k].step * lv * 100));
   const GOLD_CHANCE = 0.008, GOLD_PAY = 8;
+
+  // ---------------------------------------------------------------- the shop
+  // Store items. Every one says exactly what is in it, and the game can be finished without any of them.
+  // `own` stays for good (it comes back when the game is installed again), the rest is handed over once.
+  const SHOP = Object.freeze({
+    pearls_small: { pearls: 30 },
+    pearls_medium: { pearls: 200 },
+    pearls_large: { pearls: 450 },
+    pearls_huge: { pearls: 1000 },
+    starter_pack: { pearls: 120, boost: 4 * 3600, own: 'captain' },
+    golden_grill: { own: 'double' },
+    skip_videos: { pearls: 30, own: 'novideo' },
+  });
+  const sold = id => Object.keys(SHOP).includes(id);
+  // Small helpers, for pearls or for a video the player chose to watch (`day`: how many videos a day).
+  const HELPS = Object.freeze({
+    rush: { cost: 10, boost: 1800, video: 300, day: 5 },     // steaks sell for double; the clock only runs while playing
+    skip: { cost: 12, seconds: 1800 },                       // the money the yard makes in half an hour
+    lure: { cost: 8, day: 2 },                               // a golden fish right away
+    pearls: { give: 2, day: 3 },
+    away: { day: 20 },                                       // the crew's money doubled, once per return
+  });
+  // Outfits: each one owned makes every steak worth a little more.
+  const OUTFIT_BONUS = 0.05;
+  const OUTFITS = Object.freeze({
+    classic: { name: 'Explorer', cost: 0 },
+    coral: { name: 'Coral diver', cost: 25 },
+    forest: { name: 'Woodsman', cost: 45 },
+    storm: { name: 'Storm guard', cost: 70 },
+    violet: { name: 'Night fisher', cost: 100 },
+    polar: { name: 'Polar bear', cost: 140 },
+    royal: { name: 'Golden angler', cost: 200 },
+    captain: { name: 'Captain', pack: 'starter_pack' },
+  });
+  const outfits = s => Object.keys(OUTFITS).filter(k => k === 'classic' || (s.own && s.own[k]));
+  const outfitBonus = s => 1 + OUTFIT_BONUS * (outfits(s).length - 1);
+  // The weekly derby: every landed fish scores, big ones more, golden ones five times. A new one starts every Monday.
+  const DERBY = Object.freeze([[300, 1], [1200, 2], [3000, 4], [6000, 6], [10000, 8], [16000, 10]].map(([at, pearls]) => Object.freeze({ at, pearls })));
+  const weekOf = day => Math.floor((day + 3) / 7);
 
   const owned = s => s.lines - 1 + s.helpers + Object.values(s.levels).reduce((n, v) => n + v - 1, 0);
   const crowdMult = s => (1 + 0.12 * owned(s)) * twist(s, 'crowd');   // a thriving fishery draws bigger orders
@@ -192,7 +231,7 @@
   const stars = e => (e ? STAR_AT.filter(n => e.n >= n).length : 0);
   const bookStars = s => Object.values(s.book || {}).reduce((n, e) => n + stars(e), 0);
   const bookBonus = s => 1 + STAR_BONUS * bookStars(s);
-  const saleMult = s => bookBonus(s) * perk(s, 'grill') * twist(s, 'price');
+  const saleMult = s => bookBonus(s) * perk(s, 'grill') * twist(s, 'price') * outfitBonus(s) * (s.own && s.own.double ? 2 : 1) * (s.boost > 0 ? 2 : 1);
 
   // ------------------------------------------------------- away and daily gift
   // The crew works on for up to 8 hours: 40% of the usual pace at first, then a slow trickle,
@@ -224,6 +263,7 @@
       stats: { cut: 0, steaks: 0, sold: 0, served: 0, pads: 0, spent: 0, playTime: 0, gold: 0, goals: 0 },
       starter: true, income: 0, savedAt: 0, carry: [], paid: {},
       goal: null, book: {}, gift: { day: 0, n: 0 }, pearls: 0, perks: {}, tasks: null,
+      own: {}, wear: 'classic', boost: 0, bought: 0, buys: [], videos: { day: 0, n: {} }, derby: null,
     };
   }
   function sanitize(raw) {
@@ -251,11 +291,18 @@
       if (c) s.book[key] = { n: c, best: n(e.best, t.min, t.max, t.min), g: n(e.g, 0, 1e6, 0) };
     }
     s.pearls = n(raw.pearls, 0, 1e6, 0);
-    for (const k of Object.keys(PERKS)) { const v = n(raw.perks && raw.perks[k], 0, PERK_MAX, 0); if (v) s.perks[k] = v; }
+    for (const k of Object.keys(PERKS)) { const v = n(raw.perks && raw.perks[k], 0, perkMax(k), 0); if (v) s.perks[k] = v; }
     const tk = raw.tasks;
     if (tk && Array.isArray(tk.list) && tk.list.length === 3 && tk.list.every(t => t && TASKS.includes(t.k)))
       s.tasks = { day: n(tk.day, 0, 1e6, 0), list: tk.list.map(t => ({ k: t.k, n: n(t.n, 1, 9e15, 1), base: n(t.base, 0, 9e15, 0), done: !!t.done })) };
     s.gift = { day: n(raw.gift && raw.gift.day, 0, 1e6, 0), n: n(raw.gift && raw.gift.n, 0, 1e6, 0) };
+    for (const k of [...Object.keys(OUTFITS), 'double', 'novideo']) if (raw.own && raw.own[k]) s.own[k] = 1;
+    if (outfits(s).includes(raw.wear)) s.wear = raw.wear;
+    s.boost = Number.isFinite(raw.boost) ? clamp(raw.boost, 0, 1e6) : 0;
+    s.bought = n(raw.bought, 0, 1e6, 0);
+    if (Array.isArray(raw.buys)) s.buys = raw.buys.filter(t => typeof t === 'string').slice(-200);
+    if (raw.videos) { s.videos.day = n(raw.videos.day, 0, 1e6, 0); for (const k of Object.keys(HELPS)) { const v = n(raw.videos.n && raw.videos.n[k], 0, 99, 0); if (v) s.videos.n[k] = v; } }
+    if (raw.derby) s.derby = { week: n(raw.derby.week, 0, 1e6, 0), pts: n(raw.derby.pts, 0, 1e9, 0), got: n(raw.derby.got, 0, DERBY.length, 0) };
     const g = raw.goal;
     if (g && GOAL_KINDS.includes(g.k)) s.goal = { i: n(g.i, 0, 1e6, 0), k: g.k, n: n(g.n, 1, 9e15, 1), base: n(g.base, 0, 9e15, 0), pay: n(g.pay, 0, 9e15, 0) };
     return s;
@@ -387,7 +434,7 @@
       const weight = Math.round(lerp(tier.min, tier.max, rand()) / 5) * 5;
       const f = {
         id: sim.nextId++, tier: tier.id, name: WATERS[waterOf(S)].fish[TIERS.indexOf(tier)], weight,
-        gold: !(opts && opts.trophy) && !(opts && opts.first) && (S.stats.cut >= 14 && S.stats.gold === 0 ? !sim.fish.some(g => g.gold) : rand() < D.goldChance(S)),      // everyone meets the first one early
+        gold: !!(opts && opts.gold) || !(opts && opts.trophy) && !(opts && opts.first) && (S.stats.cut >= 14 && S.stats.gold === 0 ? !sim.fish.some(g => g.gold) : rand() < D.goldChance(S)),      // everyone meets the first one early
         len: tier.len * lerp(0.94, 1.06, rand()), x, z, h: heading, state: 'frozen',
         cut: 0, cutIdle: 0, line: -1, spawn: 0, locked: weight > D.winchCap(S),
         headX: 0, sliceP: 0, steaks: 0, emitted: 0, trophy: !!(opts && opts.trophy), seed: rand(), born: sim.t,
@@ -433,6 +480,15 @@
       if (!spot) return null;
       const f = makeFish(tier, spot[0], spot[1], rand() * TAU, { first });
       if (first) { f.weight = 60; f.len = tier.len * 1.1; f.hw = f.len * 0.13; f.locked = false; }
+      return f;
+    }
+    /** A golden fish on demand: near the player, never one the winch cannot pull. */
+    function lureGold() {
+      const tier = pickTier();
+      let spot = null; for (let i = 0; i < 4 && !spot; i++) spot = findSpot(tier.len, i ? undefined : 0, 5);
+      if (!spot) return null;
+      const f = makeFish(tier, spot[0], spot[1], rand() * TAU, { gold: true });
+      f.weight = Math.min(f.weight, Math.floor(D.winchCap(S))); f.locked = false;
       return f;
     }
     function spawnTrophy() {
@@ -574,6 +630,13 @@
       const key = fishKey(waterOf(S), f.tier);
       const e = S.book[key] || (S.book[key] = { n: 0, best: 0, g: 0 }), before = stars(e);
       e.n++; e.best = Math.max(e.best, f.weight);
+      if (S.derby) {
+        S.derby.pts += (1 + TIERS.findIndex(t => t.id === f.tier)) * (f.gold ? 5 : 1);
+        while (S.derby.got < DERBY.length && S.derby.pts >= DERBY[S.derby.got].at) {
+          const pearls = DERBY[S.derby.got++].pearls; S.pearls += pearls;
+          emit('derby', { step: S.derby.got, of: DERBY.length, pearls });
+        }
+      }
       if (f.gold) {
         const pay = Math.round(D.steaks(f) * D.price(S) * saleMult(S) * GOLD_PAY), pearls = e.g ? 1 : 3;
         e.g = (e.g || 0) + 1; S.stats.gold++;
@@ -597,6 +660,7 @@
     }
     function updateTasks() {
       if (sim.today && S.stats.pads >= TASKS_FROM && (!S.tasks || S.tasks.day !== sim.today)) rollTasks(sim.today);
+      if (sim.today && S.stats.pads >= TASKS_FROM && (!S.derby || S.derby.week !== weekOf(sim.today))) S.derby = { week: weekOf(sim.today), pts: 0, got: 0 };
       if (!S.tasks) return;
       for (const t of S.tasks.list) {
         if (t.done || goalProgress(t) < t.n) continue;
@@ -610,13 +674,58 @@
     function buyPerk(k) {
       if (!PERKS[k]) return false;
       const lv = perkLv(S, k), cost = perkCost(lv);
-      if (lv >= PERK_MAX || S.pearls < cost) return false;
+      if (lv >= perkMax(k) || S.pearls < cost) return false;
       S.pearls -= cost; S.perks[k] = lv + 1;
       emit('perk', { perk: k, level: lv + 1 });
       save();
       return true;
     }
-    const canBuyPerk = () => Object.keys(PERKS).some(k => perkLv(S, k) < PERK_MAX && S.pearls >= perkCost(perkLv(S, k)));
+    // ---- the shop ----------------------------------------------------------------
+    /** Hand over a paid item. `token` is the store's receipt id: the same receipt never pays twice. */
+    function grant(id, token) {
+      const it = sold(id) && SHOP[id];
+      if (!it || (token && S.buys.includes(token))) return false;
+      if (token) { S.buys.push(token); S.buys = S.buys.slice(-200); }
+      if (it.pearls) { S.pearls += it.pearls; S.bought += it.pearls; }
+      if (it.boost) S.boost += it.boost;
+      if (it.own) { S.own[it.own] = 1; if (OUTFITS[it.own]) S.wear = it.own; }
+      emit('bought', { id }); save();
+      return true;
+    }
+    const skipWorth = () => tidy(Math.max(100, S.income * HELPS.skip.seconds));
+    function help(k, seconds) {
+      if (k === 'rush') S.boost += seconds;
+      else if (k === 'skip') { const pay = skipWorth(); S.cash += pay; S.earned += pay; }
+      else if (k === 'lure') { if (!lureGold()) return false; }
+      else if (k === 'pearls') S.pearls += HELPS.pearls.give;
+      else if (k === 'away') { const pay = sim.offlineGain; if (!pay) return false; sim.offlineGain = 0; S.cash += pay; S.earned += pay; }
+      return true;
+    }
+    function buyHelp(k) {
+      const h = HELPS[k];
+      if (!h || !h.cost || S.pearls < h.cost || !help(k, h.boost)) return false;
+      S.pearls -= h.cost; emit('help', { help: k }); save();
+      return true;
+    }
+    /** How many videos of this kind are left today. */
+    function videosLeft(k) {
+      if (S.videos.day !== (sim.today || 0)) S.videos = { day: sim.today || 0, n: {} };
+      return k === 'away' && !sim.offlineGain ? 0 : HELPS[k].day ? Math.max(0, HELPS[k].day - (S.videos.n[k] || 0)) : 0;
+    }
+    /** The player watched a video to the end. */
+    function videoDone(k) {
+      if (videosLeft(k) < 1 || !help(k, HELPS[k].video)) return false;
+      S.videos.n[k] = (S.videos.n[k] || 0) + 1; emit('help', { help: k, video: true }); save();
+      return true;
+    }
+    function buyOutfit(k) {
+      const o = OUTFITS[k];
+      if (!o) return false;
+      if (!outfits(S).includes(k)) { if (!o.cost || S.pearls < o.cost) return false; S.pearls -= o.cost; S.own[k] = 1; }
+      S.wear = k; emit('wear', { outfit: k }); save();
+      return true;
+    }
+    const canBuyPerk = () => Object.keys(PERKS).some(k => perkLv(S, k) < perkMax(k) && S.pearls >= perkCost(perkLv(S, k)));
 
     // ---- goals ------------------------------------------------------------------
     function goalValue(k) {
@@ -911,7 +1020,8 @@
         // Prestige: move to a fresh, richer lake. The yard starts over; steaks sell for twice as much per lake. Boots, magnet, goals and the fish book stay.
         S.prestige++;
         const own = { boots: S.levels.boots, magnet: S.levels.magnet };                 // what the player wears comes along
-        const keep = { prestige: S.prestige, stats: S.stats, savedAt: S.savedAt, goal: S.goal, book: S.book, gift: S.gift, perks: S.perks, tasks: S.tasks, pearls: S.pearls + LAKE_PEARLS };
+        const keep = { prestige: S.prestige, stats: S.stats, savedAt: S.savedAt, goal: S.goal, book: S.book, gift: S.gift, perks: S.perks, tasks: S.tasks, pearls: S.pearls + LAKE_PEARLS,
+          own: S.own, wear: S.wear, boost: S.boost, bought: S.bought, buys: S.buys, videos: S.videos, derby: S.derby };
         Object.assign(S, freshState(), keep, { starter: true, carry: [] });
         Object.assign(S.levels, own);
         for (const k of ['winch', 'slicer', 'saw']) S.levels[k] += perkLv(S, 'start');
@@ -997,6 +1107,7 @@
     // ---- main step ---------------------------------------------------------------------
     function tick(h, move) {
       sim.t += h; S.stats.playTime += h;
+      if (S.boost > 0) { S.boost = Math.max(0, S.boost - h); if (!S.boost) emit('boostOver'); }
       movePlayer(h, move);
       updateHelpers(h);
       updateCutting(h);
@@ -1053,13 +1164,16 @@
     sim.refreshPads = refreshPads;
 
     Object.assign(sim, {
-      update, objective, save, applyOffline, dailyGift, giftWorth, goalProgress, goalPay, buyPerk, canBuyPerk, padCost, cashRect, distToFish, fishHead,
+      update, objective, save, applyOffline, dailyGift, giftWorth, goalProgress, goalPay, buyPerk, canBuyPerk, grant, buyHelp, videosLeft, videoDone, buyOutfit, skipWorth, padCost, cashRect, distToFish, fishHead,
       drainEvents() { const e = sim.events; sim.events = []; return e; },
       /** Erase the saved game for good: later save() calls (pagehide, autosave) become no-ops. */
       reset() {
         sim.erased = true;
         if (storage) {
-          try { storage.removeItem ? storage.removeItem(SAVE_KEY) : storage.setItem(SAVE_KEY, ''); } catch (_) { /* ignore */ }
+          // what was paid for with real money outlives a reset
+          const own = {}; for (const it of Object.values(SHOP)) if (it.own && S.own[it.own]) own[it.own] = 1;
+          const paid = Object.assign(freshState(), { own, pearls: Math.min(S.pearls, S.bought), buys: S.buys, boost: S.bought ? S.boost : 0 }); paid.bought = paid.pearls;
+          try { if (S.buys.length || Object.keys(own).length) storage.setItem(SAVE_KEY, JSON.stringify(paid)); else if (storage.removeItem) storage.removeItem(SAVE_KEY); else storage.setItem(SAVE_KEY, ''); } catch (_) { /* ignore */ }
         }
       },
       derived: D, cap: { pile: PILE_CAP, queue: QUEUE_CAP },
@@ -1068,7 +1182,7 @@
   }
 
   return {
-    WATERS, waterOf, fishKey, TASKS_FROM, LAKE_PEARLS, allFish, PERKS, PERK_MAX, perkLv, perkCost, perkText, saleMult,
+    WATERS, waterOf, fishKey, TASKS_FROM, LAKE_PEARLS, allFish, PERKS, PERK_MAX, perkMax, SHOP, sold, HELPS, OUTFITS, OUTFIT_BONUS, outfits, outfitBonus, DERBY, weekOf, perkLv, perkCost, perkText, saleMult,
     create, SAVE_KEY, lakeCost, lakeStage, LAKE_ROAD, nextLake, LAKE_BONUS, GOALS, goalText, STAR_AT, STAR_BONUS, stars, bookStars, bookBonus, awaySeconds, AWAY_MAX, X, Z, LINE_DZ, MAX_LINES, LAKE, TIERS, UPGRADES, PRICE, WINCH_CAP, PAD_SLOT, PLAYER_R,
     lineZ, angleDiff, mulberry32, sanitize, freshState, derived: D,
     __test: { sanitize, freshState },

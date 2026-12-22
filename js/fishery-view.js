@@ -191,10 +191,16 @@
     }
 
     // ------------------------------------------------------------ characters
-    const playerMesh = G.models.player(mats);
+    const playerMesh = G.models.player(mats, G.outfits[sim.S.wear]);
     scene.add(playerMesh);
     const parts = n => playerMesh.getObjectByName(n);
     const pBody = parts('body'), legL = parts('legL'), legR = parts('legR'), armL = parts('armL'), armR = parts('armR'), pSaw = parts('saw'), pDisc = pSaw.getObjectByName('sawDisc');
+    /** Changing clothes swaps the shapes; the moving parts stay the same objects. */
+    function dress() {
+      const fresh = G.models.player(mats, G.outfits[sim.S.wear]), swap = (to, from) => { to.geometry.dispose(); to.geometry = from.geometry; };
+      swap(pBody, fresh.getObjectByName('body'));
+      for (const p of [legL, legR, armL, armR]) swap(p.children[0], fresh.getObjectByName(p.name).children[0]);
+    }
     const PS = 1.1;
     playerMesh.scale.setScalar(PS);
     const stackMesh = new T.InstancedMesh(G.models.bill(), mats.matte, 96);
@@ -392,6 +398,7 @@
       for (const e of events) {
         if (opts.onEvent) opts.onEvent(e);
         switch (e.type) {
+          case 'wear': dress(); burst(pool, 26, sim.player.x, 1.2, sim.player.z, { speed: 2.6, up: 3.4, s0: 0.16, c0: COL.ice, life: 0.8 }); break;
           case 'freed': {
             const f = e.fish;
             addHole(f);

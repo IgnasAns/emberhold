@@ -64,6 +64,7 @@ Plain HTML/CSS/JS, no build step. Three.js r149 is vendored in `js/vendor/`.
 | `js/fishery-fx.js` | instanced particle pool + GPU snowfall |
 | `js/fishery-audio.js` | Web Audio synthesis: effects and a soundtrack |
 | `js/fishery-ui.js` | HUD, joystick, menu, hints, game loop, save/resume |
+| `js/store.js` | paid items and reward videos: the link to the phone (nothing in a browser) |
 | `js/app-shell.js` | Fishery ⇄ City ⇄ Clash switching |
 
 Rendering notes: linear-light workflow with sRGB output, soft shadows, a procedural sky
@@ -75,6 +76,7 @@ the device's frame rate. Falls back to a message + the City if WebGL is unavaila
 
 ```
 node test/fishery-sim.js     # economy, collisions, pipeline, persistence (scripted player)
+node test/shop.js             # shop, outfits, weekly derby, video rewards, receipts
 node test/app-shell.js       # mode switching and rewards
 node test/android-assets.js  # Android WebView payload matches the web game
 node test/smoke.js           # City: 300 s simulation and economy
