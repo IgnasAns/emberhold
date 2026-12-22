@@ -93,7 +93,8 @@ try {
   const b = await step(Math.max(1, minutes / 2), 'end');
   if (shots) await snap('end');
   if (b.objs > a.objs * 1.6 + 200) problems.push(`scene object count grew ${a.objs} → ${b.objs} (leak?)`);
-  if (b.texs > a.texs + 40) problems.push(`textures grew ${a.texs} → ${b.texs} (leak?)`);
+  // floating labels keep up to 160 textures (see textTexture in fishery-view.js), everything else stays under 60
+  if (b.texs > 220) problems.push(`textures grew ${a.texs} → ${b.texs} (leak?)`);
   if (b.geos > a.geos + 60) problems.push(`geometries grew ${a.geos} → ${b.geos} (leak?)`);
   if (b.earned < 100) problems.push('the scripted player earned almost nothing');
   // every production line must exist exactly once in the scene (a double build z-fights and wastes draw calls)
@@ -138,7 +139,7 @@ try {
   if (shots) await snap('offline');
   // prestige: buying "New lake" celebrates, reloads, and starts lake #2 with one line
   await evaluate(`document.querySelector('[data-fy="offlineOk"]').click(); 1`);
-  await evaluate(`(() => { const F = EmberholdApp.fishery, s = F.sim; s.S.lines = 4; s.S.levels.winch = 8; s.S.cash = 2e6; s.S.earned = 5e6; s.save(); location.reload(); return 1; })()`);
+  await evaluate(`(() => { const F = EmberholdApp.fishery, s = F.sim; s.S.lines = 4; s.S.levels.winch = 8; s.S.road = 4; s.S.cash = 2e6; s.S.earned = 5e6; s.save(); location.reload(); return 1; })()`);
   await waitReady();
   await evaluate(`(() => { const F = EmberholdApp.fishery, s = F.sim; s.refreshPads(); const p = s.pads.find(p => p.type === 'lake'); s.player.x = p.x; s.player.z = p.z; F.debug.pause(true); F.debug.step(5, null, true); return 1; })()`);
   await delay(3500); await waitReady();

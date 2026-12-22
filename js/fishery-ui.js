@@ -110,7 +110,7 @@
         onEvent: e => {
           track(e);
           if (e.type === 'goalDone') goalDone(e.goal);
-          else if (e.type === 'species') { newFish = true; toast(`New fish: ${e.fish.name}! +$${fmtCash(e.pay)}`, 'good'); audio.play('fanfare'); }
+          else if (e.type === 'species') { newFish = true; toast(`New fish: ${e.fish.name}! +$${fmtCash(e.pay)}${e.pearls ? ` and ${pearls(e.pearls)}` : ''}`, 'good'); audio.play('fanfare'); }
           else if (e.type === 'star') { newFish = true; toast(`${e.fish.name}: ${e.stars} stars! All steaks +${Math.round((e.bonus - 1) * 100)}%`, 'good'); audio.play('upgrade'); }
           else if (e.type === 'gold') { newFish = true; toast(`Golden ${e.fish.name}! +$${fmtCash(e.pay)} and ${pearls(e.pearls)}`, 'good'); audio.play('fanfare'); }
           else if (e.type === 'goldSeen') toast('A golden fish froze into the ice!', 'good');
@@ -199,7 +199,7 @@
       return `<div class="fy-pager"><button type="button" data-step="-1" aria-label="Previous lake">‹</button><h2>${been ? W.name : 'Unknown lake'}<small>${here ? 'You are here' : been ? `${mine.filter(f => S.book[f.key]).length} of 7 found` : `Lake ${shownWater + 1}`}</small></h2><button type="button" data-step="1" aria-label="Next lake">›</button></div>
         <ul>${mine.map(f => {
           const e = S.book[f.key], n = Sim.stars(e), next = Sim.STAR_AT[n], [h, s, l] = e && e.g ? [46, 100, 60] : Sim.fishColor(f.water, f.tier.id);
-          const info = e ? `Best ${fmtCash(e.best)} lb · caught ${fmtCash(e.n)}${next ? ` of ${next}` : ''}${e.g ? ` · ${fmtCash(e.g)} golden` : ''}` : been ? `${fmtCash(f.tier.min)}-${fmtCash(f.tier.max)} lb, needs winch Lv ${f.tier.minWinch}` : 'Move on to this lake to find it';
+          const info = e ? `Best ${fmtCash(e.best)} lb · ${fmtCash(e.n)}${next ? `/${next}` : ''}${e.g ? ` · ${fmtCash(e.g)} golden` : ''}` : been ? `${fmtCash(f.tier.min)}+ lb, needs winch Lv ${f.tier.minWinch}` : 'Move on to this lake to find it';
           return `<li class="fy-fish${e ? '' : ' is-unknown'}"${e ? ` style="--fish:hsl(${h} ${s}% ${l}%)"` : ''}>${FISH_SVG}<span><b>${e ? f.name : '???'}</b><small>${info}</small></span><em aria-label="${n} of 3 stars">${'★'.repeat(n)}<s>${'★'.repeat(3 - n)}</s></em></li>`;
         }).join('')}</ul>
         <p class="fy-stats">Every star: all steaks +${Math.round(Sim.STAR_BONUS * 100)}% (now +${Math.round((Sim.bookBonus(S) - 1) * 100)}%)${golden ? ` · Golden ${golden}/${ALL_FISH.length}` : ''}</p>`;

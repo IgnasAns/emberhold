@@ -79,7 +79,7 @@
     { name: 'Rose Lake', note: 'Bigger crowds', twist: { crowd: 1.5 }, fish: ['Rose Smelt', 'Blush Salmon', 'Coral Tuna', 'Thornjaw', 'Rosefin', 'Dusk Whale', 'Rose Queen'] },
     { name: 'Jade Lake', note: 'Soft ice, saws cut faster', twist: { saw: 1.4 }, fish: ['Moss Perch', 'Jade Trout', 'Kelp Tuna', 'Vinejaw', 'Bog Serpent', 'Jade Whale', 'Old Mossback'] },
     { name: 'Violet Lake', note: 'Twice as many golden fish', twist: { gold: 2 }, fish: ['Violet Char', 'Plum Salmon', 'Night Tuna', 'Duskjaw', 'Moon Serpent', 'Star Whale', 'Night Emperor'] },
-    { name: 'Honey Lake', note: 'Steaks sell for 25% more', twist: { price: 1.25 }, fish: ['Honey Perch', 'Amber Trout', 'Sun Tuna', 'Lionjaw', 'Sunback', 'Dawn Whale', 'Sun King'] },
+    { name: 'Honey Lake', note: 'Buyers tip 25% extra', twist: { price: 1.25 }, fish: ['Honey Perch', 'Amber Trout', 'Sun Tuna', 'Lionjaw', 'Sunback', 'Dawn Whale', 'Sun King'] },
     { name: 'Storm Lake', note: 'The crew works faster', twist: { crew: 1.5 }, fish: ['Slate Perch', 'Rain Trout', 'Storm Tuna', 'Thunderjaw', 'Gale Serpent', 'Storm Whale', 'Storm Lord'] },
   ]);
   // Colour of every fish: [hue, saturation, lightness]. Ember Lake keeps its mixed colours, the others stay in one family.
@@ -139,11 +139,15 @@
   });
   // The first move comes after about 20 minutes. Later lakes are bigger: prices there rise almost as fast as income,
   // so every lake is a full game of its own instead of a sprint.
-  const LAKE_BASE = 6e5, LAKE_NEXT = 3e6, LAKE_STEP = 0.9, PAD_STEP = 0.9, LAKE_TOP = 25, LAKE_BONUS = 2, LAKE_PEARLS = 5;
+  const LAKE_BASE = 6e5, LAKE_NEXT = 2.2e6, LAKE_STEP = 0.9, PAD_STEP = 1.4, LAKE_TOP = 25, LAKE_BONUS = 2, LAKE_PEARLS = 5;
   // Steak prices double per lake (up to LAKE_TOP); stars and perks add roughly another step per lake, so costs do too.
   const lakePower = s => Math.min(s.prestige || 0, LAKE_TOP);
   const lakePrice = s => Math.pow(LAKE_BONUS, lakePower(s));
   const lakeCost = s => (s.prestige ? tidy(LAKE_NEXT * lakePrice(s) * (1 + LAKE_STEP * lakePower(s))) : LAKE_BASE);
+  // The road to the next lake is bought in stages, so saving up always has a next step close by.
+  const LAKE_ROAD = [0.1, 0.15, 0.2, 0.25, 0.3];
+  const lakeStage = s => tidy(lakeCost(s) * LAKE_ROAD[s.road]);
+  const nextLake = s => WATERS[((s.prestige || 0) + 1) % WATERS.length].name;
   // Pads sit in a tidy row on the yard's south apron; `line` pads sit at the
   // rope boundary of the next plot instead.
   const PAD_SLOT = {
@@ -225,7 +229,7 @@
   // --------------------------------------------------------------- the sim
   function freshState() {
     return {
-      v: 1, cash: 0, earned: 0, lines: 1, helpers: 0, prestige: 0,
+      v: 1, cash: 0, earned: 0, lines: 1, helpers: 0, prestige: 0, road: 0,
       levels: { winch: 1, slicer: 1, saw: 1, price: 1, boots: 1, magnet: 1 },
       stats: { cut: 0, steaks: 0, sold: 0, served: 0, pads: 0, spent: 0, playTime: 0, gold: 0, goals: 0 },
       starter: true, income: 0, savedAt: 0, carry: [], paid: {},
@@ -241,6 +245,7 @@
     s.lines = n(raw.lines, 1, MAX_LINES, 1);
     s.helpers = n(raw.helpers, 0, 3, 0);
     s.prestige = n(raw.prestige, 0, 9999, 0);
+    s.road = n(raw.road, 0, LAKE_ROAD.length - 1, 0);
     for (const k of Object.keys(s.levels)) s.levels[k] = n(raw.levels && raw.levels[k], 1, UPGRADES[k].max, 1);
     for (const k of Object.keys(s.stats)) s.stats[k] = n(raw.stats && raw.stats[k], 0, 9e15, 0);
     s.starter = raw.starter === undefined ? false : !!raw.starter;
@@ -334,7 +339,7 @@
 
     // ---- pads --------------------------------------------------------------
     function padCost(type) {
-      if (type === 'lake') return lakeCost(S);
+      if (type === 'lake') return lakeStage(S);
       const lvl = type === 'helper' ? S.helpers + 1 : type === 'line' ? S.lines : S.levels[type];
       const worn = type === 'boots' || type === 'magnet';       // these come along, so they keep their price
       const cost = UPGRADES[type].costs[lvl - 1];
@@ -363,6 +368,7 @@
           : PAD_SLOT[type];
         p = { id: sim.nextId++, type, x: slot[0], z: slot[1], w: 2.1, cost, paid: Math.min(kept || 0, cost - 1), revealed: true,
           level: type === 'lake' ? S.prestige + 2 : type === 'helper' ? S.helpers + 1 : type === 'line' ? S.lines + 1 : S.levels[type] + 1,
+          stage: type === 'lake' ? S.road + 1 : 0, last: type === 'lake' && S.road === LAKE_ROAD.length - 1,
           acc: 0, dwell: 0, born: sim.t,
           // a fresh pad (the next level of one just bought) stays inert until the player steps off it
           armed: !(Math.abs(sim.player.x - slot[0]) <= 1.15 && Math.abs(sim.player.z - slot[1]) <= 1.15) };
@@ -586,8 +592,9 @@
       }
       if (e.n === 1) {
         const pay = Math.round(((TIERS.find(t => t.id === f.tier) || {}).first || 0) * lakePrice(S));
-        S.cash += pay; S.earned += pay;
-        emit('species', { fish: f, pay });
+        const pearls = S.prestige ? 1 : 0;             // on the first lake pearls would only confuse
+        S.cash += pay; S.earned += pay; S.pearls += pearls;
+        emit('species', { fish: f, pay, pearls });
       } else if (stars(e) > before) emit('star', { fish: f, stars: stars(e), bonus: bookBonus(S) });
     }
 
@@ -625,7 +632,7 @@
     function goalValue(k) {
       if (k === 'lines') return S.lines;
       if (k === 'helpers') return S.helpers;
-      if (k === 'lakes') return S.prestige;
+      if (k === 'lakes') return S.prestige + S.road / LAKE_ROAD.length;
       if (k === 'earn') return S.earned;
       if (k === 'weigh') return Object.values(S.book).reduce((m, e) => Math.max(m, e.best), 0);
       return S.stats[k];
@@ -876,10 +883,14 @@
         const inside = Math.abs(p.x - pad.x) <= pad.w / 2 + 0.1 && Math.abs(p.z - pad.z) <= pad.w / 2 + 0.1;
         pad.active = inside && pad.armed;
         if (!inside) { pad.acc = 0; pad.dwell = 0; pad.armed = true; continue; }
-        if (!pad.armed) continue;
+        if (!pad.armed) {                              // just bought: walk on, or stay a moment to buy the next level too, once it is affordable
+          pad.rest = sim.player.speed < 0.3 ? (pad.rest || 0) + h : 0;
+          if (pad.rest > (pad.type === 'lake' ? 1.6 : 0.8) && S.cash >= pad.cost - pad.paid) pad.armed = true;
+          continue;
+        }
         // money only leaves the wallet once the player stops on the pad, never while running across it
         if (sim.player.speed < 2.6) pad.dwell += h;
-        if (pad.dwell < (pad.type === 'lake' ? 0.8 : 0.2)) continue;
+        if (pad.dwell < (pad.last ? 0.8 : 0.2)) continue;
         const remaining = pad.cost - pad.paid;
         if (remaining <= 0) continue;
         // the lake pad takes the whole price at once or nothing: it lies on the way to the till and must not eat savings
@@ -889,8 +900,8 @@
           continue;
         }
         pad.broke = 0; pad.filling = true;
-        // the lake pad is a big decision: it fills over ~4 s so nobody resets by walking across it
-        pad.acc += (pad.type === 'lake' ? pad.cost * 0.25 : Math.max(20, pad.cost * 1.1)) * h;
+        // leaving for a new lake is a big decision: the last stage fills over ~4 s so nobody leaves by accident
+        pad.acc += (pad.last ? pad.cost * 0.25 : Math.max(20, pad.cost * 1.1)) * h;
         const take = Math.min(remaining, S.cash, Math.floor(pad.acc));
         if (take > 0) {
           pad.acc -= take; pad.paid += take; S.cash -= take; S.stats.spent += take;
@@ -902,7 +913,11 @@
     function completePad(pad) {
       S.stats.pads++;
       const t = pad.type;
-      if (t === 'lake') {
+      if (S.paid) delete S.paid[t];                    // what was in this pad is spent, the next level starts empty
+      if (t === 'lake' && !pad.last) {
+        S.road++; S.pearls++;
+        emit('road', { stage: S.road, of: LAKE_ROAD.length, name: nextLake(S) });
+      } else if (t === 'lake') {
         // Prestige: move to a fresh, richer lake. The yard starts over; steaks sell for twice as much per lake. Boots, magnet, goals and the fish book stay.
         S.prestige++;
         const own = { boots: S.levels.boots, magnet: S.levels.magnet };                 // what the player wears comes along
@@ -910,6 +925,8 @@
         Object.assign(S, freshState(), keep, { starter: true, carry: [] });
         Object.assign(S.levels, own);
         for (const k of ['winch', 'slicer', 'saw']) S.levels[k] += perkLv(S, 'start');
+        // an "earn" goal was sized for the old, full yard: swap it for the next one, same reward
+        if (S.goal && S.goal.k === 'earn') S.goal = Object.assign(makeGoal(S.goal.i + 1), { pay: S.goal.pay });
         // the new lake starts with a single line (the page reloads to rebuild the 3D world)
         sim.lines.length = 0; sim.customers.length = 0; sim.helpers.length = 0;
         sim.fish = sim.fish.filter(f => f.state === 'frozen');
@@ -921,7 +938,8 @@
         save();
         return;
       }
-      if (t === 'helper') S.helpers++;
+      if (t === 'lake') { /* one stage closer */ }
+      else if (t === 'helper') S.helpers++;
       else if (t === 'line') { S.lines++; rebuildLines(); }
       else S.levels[t]++;
       for (const f of sim.fish) f.locked = f.weight > D.winchCap(S);
@@ -936,7 +954,7 @@
     function objective() {
       let afford = null;
       for (const pad of sim.pads) if (S.cash >= pad.cost - pad.paid && S.cash > 0 && (!afford || pad.cost < afford.cost)) afford = pad;
-      if (afford) return { type: 'pad', x: afford.x, z: afford.z, pad: afford, text: afford.type === 'lake' ? `Move on to ${WATERS[(S.prestige + 1) % WATERS.length].name}: new fish, steaks sell for double!` : 'Step on the pad to upgrade!' };
+      if (afford) return { type: 'pad', x: afford.x, z: afford.z, pad: afford, text: afford.type === 'lake' ? afford.last ? `Move on to ${nextLake(S)}: new fish, steaks sell for double!` : `Pay for the next stage of the road to ${nextLake(S)}!` : 'Step on the pad to upgrade!' };
       let bestCash = null;
       for (const L of sim.lines) if (L.cash.amount >= 4 && (!bestCash || L.cash.amount > bestCash.cash.amount)) bestCash = L;
       if (bestCash) return { type: 'cash', x: X.cash, z: bestCash.z0 + Z.cash, text: 'Collect the cash!' };
@@ -1061,7 +1079,7 @@
 
   return {
     WATERS, waterOf, fishColor, fishKey, TASKS_FROM, LAKE_PEARLS, allFish, PERKS, PERK_MAX, perkLv, perkCost, perkText, saleMult,
-    create, SAVE_KEY, lakeCost, LAKE_BONUS, GOALS, goalText, STAR_AT, STAR_BONUS, stars, bookStars, bookBonus, awaySeconds, AWAY_MAX, X, Z, LINE_DZ, MAX_LINES, LAKE, TIERS, UPGRADES, PRICE, WINCH_CAP, PAD_SLOT, PLAYER_R,
+    create, SAVE_KEY, lakeCost, lakeStage, LAKE_ROAD, nextLake, LAKE_BONUS, GOALS, goalText, STAR_AT, STAR_BONUS, stars, bookStars, bookBonus, awaySeconds, AWAY_MAX, X, Z, LINE_DZ, MAX_LINES, LAKE, TIERS, UPGRADES, PRICE, WINCH_CAP, PAD_SLOT, PLAYER_R,
     lineZ, angleDiff, mulberry32, sanitize, freshState, derived: D,
     __test: { sanitize, freshState },
   };

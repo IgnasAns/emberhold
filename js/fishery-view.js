@@ -16,12 +16,12 @@
 
   // every new lake has its own ice and daylight, so moving on shows at a glance
   const LOOKS = [
-    { ice: 0xffffff, sky: 0xe3eaf6, light: 0xeef4ff },      // home: clear blue
-    { ice: 0xffb4e0, sky: 0xf3e2ee, light: 0xffeaf4 },      // rose dusk
-    { ice: 0xb9ffb0, sky: 0xdff0e6, light: 0xecfff2 },      // green ice
-    { ice: 0xc9a8ff, sky: 0xe4def5, light: 0xf0eaff },      // violet evening
-    { ice: 0xffe49a, sky: 0xf6ecd6, light: 0xfff6e2 },      // golden morning
-    { ice: 0xa9bccd, sky: 0xc9d3de, light: 0xdfe8f2 },      // storm grey
+    { ice: 0, sky: 0xe3eaf6, light: 0xeef4ff },      // home: clear blue
+    { ice: 0xf59ac0, sky: 0xf3e2ee, light: 0xffeaf4 },      // rose dusk
+    { ice: 0x7fd8a4, sky: 0xdff0e6, light: 0xecfff2 },      // green ice
+    { ice: 0xa892ee, sky: 0xe4def5, light: 0xf0eaff },      // violet evening
+    { ice: 0xf2c065, sky: 0xf6ecd6, light: 0xfff6e2 },      // golden morning
+    { ice: 0x8ba0b6, sky: 0xc9d3de, light: 0xdfe8f2 },      // storm grey
   ];
   function create(opts) {
     const sim = opts.sim, canvas = opts.canvas, audio = opts.audio || { play() {}, set() {} };
@@ -62,7 +62,14 @@
     };
 
     const world = W3.create({ scene, mats, quality, env });
-    world.ice.material.color.copy(G.col(look.ice));
+    if (look.ice) world.ice.material.onBeforeCompile = shader => {      // repaint the blue ice, keep its light and dark streaks
+      shader.uniforms.uIce = { value: G.col(look.ice) };
+      shader.fragmentShader = shader.fragmentShader
+        .replace('#include <common>', '#include <common>\nuniform vec3 uIce;')
+        .replace('#include <map_fragment>', `#include <map_fragment>
+          float iceL = dot(diffuseColor.rgb, vec3(0.3, 0.59, 0.11));
+          diffuseColor.rgb = mix(uIce * (0.3 + 1.5 * iceL), diffuseColor.rgb, 0.08);`);
+    };
     for (let k = 0; k < sim.S.lines; k++) world.buildLine(k);
     world.setLocked(sim.S.lines);
     let knownLines = sim.S.lines;
@@ -155,7 +162,7 @@
     function fishTint(f) {
       if (f.gold) { const c = G.col(0xffc21c); return new T.Vector4(c.r * 1.25, c.g * 1.25, c.b * 1.25, 0.92); }
       const [h, sat, l] = Sim.fishColor(water, f.tier), c = new T.Color().setHSL(h / 360, sat / 100, l / 100 * 0.88).convertSRGBToLinear();
-      return new T.Vector4(c.r, c.g, c.b, water ? 0.72 : f.tier === 'char' ? 0 : 0.55);
+      return new T.Vector4(c.r, c.g, c.b, water ? 0.92 : f.tier === 'char' ? 0 : 0.55);
     }
     function makeFishMaterial(clip, f) {
       const m = new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.3, metalness: 0.0, envMap: env, envMapIntensity: 0.75 });
@@ -334,7 +341,7 @@
       for (const p of sim.pads) { const d = Math.hypot(p.x - sim.player.x, p.z - sim.player.z); if (d < nd) { nd = d; near = p; } }
       if (!near) { padLabel.visible = false; return; }
       const sep = near.type === 'helper' || near.type === 'line' || near.type === 'lake' ? ' #' : ' Lv ';
-      const e = textTexture(near.type === 'lake' ? Sim.WATERS[(sim.S.prestige + 1) % Sim.WATERS.length].name : PAD_NAMES[near.type] + sep + near.level, 'pad');
+      const e = textTexture(near.type === 'lake' ? `${Sim.nextLake(sim.S)} ${near.stage}/${Sim.LAKE_ROAD.length}` : PAD_NAMES[near.type] + sep + near.level, 'pad');
       if (padLabel.material.map !== e.texture) { padLabel.material.map = e.texture; padLabel.material.needsUpdate = true; }
       padLabel.scale.set(0.62 * e.aspect, 0.62, 1);
       padLabel.position.set(near.x + 1.1, 0.35, near.z - 1.1);         // just above the pad's far edge, clear of the player
@@ -491,7 +498,8 @@
             burst(poolAdd, 40, p.x, 0.6, p.z, { speed: 5, up: 7, s0: 0.35, s1: 0.04, c0: COL.yellow, life: 1.0, grav: 6, spread: 1.2 });
             burst(pool, 24, p.x, 0.6, p.z, { speed: 4.5, up: 6, s0: 0.2, s1: 0.1, c0: [...lin(0x6fe0ff), 1], life: 1.1, grav: 7, spread: 1.2 });
             const kind = p.type;
-            const label2 = { winch: 'WINCH UP!', slicer: 'SLICER UP!', saw: 'SAW UP!', price: 'PRICE UP!', boots: 'FASTER!', magnet: 'MAGNET!', helper: 'NEW HELPER!', line: 'NEW LINE!', lake: 'NEW LAKE!' }[kind] || 'UPGRADE!';
+            const road = kind === 'lake' && !p.last;
+            const label2 = road ? '+1 PEARL' : { winch: 'WINCH UP!', slicer: 'SLICER UP!', saw: 'SAW UP!', price: 'PRICE UP!', boots: 'FASTER!', magnet: 'MAGNET!', helper: 'NEW HELPER!', line: 'NEW LINE!', lake: 'NEW LAKE!' }[kind] || 'UPGRADE!';
             floatText(label2, p.x, 3.2, p.z, 'up', 1.6, 1.4);
             audio.play(kind === 'line' || kind === 'lake' ? 'fanfare' : 'upgrade');
             if (opts.onToast) {
@@ -505,7 +513,7 @@
                 magnet: () => `Cash magnet reaches ${D.magnet(S).toFixed(1)} m`,
                 helper: () => `A cutter joined you! (${S.helpers} on the ice)`,
                 line: () => `Line ${S.lines} is open for business!`,
-                lake: () => `Off to ${Sim.WATERS[Sim.waterOf(S)].name}!`,
+                lake: () => (road ? `Road to ${Sim.nextLake(S)}: ${S.road} of ${Sim.LAKE_ROAD.length} done. +1 pearl` : `Off to ${Sim.WATERS[Sim.waterOf(S)].name}!`),
               }[kind];
               if (msg) opts.onToast(msg(), 'info');
             }

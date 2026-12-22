@@ -247,11 +247,11 @@ function run(seconds, seed, opts = {}) {
 {
   // prestige: the "New lake" pad appears late, fills slowly, resets progress and boosts steak prices
   const storage = memory();
-  const sim = Sim.create({ seed: 14, storage, state: { lines: 4, levels: { winch: 8, price: 3 }, cash: 5e6, earned: 9e6, stats: { cut: 77, pads: 40 } } });
+  const sim = Sim.create({ seed: 14, storage, state: { lines: 4, levels: { winch: 8, price: 3 }, road: 4, cash: 5e6, earned: 9e6, goal: { i: 90, k: 'earn', n: 1e12, base: 0, pay: 321 }, stats: { cut: 77, pads: 40 } } });
   sim.refreshPads();
   const pad = sim.pads.find(p => p.type === 'lake');
   assert.ok(pad, 'lake pad revealed once all lines are built');
-  assert.equal(pad.cost, Sim.lakeCost({ prestige: 0 }));
+  assert.equal(pad.cost, Sim.lakeStage({ prestige: 0, road: 4 })); assert.ok(pad.last);
   const priceBefore = Sim.derived.price(sim.S);
   sim.player.x = pad.x; sim.player.z = pad.z;
   sim.fish.length = 0;
@@ -263,6 +263,7 @@ function run(seconds, seed, opts = {}) {
   assert.equal(sim.S.prestige, 1);
   assert.equal(sim.S.lines, 1); assert.equal(sim.S.levels.winch, 1); assert.equal(sim.S.cash, 0);
   assert.equal(sim.S.stats.cut, 77, 'lifetime stats are kept');
+  assert.notEqual(sim.S.goal.k, 'earn', 'a goal sized for the old yard is swapped'); assert.equal(sim.S.goal.pay, 321);
   const fresh = Sim.create({ seed: 14, storage });
   assert.equal(fresh.S.prestige, 1, 'prestige is saved');
   assert.equal(fresh.lines.length, 1);
@@ -271,6 +272,28 @@ function run(seconds, seed, opts = {}) {
   assert.ok(Sim.lakeCost({ prestige: 1 }) > Sim.lakeCost({ prestige: 0 }), 'each lake costs more');
 }
 
+{
+  // the road to a new lake: five stages, a pearl for each of the first four, kept in the save, and only the last one moves you
+  assert.ok(Math.abs(Sim.LAKE_ROAD.reduce((a, b) => a + b, 0) - 1) < 1e-9);
+  const storage = memory(), sim = Sim.create({ seed: 26, storage, state: { lines: 4, levels: { winch: 8 }, cash: 3e5, earned: 9e6, goal: { i: 90, k: 'earn', n: 1e12, base: 0, pay: 1 } } });
+  sim.refreshPads(); sim.fish.length = 0;
+  const pad = sim.pads.find(p => p.type === 'lake'); sim.player.x = pad.x; sim.player.z = pad.z;
+  for (let i = 0; i < 30 * 12; i++) { sim.update(1 / 30, { x: 0, z: 0 }); sim.fish.length = 0; }
+  assert.equal(sim.S.road, 3, 'standing there buys stage after stage'); assert.equal(sim.S.pearls, 3); assert.equal(sim.S.prestige, 0);
+  assert.equal(sim.S.lines, 4, 'nothing starts over yet');
+  assert.equal(Sim.create({ seed: 1, storage }).S.road, 3);
+}
+{
+  // a pad that was just bought wakes up again for a player who stays on it; its next level starts empty
+  const storage = memory(), sim = Sim.create({ seed: 27, storage, state: { cash: 1000, earned: 50, paid: { winch: 7 } } });
+  sim.fish.length = 0;
+  const pad = sim.pads.find(p => p.type === 'winch'); assert.equal(pad.paid, 7);
+  sim.save(); sim.player.x = pad.x; sim.player.z = pad.z;
+  for (let i = 0; i < 300 && sim.S.levels.winch < 2; i++) sim.update(1 / 30, { x: 0, z: 0 });
+  assert.equal(sim.pads.find(p => p.type === 'winch').paid, 0, 'no free money in the next level');
+  for (let i = 0; i < 30 * 5; i++) sim.update(1 / 30, { x: 0, z: 0 });
+  assert.ok(sim.S.levels.winch >= 3, 'the next level is bought without stepping off');
+}
 {
   // the lake pad lies on the way to the till: without the whole price it must not touch the savings
   const sim = Sim.create({ seed: 15, state: { lines: 4, levels: { winch: 8 }, cash: 5000, earned: 9e6, goal: { i: 90, k: 'earn', n: 1e12, base: 0, pay: 1 } } });
@@ -317,7 +340,7 @@ function run(seconds, seed, opts = {}) {
   // fish book: stars raise the steak price; book and goals move along to the next lake
   assert.equal(Sim.bookBonus({ book: {} }), 1);
   assert.equal(Sim.bookStars({ book: { char: { n: 20, best: 50 }, '1-trout': { n: 1, best: 100 } } }), 3);
-  const sim = Sim.create({ seed: 18, state: { lines: 4, levels: { winch: 8, boots: 3 }, cash: 5e6, earned: 9e6, book: { char: { n: 12, best: 50 } } } });
+  const sim = Sim.create({ seed: 18, state: { lines: 4, road: 4, levels: { winch: 8, boots: 3 }, cash: 5e6, earned: 9e6, book: { char: { n: 12, best: 50 } } } });
   sim.refreshPads(); sim.fish.length = 0;
   const pad = sim.pads.find(p => p.type === 'lake'); sim.player.x = pad.x; sim.player.z = pad.z;
   for (let i = 0; i < 30 * 7; i++) sim.update(1 / 30, { x: 0, z: 0 });
@@ -343,7 +366,7 @@ function run(seconds, seed, opts = {}) {
 }
 {
   // perks: cost pearls, make a difference, survive a new lake and a restart; bad saves are cleaned
-  const storage = memory(), sim = Sim.create({ seed: 23, storage, state: { lines: 4, levels: { winch: 8 }, cash: 5e6, earned: 9e6, pearls: 6 } });
+  const storage = memory(), sim = Sim.create({ seed: 23, storage, state: { lines: 4, road: 4, levels: { winch: 8 }, cash: 5e6, earned: 9e6, pearls: 6 } });
   const before = Sim.derived.sawMult(sim.S);
   assert.ok(sim.canBuyPerk() && sim.buyPerk('saw') && sim.buyPerk('start')); assert.equal(sim.S.pearls, 0);
   assert.ok(!sim.buyPerk('saw') && !sim.buyPerk('nonsense') && !sim.canBuyPerk());
