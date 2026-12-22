@@ -48,6 +48,21 @@
   <button type="button" data-mode="clash" aria-pressed="false"><i class="ic ic-clash" aria-hidden="true"></i>Clash</button>
 </nav>
 
+<script>
+// Plain old syntax on purpose: the game needs web engine 80 or newer. An older one cannot even read
+// the scripts below, so without this the loading card would stay up forever.
+(function () {
+  var ok = true;
+  try { new Function('var a = {}; return a?.b ?? 1;'); } catch (e) { ok = false; }
+  if (ok) return;
+  var card = document.querySelector('.boot-card'), native = window.EmberholdNative;
+  card.className += ' boot-card--old';
+  card.innerHTML = '<b>EMBERHOLD</b><em>GIANT CATCH</em><p>Your phone needs a newer web viewer to run the game. The update is free on Google Play.</p>' +
+    (native && native.updateWebView ? '<button type="button">Update</button>' : '');
+  var button = card.querySelector('button');
+  if (button) button.onclick = function () { native.updateWebView(); };
+})();
+</script>
 <script src="js/analytics.js"></script>
 <script src="js/vendor/three.min.js"></script>
 <script src="js/renderer3d.js"></script>

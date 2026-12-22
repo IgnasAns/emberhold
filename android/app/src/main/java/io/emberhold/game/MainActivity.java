@@ -119,6 +119,15 @@ public class MainActivity extends Activity {
         @JavascriptInterface public void logEvent(String name, String params) { Analytics.event(name, params); }
         @JavascriptInterface public boolean reminder() { return Reminder.isOn(MainActivity.this); }
         @JavascriptInterface public void setReminder(boolean on) { Reminder.set(MainActivity.this, on); }
+
+        /** Opens the store page of this phone's web engine (Chrome on Android 8 and 9, else Android System WebView). */
+        @JavascriptInterface public void updateWebView() {
+            android.content.pm.PackageInfo engine = WebView.getCurrentWebViewPackage();
+            String id = engine == null ? "com.google.android.webview" : engine.packageName;
+            android.content.Intent page = new android.content.Intent(android.content.Intent.ACTION_VIEW, Uri.parse("market://details?id=" + id));
+            try { startActivity(page); }
+            catch (android.content.ActivityNotFoundException e) { android.util.Log.w("Emberhold", "no store app"); }
+        }
     }
 
     private long lastBackAt = 0;
