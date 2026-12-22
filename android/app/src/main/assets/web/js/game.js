@@ -847,10 +847,16 @@ const fishgameEl = document.getElementById('fishgame');
 const sidepanel = document.getElementById('sidepanel');
 const sheetToggle = document.getElementById('sheet-toggle');
 let sheetOpen = false;
+function markBusy() {        // the mode bar steps aside while something is open (see app-shell.css)
+  document.body?.classList?.toggle('city-sheet', sheetOpen);
+  document.body?.classList?.toggle('city-build', !!(paletteOpen || buildMode));
+  document.body?.classList?.toggle('city-busy', !!(sheetOpen || paletteOpen || mapOpen || buildMode || S.fishing));
+}
 function setSheet(open) {
   sheetOpen = !!open;
   sidepanel.classList.toggle('open', sheetOpen);
   sheetToggle.innerHTML = ic(sheetOpen ? 'close' : 'clipboard');
+  markBusy();
 }
 sheetToggle.addEventListener('click', () => setSheet(!sheetOpen));
 
@@ -943,6 +949,7 @@ function renderTopbar() {
 }
 
 function renderBuildbar() {
+  markBusy();
   const cards = Object.keys(BUILDINGS).map(type => {
     const def = BUILDINGS[type];
     const afford = canAfford(def.cost);
@@ -1103,7 +1110,7 @@ function renderDefaultPanel() {
   const heroesHtml = `<section class="heroes-view" aria-labelledby="heroes-title">
       <header class="heroes-head"><h3 id="heroes-title">Heroes · shared Lv.${S.heroLvl}</h3>
         <button class="btn small" data-action="train" ${S.heroLvl < 10 && canAfford(heroTrainCost()) ? '' : 'disabled'}
-          aria-label="Train all heroes to level ${S.heroLvl + 1} for ${costStr(heroTrainCost())}">Train (${costStr(heroTrainCost())})</button></header>
+          aria-label="Train all heroes to level ${S.heroLvl + 1} for ${costText(heroTrainCost())}">Train (${costStr(heroTrainCost())})</button></header>
       <p class="heroes-training-note">One level empowers every hero.</p>
       <div class="hero-spotlight hero-spotlight--${heroFocus} ${focusedUnlocked ? '' : 'locked'}">
         <div class="hero-scene screen-art scene-panel scene-panel--hero" aria-hidden="true"><div class="scene-landscape"></div><div class="scene-illustration scene-illustration--hero-${heroFocus}"></div></div>
@@ -1112,7 +1119,7 @@ function renderDefaultPanel() {
           ${focusedUnlocked && focusedExpedition ? (() => { const m = missionInfo(focusedExpedition.mission); return `<div class="hero-return">${ic('hourglass')} ${m.icon} ${m.name} · back in ${Math.max(0, Math.ceil(focusedExpedition.ends - S.playT))}s</div>`; })() : ''}
           ${focusedUnlocked && !focusedExpedition ? `<div class="mission-list" aria-label="Expeditions for ${focusedHero.name}">
             ${MISSIONS.map(m => `<button class="btn mission-card" data-action="send" data-hero="${heroFocus}" data-mission="${m.id}"
-              aria-label="Send ${focusedHero.name} to ${m.name}, ${m.dur} seconds, reward ${costStr(m.loot)}">
+              aria-label="Send ${focusedHero.name} to ${m.name}, ${m.dur} seconds, reward ${costText(m.loot)}">
               <span class="mission-icon" aria-hidden="true">${m.icon}</span><span class="mission-copy"><strong>${m.name}</strong><small>${costStr(m.loot)}</small></span><span class="mission-time">${m.dur}s</span></button>`).join('')}
           </div>` : ''}
         </div>
@@ -1151,7 +1158,11 @@ function renderDefaultPanel() {
 }
 
 // ---------- World map overlay ----------
+// Where each site sits on the painted map (percent), placed so no two cards touch, upright or sideways.
+const MAP_SPOTS = { n0:[62,58], n1:[37,46], n2:[62,34], n3:[40,72], n4:[38,21], n5:[86,46], n6:[14,62], n7:[14,12], n8:[87,20], n9:[64,83], n10:[13,36], n11:[88,72] };
+const mapSpot = n => MAP_SPOTS[n.id] || [50 + (n.x - 50) * 0.8, 50 + (n.y - 50) * 0.8];
 function renderWorldMap() {
+  markBusy();
   const el = document.getElementById('worldmap');
   if (!mapOpen) { el.classList.add('hidden'); worldMapKey = ''; return; }
   el.classList.remove('hidden');
@@ -1163,7 +1174,7 @@ function renderWorldMap() {
     const locked = !ringOpen(n.ring);
     return n.done ? sign('check') + 'secured'
       : n.active ? `${sign('hourglass')}${Math.max(0, Math.ceil(S.exped[n.hero].ends - S.playT))}s`
-      : locked ? (words ? 'locked, ' : ic('lock') + ' ') + infoFor(n, words) : infoFor(n, words);
+      : locked ? (words ? 'locked, ' + infoFor(n, words) : ic('lock')) : infoFor(n, words);
   };
   const key = S.world.map(n => {
     const locked = !ringOpen(n.ring);
@@ -1178,7 +1189,7 @@ function renderWorldMap() {
     worldMapKey = key;
     const dots = S.world.map(n => {
       let d = '';
-      const nx = 50 + (n.x - 50) * 0.8, ny = 50 + (n.y - 50) * 0.8;
+      const [nx, ny] = mapSpot(n);
       for (let k = 1; k <= 4; k++) {
         const fx = 50 + (nx - 50) * k / 5, fy = 50 + (ny - 50) * k / 5;
         d += `<span class="wm-dot" aria-hidden="true" style="left:${fx}%;top:${fy}%"></span>`;
@@ -1197,7 +1208,7 @@ function renderWorldMap() {
           const cls = n.done ? 'done' : n.active ? 'active' : locked ? 'locked' : '';
           const disabled = locked || n.active || n.done;
           const info = infoFor(n, true), status = statusFor(n);
-          const x = 50 + (n.x - 50) * 0.8, y = 50 + (n.y - 50) * 0.8;
+          const [x, y] = mapSpot(n);
           return `<button type="button" class="wm-node wm-node--${n.kind} wm-node--ring-${n.ring} ${cls}" style="left:${x}%;top:${y}%" data-action="send-node" data-id="${n.id}"
               aria-label="${n.name}: ${statusFor(n, true)}" title="${n.name}: ${info} (${n.travel}s round trip)" ${disabled ? 'disabled' : ''}>
             <span class="wm-island" aria-hidden="true"><span class="ni">${KIND_ICON[n.kind]}</span></span>

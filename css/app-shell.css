@@ -49,6 +49,7 @@ body:not([data-mode="city"]) #app { visibility: hidden; }   /* no flash of the s
 /* held upright, the City and Clash have their own buttons along the bottom: sit above them, on the free left side */
 @media (max-aspect-ratio: 1/1) {
   #mode-nav { top: auto; right: auto; left: max(8px, env(safe-area-inset-left)); bottom: calc(max(8px, env(safe-area-inset-bottom)) + 76px); }
+  .city-busy[data-mode="city"] #mode-nav { display: none; }
   [data-mode="clash"] #mode-nav { display: none; }   /* its own close button leads back; the plan needs the room */
 }
 /* a phone held sideways: the City's resources and the Clash meter live in the top right corner, so step aside */

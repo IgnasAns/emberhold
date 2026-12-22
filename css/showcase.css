@@ -255,7 +255,7 @@ main { width: 100%; height: 100%; }
 .wm-info-stat { display: flex; justify-content: space-between; gap: 10px; padding: 10px 0; border-bottom: 1px solid rgba(228,243,255,.2); }
 .wm-info-stat strong { color: #fff; }
 .wm-legend { display: flex; flex-wrap: wrap; gap: 7px; }
-.wm-legend span { padding: 6px 9px; border-radius: 9px; background: rgba(255,255,255,.12); }
+.wm-legend > span { padding: 6px 9px; border-radius: 9px; background: rgba(255,255,255,.12); }
 .wm-node {
   width: clamp(62px, 7.8vw, 112px); min-height: 58px; padding: 5px; line-height: 1.18;
   color: #163c68; background: rgba(252,253,255,.94); border: 2px solid #b9e7ff;
@@ -322,7 +322,7 @@ main { width: 100%; height: 100%; }
   .panel-screen--home { display: block; padding: 65px 12px 20px; }
   .panel-screen--home > * { margin-bottom: 12px; }
   .raid-scene { min-height: 0; height: 230px; }
-  .fg-scene { inset: 0 0 35%; background-position: 42% center; }
+  .fg-scene { inset: 0 0 18%; background-position: 42% center; }
   .fg-header { width: 86%; }
   .fg-controls { left: 0; right: 0; bottom: 22px; }
   .fg-btn { width: 90px; }

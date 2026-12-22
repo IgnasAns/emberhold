@@ -684,20 +684,53 @@
     const P = G.part;
     return G.merge([P(new T.CylinderGeometry(0.1, 0.12, 1.0, 8), 0x9c6b3e, { y: 0.5 }), P(new T.CylinderGeometry(0.1, 0.1, 0.03, 8), 0xe2b77a, { y: 1.0 })]);
   };
+  /** Triangles gathered one by one, each with its own colour (flat shaded). */
+  function facets() {
+    const pos = [], col = [];
+    return {
+      tri(a, b, c, hex) { const k = G.lin(hex); for (const v of [a, b, c]) { pos.push(v[0], v[1], v[2]); col.push(k[0], k[1], k[2]); } },
+      quad(a, b, c, d, hex) { this.tri(a, b, c, hex); this.tri(a, c, d, hex); },
+      done() {
+        const g = new T.BufferGeometry();
+        g.setAttribute('position', new T.BufferAttribute(new Float32Array(pos), 3)); g.setAttribute('color', new T.BufferAttribute(new Float32Array(col), 3));
+        g.computeVertexNormals(); return g;
+      },
+    };
+  }
+  /** A spruce made of drooping star-shaped tiers; snow lies on some boughs and slides off others. */
   M.pine = function (variant) {
-    const P = G.part, parts = [];
-    const tiers = 4 + (variant % 2);
-    parts.push(P(new T.CylinderGeometry(0.18, 0.26, 0.9, 6), 0x6b5648, { y: 0.45, flat: true }));
+    const P = G.part, f = facets(), tiers = 4 + (variant % 2), greens = [0x2c8a68, 0x389c76, 0x247a5e];
+    let seed = 7 + variant * 31; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
     for (let i = 0; i < tiers; i++) {
-      const k = 1 - i / (tiers + 0.5);
-      const r = 1.5 * k + 0.2, h = 1.2 * k + 0.5, y = 0.8 + i * 0.78 * 0.92;
-      parts.push(P(new T.ConeGeometry(r * 1.1, h * 0.42, 7), i % 2 ? 0x86abc2 : 0x7ba2ba, { y: y + h * 0.21, flat: true }));   // shaded boughs peeking out under the snow
-      parts.push(P(new T.ConeGeometry(r * 0.97, h, 7), i % 2 ? 0xf4f8ff : 0xeaf2fc, { y: y + h * 0.52, flat: true }));            // snow-laden tier
+      const k = 1 - i / (tiers + 0.35), R = 1.62 * k + 0.12, h = 1.15 * k + 0.55, y0 = 0.72 + i * 0.74, n = 9 - i, turn = rnd() * TAU;
+      const at = (m, q, lift) => {                              // m: half-bough step, q: 0 trunk … 1 edge
+        const a = turn + m / (n * 2) * TAU, tip = m % 2 === 0, r = R * q * (tip ? 1 : 1 - 0.27 * q);
+        return [Math.cos(a) * r, y0 + h * Math.pow(1 - q, 1.25) - (tip ? 0.2 : 0.02) * k * q * q + (lift || 0), Math.sin(a) * r];
+      };
+      const snow = Array.from({ length: n }, () => (rnd() < 0.55 ? 0.8 + rnd() * 0.12 : 0.42 + rnd() * 0.12)), edge = m => (m % 2 ? 0.46 : snow[(m / 2) % n]);
+      for (let m = 0; m < n * 2; m++) {
+        const g = greens[(m >> 1) % 2 ? 0 : 1];
+        f.tri(at(m, 0.5), [0, y0 + h, 0], at(m + 1, 0.5), g); f.quad(at(m, 1), at(m, 0.5), at(m + 1, 0.5), at(m + 1, 1), g);
+        f.tri(at(m, 1), at(m + 1, 1), [0, y0 + 0.12, 0], greens[2]);                                               // underside
+        const a = edge(m), b = edge(m + 1), top = i === tiers - 1 ? 0.1 : 0.06;                                         // the snow is a thin slab on top
+        f.quad(at(m, a, top), at(m, 0.3, top), at(m + 1, 0.3, top), at(m + 1, b, top), 0xf6faff); f.tri(at(m, 0.3, top), [0, y0 + h + top, 0], at(m + 1, 0.3, top), 0xffffff);
+        f.quad(at(m, a + 0.03), at(m, a, top), at(m + 1, b, top), at(m + 1, b + 0.03), 0xc9dcf2);
+      }
     }
-    return G.merge(parts);
+    return G.merge([P(new T.CylinderGeometry(0.17, 0.27, 1.0, 7), 0x7a5138, { y: 0.45, flat: true }), f.done()]);
   };
+  /** A chipped boulder with a cap of snow. */
   M.rock = function () {
-    return G.merge([G.part(new T.IcosahedronGeometry(1, 0), 0xdfe6f2, { flat: true, sy: 0.55 })]);
+    const src = new T.IcosahedronGeometry(1, 1), p = src.attributes.position, f = facets(), v = [];
+    for (let i = 0; i < p.count; i++) {
+      const x = p.getX(i), y = p.getY(i), z = p.getZ(i), d = 1 + 0.16 * Math.sin(x * 5.1 + z * 2.3) * Math.cos(y * 4.2 + x) + 0.08 * Math.sin(z * 7 + y * 3);
+      v.push([x * d * 1.05, y * d * 0.72 + 0.12, z * d * 0.92]);
+    }
+    for (let i = 0; i < v.length; i += 3) {
+      const [a, b, c] = [v[i], v[i + 1], v[i + 2]], my = (a[1] + b[1] + c[1]) / 3, side = [0x9fb1ca, 0x8ea2bf, 0xadbdd4][(i / 3) % 3];
+      f.tri(a, b, c, my > 0.42 ? 0xf8fbff : side);
+    }
+    return G.merge([f.done()]);
   };
   M.steak = function () {
     const P = G.part, parts = [];

@@ -120,6 +120,8 @@
   .ehc-divider { margin: 8px 0; }.ehc-flow { bottom: 87px; }
 }
 @media (max-height: 500px) and (min-width: 741px) {
+  .ehc { min-height: 0; } .ehc-top { min-height: 56px; padding-block: 5px; } .ehc-bottom { height: 58px; padding-block: 6px; }
+  .ehc-integrity { width: 178px; padding: 5px 11px; } .ehc-mark { width: 38px; height: 38px; } .ehc-brand strong { font-size: 19px; }
   .ehc-panel { top: 66px; bottom: 65px; padding: 7px 10px; }
   .ehc-panel h2 { font-size: 17px; margin-bottom: 4px; }
   .ehc-sub { display: none; }

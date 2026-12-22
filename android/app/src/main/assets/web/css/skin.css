@@ -58,7 +58,7 @@ body, .ehc { font-family: Fredoka, "Trebuchet MS", system-ui, sans-serif; font-w
 .panel-screen--home .home-view .btn .ic, .upgrade-button .ic, .btn .ic { width: 1.8em; height: 1.8em; margin: -.3em 0; vertical-align: -.5em; }
 
 /* ---------- City: fishing and the map ---------- */
-.fg-hint, .wm-legend span { background: var(--k-plate); border: 2px solid var(--k-ink); color: #fff; font-weight: 600; } .fg-btn .ic { width: 42px; height: 42px; } .fg-cancel { background: linear-gradient(#a9c0df, #7f9cc6); } .fg-reel { background: linear-gradient(#6fe45f, #2cb23d); }
+.fg-hint, .wm-legend > span { background: var(--k-plate); border: 2px solid var(--k-ink); color: #fff; font-weight: 600; } .fg-btn .ic { width: 42px; height: 42px; } .fg-cancel { background: linear-gradient(#a9c0df, #7f9cc6); } .fg-reel { background: linear-gradient(#6fe45f, #2cb23d); }
 .wm-head { background: var(--k-plate); border-bottom: 3px solid var(--k-ink); }
 .wm-node { background: linear-gradient(#fff, #d3e3f6); border: 3px solid var(--k-ink); border-radius: 16px; box-shadow: 0 3px 0 var(--k-lip); color: #24365c; font-weight: 600; } .wm-node .ni .ic { width: 2.6em; height: 2.6em; }
 .wm-node .wm-node-name { font-weight: 700; } .wm-node.done { background: linear-gradient(#e6fbd9, #b4e79c); border-color: var(--k-ink); } .wm-node.active { background: linear-gradient(#fff3bf, #ffce55); border-color: var(--k-ink); } .wm-node.locked { background: linear-gradient(#dfe8f4, #b4c5dc); border-color: #3c4d74; color: #3b4c70; }
@@ -83,3 +83,9 @@ body, .ehc { font-family: Fredoka, "Trebuchet MS", system-ui, sans-serif; font-w
 .ehc-primary { background: linear-gradient(#6fe45f, #2cb23d); color: #fff !important; box-shadow: var(--k-shine), 0 4px 0 var(--k-lip); text-shadow: var(--k-line); font-weight: 700 !important; font-size: 17px; } .ehc-secondary { background: linear-gradient(#7f9fd0, #5576ac); font-weight: 700 !important; }
 .ehc-result { background: rgba(14, 24, 48, .62); backdrop-filter: none; } .ehc-result-card p, .ehc-payout { color: #e0ecfc; } .ehc-payout { font-size: 15px; font-weight: 700; color: #ffe27a; } .ehc-result-lanes span { border: 2px solid var(--k-ink); border-radius: 9px; font-size: 13px; font-weight: 700; color: #fff; text-shadow: 0 1px 0 var(--k-ink); } .ehc-held { background: #38b843; } .ehc-lost { background: #d24a40; }
 .ehc-formation-glyph .ic { width: 27px; height: 27px; vertical-align: top; } .ehc-lane.is-selected .ehc-lane-num { color: #fff; }
+.wm-close, .wm-legend span { font-family: inherit; }
+.wm-node.locked .wm-node-name { opacity: .85; } .wm-node.locked small .ic { width: 1.9em; height: 1.9em; }
+@media (max-aspect-ratio: 4/5) {                       /* upright: a tall map, so the twelve sites do not cover each other */
+  .city-sheet #sheet-toggle { top: max(10px, env(safe-area-inset-top)); bottom: auto; } .city-build #sheet-toggle { display: none; } .heroes-head { padding: 66px 15px 12px; }
+  .wm-field { aspect-ratio: 4/5; } .wm-node { width: 17.5vw; min-height: 0; padding: 3px 2px 4px; border-width: 2px; border-radius: 12px; font-size: 9px; } .wm-node .ni .ic { width: 34px; height: 34px; } .wm-node small .ic { width: 15px; height: 15px; vertical-align: -4px; }
+}
