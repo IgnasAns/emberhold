@@ -1,20 +1,25 @@
 [
   {
     "id": 1000,
-    "description": "First minute on a real phone: start, run to the first fish, saw it, stand still. Memory use is in logcat after each meminfo command.",
+    "description": "First minute on a phone held sideways: start, wait, then six drags that saw a fish and collect the cash wherever the fish froze (searched against the simulation). Look for the fish book count and the cash in the video; memory use is in logcat after each meminfo command.",
     "crawlStage": "crawl",
     "contextDescriptor": { "condition": "app_under_test_shown" },
     "actions": [
       { "eventType": "WAIT", "delayTime": 20000 },
       { "eventType": "ADB_SHELL_COMMAND", "command": "dumpsys meminfo -s com.ianskaitis.lumen" },
-      { "eventType": "ADB_SHELL_COMMAND", "command": "input swipe 800 300 640 460 1900" },
-      { "eventType": "WAIT", "delayTime": 15000 },
-      { "eventType": "ADB_SHELL_COMMAND", "command": "input swipe 640 460 800 300 3500" },
-      { "eventType": "WAIT", "delayTime": 5000 },
-      { "eventType": "ADB_SHELL_COMMAND", "command": "input swipe 640 300 800 460 1500" },
-      { "eventType": "WAIT", "delayTime": 15000 },
+      { "eventType": "ADB_SHELL_COMMAND", "command": "input swipe 700 360 406 417 3424" },
+      { "eventType": "WAIT", "delayTime": 1965 },
+      { "eventType": "ADB_SHELL_COMMAND", "command": "input swipe 700 360 402 395 1988" },
+      { "eventType": "WAIT", "delayTime": 2817 },
+      { "eventType": "ADB_SHELL_COMMAND", "command": "input swipe 700 360 999 386 1944" },
+      { "eventType": "WAIT", "delayTime": 3016 },
+      { "eventType": "ADB_SHELL_COMMAND", "command": "input swipe 700 360 768 652 1486" },
+      { "eventType": "WAIT", "delayTime": 5087 },
+      { "eventType": "ADB_SHELL_COMMAND", "command": "input swipe 700 360 970 230 1365" },
+      { "eventType": "WAIT", "delayTime": 1862 },
+      { "eventType": "ADB_SHELL_COMMAND", "command": "input swipe 700 360 575 87 4024" },
+      { "eventType": "WAIT", "delayTime": 1115 },
       { "eventType": "ADB_SHELL_COMMAND", "command": "dumpsys meminfo -s com.ianskaitis.lumen" },
-      { "eventType": "WAIT", "delayTime": 2000 },
       { "eventType": "TERMINATE_CRAWL" }
     ]
   }

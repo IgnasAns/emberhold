@@ -3,7 +3,7 @@
 @font-face { font-family: Fredoka; font-weight: 700 900; font-display: block; src: url(../assets/fonts/fredoka-700.woff2) format("woff2"); }
 html { background: #e3eaf6; }
 /* boot card: shown until the first frame of the fishery is on screen */
-#boot { position: fixed; top: 0; right: 0; bottom: 0; left: 0; z-index: 200; display: grid; place-items: center; background: #e3eaf6; transition: opacity .45s ease; }
+#boot { position: fixed; top: 0; right: 0; bottom: 0; left: 0; z-index: 200; display: flex; align-items: center; justify-content: center; background: #e3eaf6; transition: opacity .45s ease; }
 #boot.is-done { opacity: 0; pointer-events: none; }
 .boot-card { display: grid; justify-items: center; gap: 6px; transform: rotate(-3deg); }
 .boot-card b {
@@ -14,8 +14,11 @@ html { background: #e3eaf6; }
   font: 700 clamp(20px, min(5.8vh, 8.2vw), 48px)/1 Fredoka, "Arial Black", sans-serif; letter-spacing: .02em; color: #ffe36a;
   text-shadow: 0.090em 0.000em 0 #14203c, 0.081em 0.039em 0 #14203c, 0.056em 0.070em 0 #14203c, 0.020em 0.088em 0 #14203c, -0.020em 0.088em 0 #14203c, -0.056em 0.070em 0 #14203c, -0.081em 0.039em 0 #14203c, -0.090em 0.000em 0 #14203c, -0.081em -0.039em 0 #14203c, -0.056em -0.070em 0 #14203c, -0.020em -0.088em 0 #14203c, 0.020em -0.088em 0 #14203c, 0.056em -0.070em 0 #14203c, 0.081em -0.039em 0 #14203c, 0 .17em 0 #0b1428;
 }
-.boot-card--old { transform: none; text-align: center; }
-.boot-card p { max-width: 310px; margin: 14px 0 0; font: 600 17px/1.4 Fredoka, sans-serif; color: #14203c; }
+/* read by web engines as old as 2017: no grid, gap or clamp() here */
+.boot-card--old { display: block; transform: none; text-align: center; }
+.boot-card--old b, .boot-card--old em { display: block; font-size: 46px; }
+.boot-card--old em { margin-top: 8px; font-size: 27px; }
+.boot-card p { max-width: 310px; margin: 14px auto 0; font: 600 17px/1.4 Fredoka, sans-serif; color: #14203c; }
 .boot-card button { margin-top: 16px; padding: 12px 38px; border: 3px solid #14203c; border-radius: 15px; background: #46c34c; color: #fff; font: 700 19px/1.2 Fredoka, sans-serif; box-shadow: 0 4px 0 #14203c; }
 .boot-bar { display: block; width: clamp(150px, 26vw, 260px); height: 16px; margin-top: 16px; border-radius: 9px; border: 3px solid #14203c; background: #33486f; overflow: hidden; transform: rotate(3deg); }
 .boot-bar u { display: block; width: 40%; height: 100%; border-radius: 6px; background: linear-gradient(#ffe36a, #ffb01c); animation: bootSlide 1.1s ease-in-out infinite; }
