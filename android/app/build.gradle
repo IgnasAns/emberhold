@@ -25,7 +25,7 @@ android {
         applicationId forLumen ? 'com.ianskaitis.lumen' : 'io.emberhold.game'
         minSdk 26
         targetSdk 36
-        versionCode 6
+        versionCode 7
         versionName '1.3.0'
 
         // Reward videos: AdMob's app and ad unit. Without them (and in every debug build) Google's public test ads are used.

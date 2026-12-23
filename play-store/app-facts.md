@@ -8,7 +8,7 @@ Package and bundle ID `com.ianskaitis.lumen`, title "Emberhold: Idle Fishing Tyc
 - POST_NOTIFICATIONS is asked only when the player switches the daily reminder on. Reminders are made on the phone, nothing is sent.
 - Pictures: screenshots/play-1.2.0. Store text: listing.md without the SHOP part.
 
-## 1.3.0 (versionCode 6), shop and videos
+## 1.3.0 (versionCode 7; 6 is the copy on the internal test track), shop and videos
 
 - minSdk 26, targetSdk 36. Permissions on top of 1.2.0: BILLING and AD_ID (with the ad services ones that AdMob brings).
 - Built with Google's test ad ids until the real ones are put in. A build with test ids must not be released.
