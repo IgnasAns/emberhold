@@ -2,6 +2,7 @@
 // Run with: node test/shop.js — what is sold, what pearls and videos give, and that nothing is ever paid out twice.
 const assert = require('node:assert/strict');
 const Sim = require('../js/fishery-sim.js');
+const { makeHuman } = require('../tools/fishery-bot.js');
 const still = { x: 0, z: 0 }, tick = (sim, n = 1) => { for (let i = 0; i < n; i++) sim.update(1 / 30, still); };
 function memory() { const v = new Map(); return { getItem: k => (v.has(k) ? v.get(k) : null), setItem: (k, x) => v.set(k, String(x)), removeItem: k => v.delete(k), v }; }
 
@@ -44,6 +45,27 @@ function memory() { const v = new Map(); return { getItem: k => (v.has(k) ? v.ge
   sim.today = 101; assert.equal(sim.videosLeft('rush'), Sim.HELPS.rush.day);
   assert.equal(sim.videoDone('away'), false, 'nothing to double');
   sim.offlineGain = 500; const cash = S.cash; assert.ok(sim.videoDone('away')); assert.equal(S.cash, cash + 500); assert.equal(sim.videoDone('away'), false);
+}
+{
+  // nothing that costs money changes a chance: perks, outfits, items and help leave the golden fish as rare as before
+  const sim = Sim.create({ seed: 8 }), S = sim.S, chance = sim.derived.goldChance(S);
+  for (const id of Object.keys(Sim.SHOP)) sim.grant(id, id);
+  S.pearls = 1e6; for (const k of Object.keys(Sim.PERKS)) while (sim.buyPerk(k)); for (const k of Object.keys(Sim.OUTFITS)) sim.buyOutfit(k);
+  assert.equal(S.perks.luck, Sim.PERK_MAX); assert.ok(sim.buyHelp('rush')); assert.equal(sim.derived.goldChance(S), chance);
+  // the golden hook makes them pay more instead, by exactly what it says
+  const golden = lv => {
+    const sim = Sim.create({ seed: 22 }), bot = makeHuman(Sim, 22), got = []; if (lv) sim.S.perks.luck = lv;
+    for (let i = 0; i < 30 * 900 && got.length < 4; i++) {
+      if (i % 900 === 0 && !sim.fish.some(f => f.gold)) { sim.S.pearls += Sim.HELPS.lure.cost; sim.buyHelp('lure'); }
+      sim.update(1 / 30, bot(sim, 1 / 30)); got.push(...sim.drainEvents().filter(e => e.type === 'gold'));
+    }
+    assert.ok(got.length >= 4, `golden fish caught: ${got.length}`);
+    const S = sim.S, base = S.stats.gold + 2 * Object.values(S.book).filter(b => b.g).length;
+    return { base, pearls: got.reduce((n, e) => n + e.pearls, 0), first: got[0].pay };
+  };
+  const none = golden(0), three = golden(3), full = golden(10);
+  assert.equal(none.pearls, none.base); assert.equal(three.pearls, Math.floor(three.base * 1.9 + 1e-6)); assert.equal(full.pearls, full.base * 4);
+  assert.ok(Math.abs(full.first / none.first - 4) < 0.01, `pays four times as much: ${full.first} and ${none.first}`);
 }
 {
   // outfits: pearls once, then free to wear; the captain comes only with the pack

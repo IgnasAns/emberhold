@@ -94,7 +94,7 @@
     crew: { name: 'Strong crew', step: 0.2, text: v => `Cutters work ${v}% faster` },
     start: { name: 'Packed sled', step: 1, max: 5, text: v => `New lakes start with winch, slicer and saw ${v} ${v === 1 ? 'level' : 'levels'} up`, whole: true },
     night: { name: 'Night shift', step: 0.25, text: v => `Earn ${v}% more while away` },
-    luck: { name: 'Golden hook', step: 0.3, text: v => `Golden fish ${v}% more often` },
+    luck: { name: 'Golden hook', step: 0.3, text: v => `Golden fish pay ${v}% more cash and pearls` },
     fame: { name: 'Good name', step: 0.25, text: v => `Goals and gifts pay ${v}% more` },
   });
   const PERK_MAX = 10, perkMax = k => PERKS[k].max || PERK_MAX;
@@ -248,7 +248,8 @@
     sliceRate: s => 3.2 * (1 + 0.45 * (s.levels.slicer - 1)),
     sawMult: s => (1 + 0.45 * (s.levels.saw - 1)) * perk(s, 'saw') * twist(s, 'saw'),
     crew: s => perk(s, 'crew') * twist(s, 'crew'),
-    goldChance: s => GOLD_CHANCE * perk(s, 'luck') * twist(s, 'gold'),
+    // Pearls are sold in the shop, so no perk may change a chance: the hook makes golden fish pay more instead.
+    goldChance: s => GOLD_CHANCE * twist(s, 'gold'),
     cutTime: (s, f) => (1 + 0.5 * Math.sqrt(f.weight / 10)) / D.sawMult(s),
     price: s => Math.round(PRICE[Math.min(s.levels.price, PRICE.length - 1)] * lakePrice(s)),
     magnet: s => (s.levels.magnet - 1) * 1.6,
@@ -638,8 +639,11 @@
         }
       }
       if (f.gold) {
-        const pay = Math.round(D.steaks(f) * D.price(S) * saleMult(S) * GOLD_PAY), pearls = e.g ? 1 : 3;
+        const pay = Math.round(D.steaks(f) * D.price(S) * saleMult(S) * GOLD_PAY * perk(S, 'luck')), base = e.g ? 1 : 3;
         e.g = (e.g || 0) + 1; S.stats.gold++;
+        // The hook's share comes in whole pearls: every so many golden pearls add one, never by luck.
+        const all = S.stats.gold + 2 * Object.values(S.book).filter(b => b.g).length, more = perk(S, 'luck') - 1 + 1e-9;
+        const pearls = base + Math.floor(all * more) - Math.floor((all - base) * more);
         S.cash += pay; S.earned += pay; S.pearls += pearls;
         emit('gold', { fish: f, pay, pearls });
       }
