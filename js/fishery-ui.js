@@ -618,7 +618,7 @@
     if (win.ResizeObserver) { observer = new win.ResizeObserver(resize); observer.observe(ui); } else win.addEventListener('resize', resize);
 
     function save() { try { sim.save(); } catch (_) { /* ignore */ } }
-    let hiddenAt = 0, leftAt = 0;
+    let hiddenAt = 0; sim.leftAt = 0;
     function onVisibility() {
       if (doc.hidden) { hiddenAt = Date.now(); endJoy(); keys.clear(); save(); audio.suspend(); }
       else if (active) {
@@ -657,8 +657,8 @@
       sim, view, audio, ui,
       show() {
         ui.hidden = false; active = true; last = 0; refreshPaused();
-        if (leftAt) {                                   // back from the City / Clash: the line kept serving (at the offline rate)
-          const away = (Date.now() - leftAt) / 1000; leftAt = 0;
+        if (sim.leftAt) {                                   // back from the City / Clash: the line kept serving (at the offline rate)
+          const away = (Date.now() - sim.leftAt) / 1000; sim.leftAt = 0;
           if (away > 30) sim.applyOffline(away);
         }
         audio.resume();
@@ -666,7 +666,7 @@
         if (!raf) raf = win.requestAnimationFrame(frame);
       },
       hide() {
-        if (active) leftAt = Date.now();
+        if (active) sim.leftAt = Date.now();
         active = false; ui.hidden = true; if (raf) win.cancelAnimationFrame(raf); raf = 0;
         endJoy(); keys.clear(); audio.suspend(); save();
       },

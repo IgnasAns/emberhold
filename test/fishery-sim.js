@@ -411,6 +411,7 @@ function run(seconds, seed, opts = {}) {
   assert.equal(S.wins, 5); assert.equal(S.pearls, 9); assert.ok(S.cash >= cash + 750);
   assert.equal(sim.videosLeft('spoils'), 5); assert.ok(sim.videoDone('spoils')); assert.equal(S.pearls, 14); assert.equal(sim.videosLeft('spoils'), 0, 'one battle is doubled once');
   assert.equal(sim.videoDone('spoils'), false);
+  sim.leftAt = 1e12; sim.battleWon(); assert.equal(JSON.parse(storage.getItem(Sim.SAVE_KEY)).savedAt, 1e12, 'a win in the battle does not eat the lake\'s money for the time away'); S.wins = 5; sim.save(); sim.leftAt = 0;
   const again = Sim.create({ seed: 31, storage }); assert.equal(again.S.wins, 5); assert.equal(again.S.town, Sim.TOWN_QUESTS);
   storage.setItem(Sim.SAVE_KEY, JSON.stringify({ pets: { husky: 1, dragon: 1 }, pet: 'dragon', town: 1e9, wins: -4 }));
   const bad = Sim.create({ seed: 31, storage }).S; assert.deepEqual(bad.pets, { husky: 1 }); assert.equal(bad.pet, ''); assert.equal(bad.town, Sim.TOWN_QUESTS); assert.equal(bad.wins, 0);

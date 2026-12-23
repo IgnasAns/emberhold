@@ -1174,7 +1174,7 @@
     // ---- save / offline -------------------------------------------------------------
     function save() {
       if (!storage || sim.erased) return;                       // never resurrect a reset game
-      S.savedAt = Date.now();
+      S.savedAt = sim.leftAt || Date.now();                     // in the City or the battle the lake is still waiting to be paid for the time away
       // what is waiting on the serving plates and cash pads survives a reload too
       S.carry = sim.lines.map(L => ({ pile: L.pile.count + L.pile.flights.length, cash: L.cash.amount + L.cash.flights.reduce((n, fl) => n + fl.amount, 0) }));
       S.lake = sim.moving ? [] : sim.fish.map(packFish);
