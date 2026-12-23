@@ -2,7 +2,7 @@
 //   node tools/render-icons.mjs [menu] [city] [shop] [0 1 2 3 4 5] [app]      (nothing: everything but app)
 // Writes assets/icons/fish-<lake>.webp (top row the seven fish, bottom row the golden ones),
 // assets/icons/menu.webp, assets/icons/city.webp and css/icons.css with one class per menu icon.
-// "app" writes the launcher icons of the Android app and play-store/icon-512.png (see tools/app-icon.js).
+// "app" writes the launcher icons of the Android and iPhone apps and play-store/icon-512.png (see tools/app-icon.js).
 import { spawn } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -35,6 +35,7 @@ try {
   for (const job of jobs) {
     if (job === 'app') {
       await png('play-store/icon-512.png', 512, 1);
+      save('../../ios/Emberhold/Assets.xcassets/AppIcon.appiconset/icon.png', await run(`(() => { const c = Studio.canvas(1024, 1024), g = c.getContext('2d', { alpha: false }); g.drawImage(Studio.appIcon(1024, 1), 0, 0); return c.toDataURL('image/png'); })()`));   // the App Store takes no transparency
       for (const [dpi, k] of [['mdpi', 1], ['hdpi', 1.5], ['xhdpi', 2], ['xxhdpi', 3], ['xxxhdpi', 4]]) {
         await png(`android/app/src/main/res/mipmap-${dpi}/ic_launcher.png`, 48 * k, 1);
         await png(`android/app/src/main/res/mipmap-${dpi}/ic_launcher_foreground.png`, 108 * k, 0.66);

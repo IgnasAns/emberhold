@@ -88,17 +88,24 @@ node test/clashgame.js       # Clash rules
 node tools/fishery-qa.mjs [minutes]   # real page in headless Chrome: fast-forward play, leak/error check
 node tools/fishery-economy.js [min]   # prints when a scripted player buys each pad (balance tool)
 node tools/shot.mjs index.html out.png --w=1280 --h=720   # screenshot helper (also --drag, --touch)
-node tools/store-shots.mjs            # regenerates the 5 Play Store screenshots from the real game
+node tools/store-shots.mjs            # the store pictures, staged in the real game
 node tools/android-qa.mjs --serial=emulator-5554 --install --swipe="300 560 420 440 1800"   # on-device WebView check (debug build)
 node tools/serve.mjs                  # tiny static server;  tools/fishery-dev.html is a HUD-less dev harness
 node tools/sync-android.mjs           # mirror the web game into the Android assets
 node tools/world-audit.mjs            # City scene audit
 ```
 
-## 📱 Android / Google Play
+## 📱 Phones
 
-The `android/` folder is a dependency-free WebView wrapper (`io.emberhold.game`, offline, zero
-permissions, landscape). Gradle copies the web files into the WebView assets before packaging:
-`cd android && .\gradlew.bat bundleRelease` (SDK 36 + JDK 17). See `play-store/PUBLISHING.md`.
+Both apps are thin shells around the same page. They give it one object, `EmberholdNative`, for paid
+items, reward videos, the daily reminder and the rating card; `js/store.js` is the other end.
+
+- `android/`: `Store.java` (Play Billing), `Videos.java` (AdMob), `Reminder.java`, `Analytics.java`.
+  Gradle copies the web files in first: `cd android && .\gradlew.bat bundleRelease` (SDK 36, JDK 17).
+  Ad ids go into `android/app/ads.properties` (`app=`, `video=`); without it Google's test ads are used.
+- `ios/`: `Store.swift` (StoreKit 2), `Videos.swift`, `Reminder.swift`. It packs the same web folder the
+  Android app ships. `.github/workflows/iphone.yml` starts it in the simulator, `codemagic.yaml` makes
+  the App Store build.
+- `play-store/products.cjs` lists the shop's items with their price in every country.
 
 `legacy/` keeps the original tap-to-catch dock prototype for reference; it is not loaded.

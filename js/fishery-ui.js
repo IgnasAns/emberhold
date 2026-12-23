@@ -120,7 +120,8 @@
           else if (e.type === 'gold') { newFish = true; toast(`Golden ${e.fish.name}! +$${fmtCash(e.pay)} and ${pearls(e.pearls)}`, 'good', catchPic(e.fish)); audio.play('fanfare'); }
           else if (e.type === 'goldSeen') toast('A golden fish froze into the ice!', 'good', catchPic(e.fish));
           else if (e.type === 'taskDone') { toast(e.all ? `All of today's tasks done! +${pearls(e.pearls)}` : `Task done: ${e.text}. +${pearls(e.pearls)}`, 'good', ic('today')); audio.play('fanfare'); }
-          else if (e.type === 'derby') { toast(`Derby: step ${e.step} of ${e.of}! +${pearls(e.pearls)}`, 'good', ic('shop-derby')); audio.play('fanfare'); }
+          if (((e.type === 'taskDone' && e.all) || (e.type === 'star' && e.stars === 3)) && sim.S.gift.n >= 2 && !settings.rated) { settings.rated = 1; saveSettings(); win.setTimeout(() => store.review(), 3200); }
+          if (e.type === 'derby') { toast(`Derby: step ${e.step} of ${e.of}! +${pearls(e.pearls)}`, 'good', ic('shop-derby')); audio.play('fanfare'); }
           else if (e.type === 'boostOver') toast('Double steaks are over', '', ic('shop-rush'));
           if (e.type === 'prestige') { paused = true; els.fallback.hidden = true; win.setTimeout(() => win.location.reload(), 2400); return; }
           if (e.type === 'take' && ++pendingSupply >= 12) { pendingSupply -= 12; if (options.onSupply) options.onSupply({ food: 6 }); } },
@@ -571,7 +572,7 @@
       if (doc.hidden) { hiddenAt = Date.now(); save(); audio.suspend(); }
       else if (active) {
         audio.resume();
-        if (hiddenAt) { const away = (Date.now() - hiddenAt) / 1000; hiddenAt = 0; if (away > 30 && !store.busy()) { sim.applyOffline(away); } }
+        if (hiddenAt) { const away = (Date.now() - hiddenAt) / 1000; hiddenAt = 0; if (away > 30 && !store.covered()) { sim.applyOffline(away); } }
         giveGift();
         last = 0;
       }

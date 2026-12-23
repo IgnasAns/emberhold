@@ -1,0 +1,36 @@
+# Builds the iPhone app and starts it in Apple's simulator. No signing here: the App Store build runs on Codemagic (codemagic.yaml).
+name: iPhone
+on:
+  push:
+    paths: ['ios/**', '.github/workflows/iphone.yml']
+jobs:
+  launch:
+    runs-on: macos-26
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build for the simulator
+        run: |
+          xcodebuild -version
+          xcodebuild -project ios/Emberhold.xcodeproj -scheme Emberhold -configuration Debug -sdk iphonesimulator \
+            -destination 'generic/platform=iOS Simulator' -derivedDataPath build CODE_SIGNING_ALLOWED=NO build > build.log 2>&1 \
+            || { grep -E "error:" build.log | sort -u | head -40; tail -40 build.log; exit 1; }
+          grep -E "warning:.*Emberhold/|Emberhold/.*warning:" build.log | sort -u | head -20 || true
+      - name: Start it
+        run: |
+          APP=$(ls -d build/Build/Products/Debug-iphonesimulator/*.app | head -1)
+          PHONE=$(xcrun simctl list devices available | grep -oE "iPhone [0-9]+ Pro Max \([0-9A-F-]+\)" | tail -1 | grep -oE "[0-9A-F-]{36}")
+          xcrun simctl boot "$PHONE" && xcrun simctl bootstatus "$PHONE" -b
+          xcrun simctl install "$PHONE" "$APP"
+          xcrun simctl launch "$PHONE" com.ianskaitis.lumen
+          sleep 40
+          xcrun simctl io "$PHONE" screenshot start.png
+          xcrun simctl spawn "$PHONE" launchctl list | grep -q "UIKitApplication:com.ianskaitis.lumen" \
+            || { xcrun simctl spawn "$PHONE" log show --last 2m --style compact --predicate 'process == "Emberhold"' | tail -80; exit 1; }
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: pictures
+          path: |
+            *.png
+            build.log

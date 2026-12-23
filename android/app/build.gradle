@@ -8,6 +8,9 @@ if (keystorePropsFile.exists()) {
     keystorePropsFile.withInputStream { keystoreProps.load(it) }
 }
 
+def adIds = new Properties()
+if (file('ads.properties').exists()) file('ads.properties').withInputStream { adIds.load(it) }
+
 android {
     namespace 'io.emberhold.game'
     compileSdk 36
@@ -22,8 +25,12 @@ android {
         applicationId forLumen ? 'com.ianskaitis.lumen' : 'io.emberhold.game'
         minSdk 26
         targetSdk 36
-        versionCode 5
-        versionName '1.2.0'
+        versionCode 6
+        versionName '1.3.0'
+
+        // Reward videos: AdMob's app and ad unit. Without them (and in every debug build) Google's public test ads are used.
+        resValue 'string', 'ad_app', adIds['app'] ?: 'ca-app-pub-3940256099942544~3347511713'
+        resValue 'string', 'ad_video', adIds['video'] ?: 'ca-app-pub-3940256099942544/5224354917'
     }
 
     signingConfigs {
@@ -47,6 +54,9 @@ android {
             minifyEnabled false
             shrinkResources false
         }
+        debug {
+            resValue 'string', 'ad_video', 'ca-app-pub-3940256099942544/5224354917'
+        }
     }
 
     compileOptions {
@@ -58,6 +68,10 @@ android {
 dependencies {
     implementation platform('com.google.firebase:firebase-bom:33.7.0')
     implementation 'com.google.firebase:firebase-analytics'
+    implementation 'com.android.billingclient:billing:8.3.0'
+    implementation 'com.google.android.gms:play-services-ads:25.4.0'
+    implementation 'com.google.android.ump:user-messaging-platform:4.0.0'
+    implementation 'com.google.android.play:review:2.0.2'
     // Play flagged androidx.activity 1.0.0 / fragment 1.1.0 pulled in transitively by Play services.
     implementation 'androidx.activity:activity:1.9.3'
     implementation 'androidx.fragment:fragment:1.8.5'

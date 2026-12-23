@@ -11,7 +11,7 @@
   const phone = () => globalThis.EmberholdNative;
   const can = name => { const p = phone(); return !!(p && p[name]); };
   const call = (name, ...args) => { try { return can(name) ? phone()[name](...args) : undefined; } catch (_) { return undefined; } };
-  let items = {}, sim = null, tell = () => {}, busy = '', videoFor = '', back = 0, early = [];
+  let items = {}, sim = null, tell = () => {}, busy = '', busyAt = 0, videoFor = '', back = 0, early = [];
 
   const novideo = () => !!(sim && sim.S.own.novideo);
   const api = {
@@ -27,6 +27,8 @@
       return Math.floor((Sim.SHOP[id].pearls / b.micros) / (Sim.SHOP.pearls_small.pearls / a.micros) * 100 - 100);
     },
     busy: () => busy,
+    /** The player was in a video or in the payment sheet, not away from the game. */
+    covered: () => !!busy || Date.now() - busyAt < 4000,
     buy(id) { if (busy || !items[id]) return; busy = id; call('buy', id); },
     restore() { if (busy) return; busy = 'restore'; back = 0; call('restore'); },
     /** Can this reward be had for a video right now? */
@@ -48,10 +50,10 @@
         const fresh = sim.grant(data.id, data.token);        // saved together with the receipt, so it is never paid out twice
         call('storeDone', data.token);
         if (busy === 'restore') { if (fresh) back++; return; }
-        if (busy === data.id) busy = '';
+        if (busy === data.id) { busy = ''; busyAt = Date.now(); }
         if (fresh) tell('paid', { id: data.id });
-      } else if (kind === 'end') { const was = busy; busy = ''; tell('end', { id: was, why: data.why, back }); }
-      else if (kind === 'video' && videoFor) { const was = videoFor; busy = videoFor = ''; tell('reward', { kind: was, ok: data === 'done' && sim.videoDone(was), why: data }); }
+      } else if (kind === 'end') { const was = busy; busy = ''; busyAt = Date.now(); tell('end', { id: was, why: data.why, back }); }
+      else if (kind === 'video' && videoFor) { const was = videoFor; busy = videoFor = ''; busyAt = Date.now(); tell('reward', { kind: was, ok: data === 'done' && sim.videoDone(was), why: data }); }
     },
   };
   globalThis.EmberholdStore = api;

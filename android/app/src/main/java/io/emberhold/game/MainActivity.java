@@ -22,23 +22,30 @@ import java.io.IOException;
 import java.io.InputStream;
 
 /**
- * Emberhold: fully offline WebView shell.
+ * Emberhold: WebView shell around the web game.
  *
  * The game (HTML/CSS/JS in assets/web) is served from a virtual https origin
  * (https://emberhold.app) via shouldInterceptRequest, so localStorage works
  * reliably and keeps a persistent per-origin save. The game itself needs no
- * network; the only traffic is Firebase play statistics, and only after the
- * player says yes (Analytics.java, js/analytics.js).
+ * network. Traffic comes from the shop (Store.java), from reward videos once the
+ * player taps for one (Videos.java) and from play statistics once the player
+ * says yes (Analytics.java).
  */
 public class MainActivity extends Activity {
 
     private static final String HOST = "emberhold.app";
     private WebView web;
+    private Store store;
+    private Videos videos;
+    private boolean away;
+    private final java.util.ArrayDeque<String> later = new java.util.ArrayDeque<>();   // answers that came while a video or the payment sheet covered the page
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         Analytics.start(this);
+        store = new Store(this);
+        videos = new Videos(this);
 
         final FrameLayout root = new FrameLayout(this);
         web = new WebView(this);
@@ -112,11 +119,32 @@ public class MainActivity extends Activity {
         enterImmersive();
     }
 
-    /** The page's door to play statistics (js/analytics.js) and the daily reminder. */
+    /** An answer for js/store.js; data is a JSONObject, a JSONArray or a plain word. */
+    void say(String kind, Object data) {
+        String value = data instanceof String ? org.json.JSONObject.quote((String) data) : data.toString();
+        String call = "window.EmberholdStore&&EmberholdStore.on('" + kind + "'," + value + ")";
+        runOnUiThread(() -> { if (away) later.add(call); else if (web != null) web.evaluateJavascript(call, null); });
+    }
+
+    /** Google Play's own rating card; Google decides whether it appears. */
+    private void askForRating() {
+        com.google.android.play.core.review.ReviewManager m = com.google.android.play.core.review.ReviewManagerFactory.create(this);
+        m.requestReviewFlow().addOnCompleteListener(t -> { if (t.isSuccessful() && !isFinishing()) m.launchReviewFlow(this, t.getResult()); });
+    }
+
+    /** The page's door to play statistics (js/analytics.js), the shop and videos (js/store.js) and the daily reminder. */
     final class NativeBridge {
         @JavascriptInterface public String analyticsState() { return Analytics.state(); }
         @JavascriptInterface public void setAnalytics(boolean yes) { Analytics.setConsent(yes); }
         @JavascriptInterface public void logEvent(String name, String params) { Analytics.event(name, params); }
+        @JavascriptInterface public void storeStart() { runOnUiThread(() -> { store.start(); videos.start(); }); }
+        @JavascriptInterface public void buy(String id) { runOnUiThread(() -> store.buy(id)); }
+        @JavascriptInterface public void storeDone(String token) { runOnUiThread(() -> store.done(token)); }
+        @JavascriptInterface public void restore() { runOnUiThread(() -> store.restore()); }
+        @JavascriptInterface public void video() { runOnUiThread(() -> videos.show()); }
+        @JavascriptInterface public boolean adChoices() { return videos.choices(); }
+        @JavascriptInterface public void openAdChoices() { runOnUiThread(() -> videos.openChoices()); }
+        @JavascriptInterface public void review() { runOnUiThread(MainActivity.this::askForRating); }
         @JavascriptInterface public boolean reminder() { return Reminder.isOn(MainActivity.this); }
         @JavascriptInterface public void setReminder(boolean on) { Reminder.set(MainActivity.this, on); }
 
@@ -189,19 +217,27 @@ public class MainActivity extends Activity {
     protected void onResume() {
         super.onResume();
         Reminder.cancel(this);
-        if (web != null) web.onResume();
+        away = false;
+        if (web != null) {
+            web.onResume();
+            while (!later.isEmpty()) web.evaluateJavascript(later.poll(), null);
+        }
+        store.resume();
     }
 
     @Override
     protected void onPause() {
         Reminder.plan(this);
+        away = true;
         if (web != null) web.onPause();
         super.onPause();
     }
 
     @Override
     protected void onDestroy() {
+        store.stop();
         if (web != null) web.destroy();
+        web = null;
         super.onDestroy();
     }
 }

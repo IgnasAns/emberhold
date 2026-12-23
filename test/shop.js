@@ -90,8 +90,8 @@ function memory() { const v = new Map(); return { getItem: k => (v.has(k) ? v.ge
   store.buy('pearls_small'); assert.equal(bought.length, 0, 'no price, no sale');
   store.on('items', [{ id: 'pearls_small', price: '€0.99', micros: 990000 }, { id: 'pearls_medium', price: '€4.99', micros: 4990000 }, { id: 'odd', price: '1', micros: 1 }]);
   assert.equal(store.price('pearls_medium'), '€4.99'); assert.equal(store.price('odd'), ''); assert.equal(store.more('pearls_medium'), 32); assert.equal(store.more('pearls_small'), 0);
-  store.buy('pearls_small'); store.buy('pearls_medium'); assert.deepEqual(bought, ['pearls_small'], 'one purchase at a time');
-  store.on('end', { id: 'pearls_small', why: 'cancel' }); assert.equal(store.busy(), '');
+  assert.equal(store.covered(), false); store.buy('pearls_small'); assert.ok(store.covered()); store.buy('pearls_medium'); assert.deepEqual(bought, ['pearls_small'], 'one purchase at a time');
+  store.on('end', { id: 'pearls_small', why: 'cancel' }); assert.equal(store.busy(), ''); assert.ok(store.covered(), 'coming back from the payment sheet is not a return from being away');
   store.watch('rush'); store.on('video', 'closed'); assert.equal(sim.S.boost, 0, 'a closed video gives nothing'); store.watch('rush'); store.on('video', 'done'); assert.equal(sim.S.boost, 300);
   store.on('video', 'done'); assert.equal(sim.S.boost, 300, 'a stray answer gives nothing');
   sim.grant('skip_videos', 'z'); globalThis.EmberholdNative.video = () => assert.fail('no video for this player'); store.watch('rush'); assert.equal(sim.S.boost, 600); assert.equal(sim.videosLeft('rush'), 3);
