@@ -7,7 +7,8 @@
      node play-store/appstore.mjs countries   every country except mainland China
      node play-store/appstore.mjs profile     the signing profile for this PC, saved next to the other keys
      node play-store/appstore.mjs build       puts the newest uploaded build into the version
-   Nothing is changed without --go at the end. Sending it to Apple for review is done by hand on the website. */
+     node play-store/appstore.mjs draft       puts the version into a draft for the review, where the shop items join it on the website
+   Nothing is changed without --go at the end. The shop items go into the draft by hand on the website, and so does sending it for review. */
 import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
@@ -34,7 +35,7 @@ async function call(method, url, data, included) {
     await new Promise(go => setTimeout(go, 2000 * (n + 1)));
   }
   const text = await r.text();
-  if (!r.ok) throw Object.assign(new Error(`${method} ${url}: ${r.status} ${text.slice(0, 700)}`), { status: r.status });
+  if (!r.ok) throw Object.assign(new Error(`${method} ${url}: ${r.status} ${text.slice(0, 2500)}`), { status: r.status });
   return text ? JSON.parse(text) : {};
 }
 const maybe = p => p.catch(e => { if (e.status === 404) return { data: null }; throw e; });
@@ -62,6 +63,15 @@ function texts() {
   };
   const description = md.split('Full description:\n\n')[1].split('\n\nWhat is new in')[0].replace('SHOP: ', '');
   return { name: one('Name', 30), subtitle: one('Subtitle', 30), keywords: one('Keywords', 100), promotionalText: one('Promotional text', 170), description };
+}
+// Apple keeps an empty price list for a new app, so it is the price itself that has to be there.
+async function free(app) {
+  const plan = (await maybe(call('GET', `/v1/apps/${app.id}/appPriceSchedule`))).data;
+  if (plan && (await maybe(call('GET', `/v1/appPriceSchedules/${plan.id}/manualPrices?limit=5`))).data?.length) return;
+  const point = (await call('GET', `/v1/apps/${app.id}/appPricePoints?filter[territory]=USA&limit=10`)).data.find(p => Number(p.attributes.customerPrice) === 0);
+  await make('appPriceSchedules', undefined, { app: to('apps', app.id), baseTerritory: to('territories', 'USA'), manualPrices: many('appPrices', ['${free}']) },
+    [{ type: 'appPrices', id: '${free}', attributes: { startDate: null }, relationships: { appPricePoint: to('appPricePoints', point.id) } }]);
+  say('price: free');
 }
 async function localized(from, type, rel, owner, attributes) {
   const have = (await call('GET', from)).data.find(x => x.attributes.locale === 'en-US');
@@ -102,10 +112,10 @@ const jobs = {
     await localized(`/v1/appStoreVersions/${version.id}/appStoreVersionLocalizations`, 'appStoreVersionLocalizations', 'appStoreVersion', to('appStoreVersions', version.id),
       { description: t.description, keywords: t.keywords, promotionalText: t.promotionalText, supportUrl: POLICY });
     say(`texts: ${t.name} / ${t.subtitle}, description ${t.description.length} characters`);
-    await change('appStoreVersions', version.id, { versionString: VERSION, copyright: '2026 Ignas Anskaitis', releaseType: 'MANUAL' });
+    await change('appStoreVersions', version.id, { versionString: VERSION, copyright: '2026 Ignas Anskaitis', releaseType: 'AFTER_APPROVAL' });
     const cat = id => to('appCategories', id);
     await change('appInfos', info.id, undefined, { primaryCategory: cat('GAMES'), primarySubcategoryOne: cat('GAMES_SIMULATION'), primarySubcategoryTwo: cat('GAMES_CASUAL') });
-    say(`version ${VERSION}, released by hand, games: simulation and casual`);
+    say(`version ${VERSION}, released once Apple approves it, games: simulation and casual`);
 
     // Fantasy fighting is in the battle mode; everything else on the list is not in the game.
     const age = (await call('GET', `/v1/appInfos/${info.id}/ageRatingDeclaration`)).data, want = { violenceCartoonOrFantasy: 'INFREQUENT_OR_MILD', advertising: true };
@@ -116,12 +126,7 @@ const jobs = {
     say('age rating, left open:', known.filter(k => !(k in want)).join(', ') || 'nothing');
     await change('apps', app.id, { contentRightsDeclaration: 'USES_THIRD_PARTY_CONTENT' });      // the ads
 
-    if (!(await maybe(call('GET', `/v1/apps/${app.id}/appPriceSchedule`))).data) {
-      const free = (await call('GET', `/v1/apps/${app.id}/appPricePoints?filter[territory]=USA&limit=10`)).data.find(p => Number(p.attributes.customerPrice) === 0);
-      await make('appPriceSchedules', undefined, { app: to('apps', app.id), baseTerritory: to('territories', 'USA'), manualPrices: many('appPrices', ['${free}']) },
-        [{ type: 'appPrices', id: '${free}', attributes: { startDate: null }, relationships: { appPricePoint: to('appPricePoints', free.id) } }]);
-      say('price: free');
-    }
+    await free(app);
     const review = (await maybe(call('GET', `/v1/appStoreVersions/${version.id}/appStoreReviewDetail`))).data, a = { contactFirstName: 'Ignas', contactLastName: 'Anskaitis', contactEmail: 'ianskaitis@gmail.com', demoAccountRequired: false, notes: NOTE };
     if (!review?.attributes.contactPhone) a.contactPhone = process.env.REVIEW_PHONE || await phone(app.id);
     if (review) await change('appStoreReviewDetails', review.id, a); else await make('appStoreReviewDetails', a, { appStoreVersion: to('appStoreVersions', version.id) });
@@ -198,6 +203,17 @@ const jobs = {
       || await make('profiles', { name, profileType: 'IOS_APP_STORE' }, { bundleId: to('bundleIds', bundle.id), certificates: many('certificates', [cert.id]) });
     if (GO) fs.writeFileSync(path.join(KEYS, 'emberhold-appstore.mobileprovision'), Buffer.from(p.attributes.profileContent, 'base64'));
     say(`profile ${name}`);
+  },
+
+  async draft() {
+    const { app, version } = await game();
+    open(version);
+    await free(app);
+    const drafts = (await call('GET', `/v1/reviewSubmissions?filter[app]=${app.id}&filter[platform]=IOS&filter[state]=READY_FOR_REVIEW`)).data;
+    const draft = drafts[0] || await make('reviewSubmissions', { platform: 'IOS' }, { app: to('apps', app.id) }), items = drafts[0] ? (await call('GET', `/v1/reviewSubmissions/${draft.id}/items`)).data : [];
+    if (!items.length) await make('reviewSubmissionItems', undefined, { reviewSubmission: to('reviewSubmissions', draft.id), appStoreVersion: to('appStoreVersions', version.id) });
+    await change('appStoreVersions', version.id, { releaseType: 'AFTER_APPROVAL' });
+    say(`draft ${draft.id} with version ${VERSION}, goes public once Apple approves it`);
   },
 
   async build() {
