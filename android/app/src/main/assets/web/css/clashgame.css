@@ -139,3 +139,10 @@
 @media (prefers-reduced-motion: reduce) {
   .ehc *, .ehc *::before, .ehc *::after { transition-duration: .01ms !important; animation-duration: .01ms !important; }
 }
+/* the odds of a lane, the army from the City, and the pay of a won battle */
+.ehc-odds { margin-left: auto; padding: 3px 7px 4px; border-radius: 8px; font-size: 11px; font-weight: 800; color: #14203c; background: #ffd76a; text-transform: capitalize; }
+.ehc-odds.is-strong { background: #8df0a5; } .ehc-odds.is-weak { background: #ff9d8c; }
+.ehc-army { margin: 0 0 8px; color: #ffe08a; font-size: 12px; font-weight: 700; }
+.ehc-payout b { display: block; margin-bottom: 5px; font-size: 19px; color: #ffe36a; } .ehc-payout span .ic { width: 24px; height: 24px; vertical-align: middle; margin: 0 2px 0 8px; }
+.ehc-result-card button { margin: 0 5px; } .ehc-double .ic, .ehc-result-card [data-action="city"] .ic { width: 28px; height: 28px; margin: -6px 6px -6px -4px; vertical-align: middle; }
+.ehc-double:disabled { opacity: .85; }

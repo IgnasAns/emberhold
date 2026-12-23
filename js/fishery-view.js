@@ -209,6 +209,39 @@
     const stackGroup = new T.Group(); stackGroup.add(stackMesh); playerMesh.add(stackGroup);
     stackGroup.position.set(-0.52, 0.0, -0.2);
     const pv = { x: sim.player.x, z: sim.player.z, y: 0, rot: 0, walk: 0, lean: 0, shown: -1, sway: [0, 0], bobT: 0, sawT: 0 };
+    // the pet walks in the angler's footsteps, so it never cuts through a machine
+    const pet = { kind: '', m: null, trail: [], walk: 0, rot: 0, y: 0, x: 0, z: 0, hop: 0 };
+    function syncPet(dt) {
+      const p = sim.player, want = sim.S.pet || '';
+      if (want !== pet.kind) {
+        if (pet.m) { scene.remove(pet.m); pet.m.traverse(o => { if (o.geometry) o.geometry.dispose(); }); }
+        pet.kind = want; pet.m = null; pet.trail.length = 0;
+        if (want) { pet.m = G.models.pet(want, mats); pet.m.scale.setScalar(1.15); scene.add(pet.m); pet.x = p.x - Math.cos(p.heading) * 1.2; pet.z = p.z - Math.sin(p.heading) * 1.2; pet.rot = pv.rot; pet.hop = 1; }
+      }
+      if (!pet.m) return;
+      const T0 = pet.trail, last = T0[T0.length - 1];
+      if (last && Math.hypot(p.x - last.x, p.z - last.z) > 3) { T0.length = 0; pet.x = p.x; pet.z = p.z; }        // the angler was put somewhere else
+      if (!last || Math.hypot(p.x - last.x, p.z - last.z) > 0.18) T0.push({ x: p.x, z: p.z });
+      const near = Math.hypot(p.x - pet.x, p.z - pet.z);
+      let step = near > 1.75 ? Math.min(near - 1.7, Math.max(p.speed, 2.4) * 1.08 * dt) : 0, moved = 0;
+      while (step > 1e-4 && T0.length) {
+        const to = T0[0], d = Math.hypot(to.x - pet.x, to.z - pet.z);
+        if (d <= step) { pet.x = to.x; pet.z = to.z; step -= d; moved += d; T0.shift(); if (d > 0.01) continue; }
+        else { pet.rot += angDiff(pet.rot, Math.atan2(to.x - pet.x, to.z - pet.z)) * (1 - Math.exp(-dt * 9)); pet.x += (to.x - pet.x) / d * step; pet.z += (to.z - pet.z) / d * step; moved += step; step = 0; }
+      }
+      const go = dt > 0 ? Math.min(1, moved / dt / 2.2) : 0;
+      if (dt > 0) pet.go = (pet.go || 0) + (go - (pet.go || 0)) * (1 - Math.exp(-dt * 10));
+      if (!go && near < 2.5) pet.rot += angDiff(pet.rot, Math.atan2(p.x - pet.x, p.z - pet.z)) * (1 - Math.exp(-dt * 3));      // looks up at you
+      pet.walk += dt * (1.6 + pet.go * 10);
+      pet.hop = Math.max(0, pet.hop - dt * 1.4);
+      const w = pet.walk, k = pet.go, body = pet.m.getObjectByName('petBody'), a = pet.m.getObjectByName('petLegA'), b = pet.m.getObjectByName('petLegB');
+      pet.y += (groundHeight(pet.x, pet.z) - pet.y) * (1 - Math.exp(-dt * 14));
+      pet.m.position.set(pet.x, pet.y + Math.abs(Math.sin(w)) * 0.07 * k + Math.abs(Math.sin(pet.hop * Math.PI * 2)) * 0.35, pet.z);
+      pet.m.rotation.y = pet.rot;
+      if (a) { a.rotation.x = Math.sin(w) * 0.65 * k; b.rotation.x = -a.rotation.x; body.rotation.x = Math.sin(w * 2) * 0.035 * k; body.rotation.z = Math.sin(w * 0.9) * 0.02; }
+      else if (pet.kind === 'penguin') { body.rotation.z = Math.sin(w) * (0.03 + 0.17 * k); body.rotation.y = Math.sin(w) * 0.1 * k; }
+      else { body.rotation.x = Math.sin(w) * (0.015 + 0.09 * k); body.rotation.z = Math.sin(w * 0.5) * 0.02; }
+    }
     const helperViews = new Map();
     const helperPal = { parka: 0xf08a2a, hood: 0xff9f40, pack: 0x4aa3d8, roll: 0xf0e8d0 };
     function helperView(h) {
@@ -285,7 +318,7 @@
     scene.add(fly.steaks); scene.add(fly.bills);
     const flights = [];            // {kind, from:[x,y,z], to:fn|[..], t, dur, arc, spin}
     const dm = new T.Object3D();
-    const stackSpring = { side: 0, back: 0, vs: 0, vb: 0 };
+    const stackSpring = { side: { at: 0, v: 0 }, back: { at: 0, v: 0 } };
 
     // pads ----------------------------------------------------------------------------------------------
     const padViews = new Map();
@@ -402,6 +435,7 @@
       if (opts.onEvent) opts.onEvent(e);
       if (e.line !== undefined && !(sim.lines[e.line] && world.lines[e.line])) return;       // about a line that is not there any more
       switch (e.type) {
+        case 'pet': if (sim.S.pet) burst(pool, 22, sim.player.x, 0.8, sim.player.z, { speed: 2.4, up: 3, s0: 0.15, c0: COL.ice, life: 0.8 }); break;
         case 'wear': dress(); burst(pool, 26, sim.player.x, 1.2, sim.player.z, { speed: 2.6, up: 3.4, s0: 0.16, c0: COL.ice, life: 0.8 }); break;
         case 'freed': {
           const f = e.fish;
@@ -784,13 +818,8 @@
       pv.pop = Math.max(0, (pv.pop || 0) - dt * 5);
       // the stack leans against the way the player is thrown, seen from the player's own side and back
       const ps = Math.sin(pv.rot), pc = Math.cos(pv.rot), goSide = p.vx * pc - p.vz * ps, goAhead = p.vx * ps + p.vz * pc;
-      for (let left = dt; left > 1e-5; left -= 1 / 120) {
-        const h = Math.min(left, 1 / 120), k = 70, c = 8;
-        stackSpring.vs += ((goSide * 0.05 - stackSpring.side) * k - stackSpring.vs * c) * h; stackSpring.side += stackSpring.vs * h;
-        stackSpring.vb += ((-goAhead * 0.018 - stackSpring.back) * k - stackSpring.vb * c) * h; stackSpring.back += stackSpring.vb * h;
-      }
-      stackGroup.rotation.z = clamp(stackSpring.side, -0.3, 0.3);
-      stackGroup.rotation.x = clamp(stackSpring.back, -0.24, 0.12);
+      stackGroup.rotation.z = clamp(Sim.spring(stackSpring.side, goSide * 0.05, dt), -0.3, 0.3);
+      stackGroup.rotation.x = clamp(Sim.spring(stackSpring.back, -goAhead * 0.018, dt), -0.24, 0.12);
       const sp = 1 + Math.sin(pv.pop * Math.PI) * 0.08;
       stackGroup.scale.set(sp, 1, sp);
       // helpers
@@ -958,7 +987,7 @@
           world.setLocked(sim.S.lines); knownLines = sim.S.lines;
         }
         handleEvents();
-        syncFish(dt); syncLines(dt); syncCustomers(dt); syncPlayer(dt); syncPads(dt); syncPadLabel(); syncFlights(dt); syncObjective(dt); syncLabel(); syncFx(dt);
+        syncFish(dt); syncLines(dt); syncCustomers(dt); syncPlayer(dt); syncPet(dt); syncPads(dt); syncPadLabel(); syncFlights(dt); syncObjective(dt); syncLabel(); syncFx(dt);
         world.update(dt, time, sim, view);
         pool.update(dt); poolAdd.update(dt); poolFlame.update(dt);
         placeCamera(dt);

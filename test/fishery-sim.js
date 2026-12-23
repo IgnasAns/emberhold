@@ -384,8 +384,36 @@ function run(seconds, seed, opts = {}) {
   assert.deepEqual(again.S.perks, { saw: 1, start: 1 }); assert.equal(again.S.pearls, Sim.LAKE_PEARLS);
   storage.setItem(Sim.SAVE_KEY, JSON.stringify({ pearls: -5, perks: { saw: 99, evil: 3 }, tasks: { day: 1, list: [{ k: '__proto__', n: 1 }, {}, {}] } }));
   const bad = Sim.create({ seed: 1, storage });
-  assert.equal(bad.S.pearls, 0); assert.deepEqual(bad.S.perks, { saw: Sim.PERK_MAX }); assert.equal(bad.S.tasks, null);
-  for (const k of Object.keys(Sim.PERKS)) for (let l = 1; l <= Sim.PERK_MAX; l++) assert.ok(Sim.perkText(k, l).length > 8);
+  assert.equal(bad.S.pearls, 0); assert.deepEqual(bad.S.perks, { saw: Sim.perkMax('saw') }); assert.equal(bad.S.tasks, null);
+  for (const k of Object.keys(Sim.PERKS)) for (let l = 1; l <= Sim.perkMax(k); l++) assert.ok(Sim.perkText(k, l).length > 8);
+}
+{
+  // the money on the back: standing, running right, turning left, stopping. It sways gently and never jumps from side to side, whatever the phone's speed
+  for (const fps of [120, 60, 30, 20, 12]) {
+    const s = { at: 0, v: 0 }; let flips = 0, jump = 0, last = 0, r = 1;
+    for (let t = 0; t < 6;) {
+      r = (r * 16807) % 2147483647; const dt = (0.6 + 0.8 * r / 2147483647) / fps, was = s.at; t += dt;
+      Sim.spring(s, (t < 1 ? 0 : t < 3 ? 5 : t < 4.5 ? -5 : 0) * 0.05, dt);
+      const d = s.at - was; if (d * last < 0 && Math.abs(d) > 0.01) flips++; if (d) last = d; if (fps >= 30) jump = Math.max(jump, Math.abs(d));
+    }
+    assert.ok(flips <= 3, `${fps} pictures a second: ${flips} flips`); assert.ok(jump < 0.13, `jump ${jump}`); assert.ok(Math.abs(s.at) < 0.02, 'it comes to rest');
+  }
+}
+{
+  // the City and the battle pay at the lake, and none of it is lost by moving on or by a broken save
+  const storage = { m: {}, getItem(k) { return this.m[k] ?? null; }, setItem(k, v) { this.m[k] = String(v); }, removeItem(k) { delete this.m[k]; } };
+  const sim = Sim.create({ seed: 31, storage }), S = sim.S, before = Sim.saleMult(S);
+  assert.equal(sim.townGrew(0), null); assert.equal(sim.townGrew(2).pearls, 2 * Sim.TOWN_PEARLS); assert.equal(sim.townGrew(2), null, 'the same quests pay once');
+  assert.ok(Math.abs(Sim.saleMult(S) / before - (1 + 2 * Sim.TOWN_BONUS)) < 1e-9); assert.equal(S.pearls, 2 * Sim.TOWN_PEARLS);
+  sim.townGrew(999); assert.equal(S.town, Sim.TOWN_QUESTS);
+  S.pearls = 0; const cash = S.cash;
+  for (let i = 1; i <= 5; i++) { const pay = sim.battleWon(); assert.ok(pay.cash >= 150); assert.equal(pay.pearls, i === 5 ? 5 : 1, 'every fifth battle is a boss'); }
+  assert.equal(S.wins, 5); assert.equal(S.pearls, 9); assert.ok(S.cash >= cash + 750);
+  assert.equal(sim.videosLeft('spoils'), 5); assert.ok(sim.videoDone('spoils')); assert.equal(S.pearls, 14); assert.equal(sim.videosLeft('spoils'), 0, 'one battle is doubled once');
+  assert.equal(sim.videoDone('spoils'), false);
+  const again = Sim.create({ seed: 31, storage }); assert.equal(again.S.wins, 5); assert.equal(again.S.town, Sim.TOWN_QUESTS);
+  storage.setItem(Sim.SAVE_KEY, JSON.stringify({ pets: { husky: 1, dragon: 1 }, pet: 'dragon', town: 1e9, wins: -4 }));
+  const bad = Sim.create({ seed: 31, storage }).S; assert.deepEqual(bad.pets, { husky: 1 }); assert.equal(bad.pet, ''); assert.equal(bad.town, Sim.TOWN_QUESTS); assert.equal(bad.wins, 0);
 }
 {
   // daily tasks: three different ones, not before the basics, new ones each day, pearls when done

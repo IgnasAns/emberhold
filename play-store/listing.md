@@ -32,6 +32,10 @@ What is new in 1.3.0 (500):
 
 There is a shop now. Your pearls buy outfits for the angler, and each one makes your steaks worth a bit more. New weekly derby: every fish you land scores, golden ones five times. Perks go up to level ten. You can also watch a video for a bonus when you feel like it, nothing plays by itself.
 
+What is new in 1.4.0 (500):
+
+The City and the battle have their own buttons on the lake now, and there is a reason to go there. Every City quest raises your steak price for good, and a bigger City gives you a stronger army. The battles get harder one after another, with a boss every fifth time. You can also have a pet that walks behind you. I fixed a lot of glitches too: the money on your back no longer jumps around and the City menus stay where you swipe them.
+
 Pictures (1080x1920): screenshots/play for 1.3.0, screenshots/play-1.2.0 for 1.2.0, which has no shop button.
 
 ## App Store (iPhone)

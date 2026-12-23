@@ -8,6 +8,12 @@ Package and bundle ID `com.ianskaitis.lumen`, title "Emberhold: Idle Fishing Tyc
 - POST_NOTIFICATIONS is asked only when the player switches the daily reminder on. Reminders are made on the phone, nothing is sent.
 - Pictures: screenshots/play-1.2.0. Store text: listing.md without the SHOP part.
 
+## 1.4.0 (versionCode 8), pets, battle ladder, City quests that pay
+
+- No new permissions and no new data. Videos can now also be started in the City (supply sled) and after a won battle (double pay), still only by the player.
+- Pets cost pearls and always give exactly what the card says, nothing is random.
+- The two biggest pearl packs (pearls_giant, pearls_whale) are in the code but not in the stores, so the game does not show them.
+
 ## 1.3.0 (versionCode 7; 6 is the copy on the internal test track), shop and videos
 
 - minSdk 26, targetSdk 36. Permissions on top of 1.2.0: BILLING and AD_ID (with the ad services ones that AdMob brings).

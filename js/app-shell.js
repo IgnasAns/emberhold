@@ -29,22 +29,72 @@
   }
 
   let fishery, clash;
+  const store = () => globalThis.EmberholdStore, City = () => globalThis.__frost;
+  const pay = p => `$${fishery.money(p.cash)} and ${p.pearls} ${p.pearls === 1 ? 'pearl' : 'pearls'}`;
+  /** What the City gives back: every quest raises the steak price for good. */
+  function questDone() {
+    const got = fishery?.sim?.townGrew?.(City()?.questCount?.() || 0);
+    if (got) announce(`City quest done! All steaks +${Math.round(got.more * 5)}% for good, +${got.pearls} pearls`);
+  }
+  /** Every level built in the City makes the army two percent stronger. */
+  const armyPower = () => 1 + 0.02 * (City()?.townSize?.() || 0);
+
+  // the supply sled for the City: a video, or pearls
+  const sled = document.createElement('div');
+  sled.id = 'sled'; sled.hidden = true;
+  document.body.appendChild(sled);
+  let sledOpen = false;
+  function drawSled() {
+    const sim = fishery?.sim, loot = City()?.supplyLoot?.();
+    sled.hidden = mode !== 'city' || !sim || !loot;
+    if (sled.hidden) return;
+    const video = store()?.videos('sled'), cost = globalThis.EmberholdFisherySim?.HELPS.sled.cost, pic = k => `<i class="ic ic-${k}" aria-hidden="true"></i>`;
+    sled.classList.toggle('is-open', sledOpen);
+    sled.innerHTML = !sledOpen ? `<button type="button" data-sled="open" aria-label="Supplies for the City">${pic('shop-sled')}<b>Supplies</b></button>`
+      : `<div class="sled-card">${pic('shop-sled')}<b>Supply sled</b><p>${Object.keys(loot).map(k => `<span>${pic(k)}+${loot[k]}</span>`).join('')}</p>
+        ${video ? `<button type="button" data-sled="video">${store().skipsVideos() ? 'Free' : pic('shop-video') + 'Watch'}</button>` : ''}
+        <button type="button" data-sled="pearls">${pic('pearl')}${cost}</button><button type="button" class="sled-close" data-sled="close" aria-label="Close">${pic('close')}</button></div>`;
+  }
+  sled.addEventListener('click', event => {
+    const what = event.target.closest('button')?.dataset.sled;
+    if (!what) return;
+    if (what === 'open' || what === 'close') sledOpen = what === 'open';
+    else if (what === 'video') { store().watch('sled'); return; }
+    else if (fishery.sim.buyHelp('sled')) { sledOpen = false; City().unloadSled(); globalThis.EmberholdAnalytics?.log('help', { kind: 'sled' }); }
+    else { sledOpen = false; announce('Not enough pearls'); if (store()?.ready()) { setMode('fishery'); fishery.openShop(); } }
+    drawSled();
+  });
+  /** A video for the City or the battle has ended. */
+  function rewarded(kind, ok, why) {
+    if (!ok) { announce(why === 'closed' ? 'Watch the video to the end to get the reward' : 'No video right now. Try again a bit later.'); return; }
+    if (kind === 'sled') { sledOpen = false; City()?.unloadSled(); drawSled(); }
+    else if (lastPay) { clash?.doubled?.(pay(lastPay)); announce(`Doubled! Another ${pay(lastPay)}`); }
+  }
+  let lastPay = null;
   function createAreas() {
     try {
       fishery = globalThis.EmberholdFishery?.create({
         mount: fisheryMount,
         onMode: next => setMode(next),
         onSupply: result => award({ food: result?.food }),
+        onReward: rewarded,
       });
     } catch (error) { console.warn('Fishery unavailable:', error); }
     try {
       clash = globalThis.EmberholdClash?.create({
         mount: clashMount,
         onClose: () => setMode('fishery'),
+        onCity: () => setMode('city'),
+        ladder: {
+          level: () => (fishery?.sim?.S?.wins || 0) + 1, power: armyPower,
+          canDouble: () => !!store()?.videos('spoils'), double: () => store().watch('spoils'),
+        },
         onVictory: result => {
           award(result?.loot || result);
+          lastPay = fishery?.sim?.battleWon?.() || null;
+          globalThis.EmberholdAnalytics?.log('clash_won', { level: fishery?.sim?.S?.wins || 1 });
+          if (lastPay) return `+${pay(lastPay)}`;
           announce('Icefield won! The spoils went to the City');
-          globalThis.EmberholdAnalytics?.log('clash_won');
         },
       });
     } catch (error) { console.warn('Battle scene unavailable:', error); }
@@ -62,6 +112,7 @@
     if (next === 'clash') clash.show(); else clash?.hide();
     if (next === 'city') globalThis.__frost?.resume?.(); else globalThis.__frost?.pause?.();
     document.body.dataset.mode = next;
+    sledOpen = false; drawSled();
     if (!booting && next !== 'fishery') globalThis.EmberholdAnalytics?.log('mode_open', { mode: next });
     // the Fishery has its own clean HUD and menu; the other areas get the compact switcher
     nav.hidden = next === 'fishery';
@@ -78,6 +129,7 @@
   function back() {
     const now = Date.now();
     if (booting) return true;                              // still loading: ignore Back
+    if (mode === 'city' && sledOpen) { sledOpen = false; drawSled(); return true; }
     if (mode === 'city' && globalThis.__frost?.closeTop?.()) return true;
     if (!fishery) return false;
     if (mode !== 'fishery') { setMode('fishery'); return true; }
@@ -93,7 +145,7 @@
     return true;
   }
   globalThis.EmberholdApp = {
-    setMode, back, currentMode: () => mode,
+    setMode, back, questDone, currentMode: () => mode,
     get fishery() { return fishery; }, get clash() { return clash; },
   };
 
@@ -107,6 +159,7 @@
     createAreas();
     setMode(fishery ? 'fishery' : 'city');
     booting = false;
+    questDone();                                             // quests finished before they paid at the lake
     // two frames later the first scene render is on screen: fade the boot card away
     if (typeof requestAnimationFrame === 'function') requestAnimationFrame(() => requestAnimationFrame(hideBoot)); else hideBoot();
   }

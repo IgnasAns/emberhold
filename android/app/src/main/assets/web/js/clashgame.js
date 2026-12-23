@@ -13,34 +13,66 @@
     { id: 'sweep', name: 'Snow sweep', short: 'Sweep', attack: 1.05, guard: 1.02, counter: 'scouts' },
   ]);
   const LANES = Object.freeze([
-    { id: 'west', name: 'West drift', foe: 'raiders', foeName: 'Rime Raiders', threat: 8.7, hint: 'Fast assault · vulnerable to a wedge', x: -5.2, color: '#e5aa72' },
-    { id: 'center', name: 'Furnace gate', foe: 'siege', foeName: 'Iron Sled', threat: 10.7, hint: 'Heavy armor · hold with shields', x: 0, color: '#f5b385' },
-    { id: 'east', name: 'East ridge', foe: 'scouts', foeName: 'Pale Scouts', threat: 8.8, hint: 'Mobile flank · sweep the snow', x: 5.2, color: '#cba5ef' },
+    { id: 'west', name: 'West drift', foe: 'raiders', x: -5.2, color: '#e5aa72' },
+    { id: 'center', name: 'Furnace gate', foe: 'siege', x: 0, color: '#f5b385' },
+    { id: 'east', name: 'East ridge', foe: 'scouts', x: 5.2, color: '#cba5ef' },
   ]);
+  const FOES = Object.freeze({
+    raiders: { name: 'Rime Raiders', threat: 8.7, hint: 'Fast assault · vulnerable to a wedge', coat: 0x954f69, size: 1 },
+    siege: { name: 'Iron Sled', threat: 10.7, hint: 'Heavy armor · hold with shields', coat: 0x565c78, size: 1.14 },
+    scouts: { name: 'Pale Scouts', threat: 8.8, hint: 'Mobile flank · sweep the snow', coat: 0x8a5fb5, size: .9 },
+  });
   const PAYOUT = Object.freeze({ wood: 65, coal: 45, food: 60, steel: 10 });
   const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
   const byId = (items, id) => items.find(item => item.id === id);
 
   // Pure rule function: visible matchup advice is an actual tactical advantage.
-  function evaluateBattle(assignments, formations) {
+  // `foes` is who comes down each lane, `power` the strength of your army and `mul` how strong the enemy has grown.
+  function evaluateBattle(assignments, formations, foes = LANES.map(lane => lane.foe), power = 1, mul = 1) {
     const results = LANES.map((lane, i) => {
+      const foe = foes[i], threat = Math.round(FOES[foe].threat * mul * 10) / 10;
       const hero = byId(HEROES, assignments[i]);
       const formation = byId(FORMATIONS, formations[i]);
-      if (!hero || !formation) return { lane: lane.id, won: false, score: 0, threat: lane.threat };
-      const score = hero.attack * formation.attack * 0.62 + hero.guard * formation.guard * 0.53
-        + (hero.counter === lane.foe ? 3.1 : 0)
-        + (formation.counter === lane.foe ? 2.4 : 0);
-      return { lane: lane.id, won: score >= lane.threat, score: Math.round(score * 10) / 10, threat: lane.threat };
+      if (!hero || !formation) return { lane: lane.id, won: false, score: 0, threat };
+      const score = (hero.attack * formation.attack * 0.62 + hero.guard * formation.guard * 0.53
+        + (hero.counter === foe ? 3.1 : 0)
+        + (formation.counter === foe ? 2.4 : 0)) * power;
+      return { lane: lane.id, won: score >= threat, score: Math.round(score * 10) / 10, threat };
     });
     const held = results.filter(result => result.won).length;
     return { results, held, integrity: Math.max(0, 100 - (3 - held) * 38), victory: held >= 2 };
   }
+  /** The best plan against these foes: every captain in every order, each with the formation that suits the lane. */
+  function bestPlan(foes, power = 1, mul = 1) {
+    let best = null;
+    for (const [a, b, d] of [[0, 1, 2], [0, 2, 1], [1, 0, 2], [1, 2, 0], [2, 0, 1], [2, 1, 0]]) {
+      const heroes = [HEROES[a].id, HEROES[b].id, HEROES[d].id], forms = foes.map(foe => FORMATIONS.find(f => f.counter === foe).id);
+      const out = evaluateBattle(heroes, forms, foes, power, mul), spare = out.results.map(r => r.score / r.threat).sort((x, y) => y - x)[1];
+      if (!best || spare > best.spare) best = { heroes, forms, spare, held: out.held };
+    }
+    return best;
+  }
+  const isBoss = level => level % 5 === 0;
+  /** Battle by battle the enemy grows and comes down other lanes. The same battle always looks the same. */
+  function makeBattle(level) {
+    const kinds = Object.keys(FOES), mul = (1 + .045 * (level - 1)) * (isBoss(level) ? 1.08 : 1);
+    if (level <= 1) return { level: 1, foes: LANES.map(lane => lane.foe), mul: 1, boss: false };
+    let seed = level * 7919 + 13;
+    const next = n => { seed = (seed * 48271) % 2147483647; return seed % n; };
+    for (;;) {
+      const foes = LANES.map(() => kinds[next(3)]);
+      if (new Set(foes).size > 1 && bestPlan(foes).held >= 2 && (level > 3 || new Set(foes).size === 3)) return { level, foes, mul, boss: isBoss(level) };
+    }
+  }
+  const lootOf = level => Object.fromEntries(Object.entries(PAYOUT).map(([k, v]) => [k, Math.round(v * (1 + .12 * (level - 1)))]));
 
-  function create({ mount, onVictory, onClose } = {}) {
+  function create({ mount, onVictory, onClose, onCity, ladder } = {}) {
     if (typeof mount === 'string') mount = document.querySelector(mount);
     if (!mount || typeof mount.appendChild !== 'function') throw new TypeError('EmberholdClash requires a mount element');
     if (onVictory != null && typeof onVictory !== 'function') throw new TypeError('onVictory must be a function');
 
+    // which battle is next, how strong the army is and what a win pays: the shell knows, alone on a page it is always the first battle
+    ladder = { level: () => 1, power: () => 1, canDouble: () => false, double() {}, ...ladder };
     const T = globalThis.THREE;
     const root = document.createElement('section');
     root.className = 'ehc';
@@ -51,7 +83,7 @@
       <div class="ehc-world" aria-hidden="true"></div>
       <div class="ehc-vignette" aria-hidden="true"></div>
       <header class="ehc-top">
-        <div class="ehc-brand"><span class="ehc-mark"><span class="ic ic-clash" aria-hidden="true"></span></span><div><strong>Icefield Clash</strong></div></div>
+        <div class="ehc-brand"><span class="ehc-mark"><span class="ic ic-clash" aria-hidden="true"></span></span><div><strong>Icefield Clash</strong><small data-level>Battle 1</small></div></div>
         <div class="ehc-topright"><div class="ehc-integrity"><small>Furnace</small><div class="ehc-meter"><i data-integrity-bar></i></div><b data-integrity>100%</b></div><button class="ehc-close" type="button" data-action="close" aria-label="Close battle"><span class="ic ic-close" aria-hidden="true"></span></button></div>
       </header>
       <aside class="ehc-panel ehc-panel--left" aria-label="Deployment controls">
@@ -64,6 +96,7 @@
         <div class="ehc-kicker">Scouts say</div><h2 data-route-name>West drift</h2>
         <div class="ehc-threat"><span>Coming</span><strong data-foe-name>Rime Raiders</strong></div>
         <p class="ehc-intel" data-intel></p>
+        <p class="ehc-army" data-army></p>
         <div class="ehc-divider"></div><div class="ehc-kicker">Formation</div>
         <div class="ehc-formations" data-formations></div>
         <div class="ehc-divider"></div><div class="ehc-key"><span><i class="ehc-key-blue"></i> Your line</span><span><i class="ehc-key-red"></i> Enemy</span></div>
@@ -80,7 +113,7 @@
     const state = {
       phase: 'planning', selectedLane: 0, assignments: ['mara', 'orin', 'tavi'],
       formations: ['wall', 'wall', 'wall'], elapsed: 0, integrity: 100,
-      results: null, rewardAwarded: false, visible: false, destroyed: false,
+      results: null, rewardAwarded: false, visible: false, destroyed: false, battle: makeBattle(ladder.level()),
     };
     let renderer = null, scene = null, camera = null, furnaceFire = null;
     let animation = 0, lastFrame = 0, resizeObserver = null;
@@ -171,6 +204,14 @@
       furnaceFire = new T.PointLight(0xff9b45, 2.7, 13); furnaceFire.position.set(0, 5, -3.55); scene.add(furnaceFire);
       return flame;
     }
+    /** The enemy lines wear the colours and the size of whoever comes next. */
+    function dressFoes() {
+      enemyGroups.forEach((group, i) => {
+        const foe = FOES[state.battle.foes[i]];
+        for (let n = 0; n < 12; n++) group.children[n].children[0].material.color.setHex(foe.coat);
+        group.scale.setScalar(foe.size * (state.battle.boss ? 1.12 : 1));
+      });
+    }
     let furnaceFlame = null;
     function initThree() {
       if (!T || typeof T.WebGLRenderer !== 'function') {
@@ -223,6 +264,7 @@
             b.rotation.y = k * .22;
           }
         }
+        dressFoes();
         furnaceFlame = makeFurnace();
         for (let i = 0; i < 35; i++) {
           const part = mesh(new T.SphereGeometry(.025 + (i % 3) * .018, 5, 4), new T.MeshBasicMaterial({ color: i % 2 ? 0xffc46e : 0xff7c39 }), scene);
@@ -299,28 +341,34 @@
     }
     function finishBattle() {
       if (state.phase !== 'battle') return;
-      const outcome = evaluateBattle(state.assignments, state.formations);
+      const battle = state.battle, loot = lootOf(battle.level), power = ladder.power();
+      const outcome = evaluateBattle(state.assignments, state.formations, battle.foes, power, battle.mul);
       state.results = outcome; state.integrity = outcome.integrity;
       state.phase = outcome.victory ? 'victory' : 'defeat';
       const result = el('[data-result]');
+      let pay = '';
+      if (outcome.victory && !state.rewardAwarded) {
+        state.rewardAwarded = true;
+        try { pay = onVictory?.({ ...loot }) || ''; } catch (error) { console.error('Emberhold Clash victory callback failed', error); }
+      }
       const details = outcome.results.map((r, i) => `<span class="${r.won ? 'ehc-held' : 'ehc-lost'}">${LANES[i].name}: ${r.won ? 'held' : 'overrun'}</span>`).join('');
-      result.innerHTML = `<div class="ehc-result-card"><div class="ehc-kicker">BATTLE REPORT</div><h2>${outcome.victory ? 'The Furnace stands' : 'The line has fallen'}</h2><p>${outcome.victory ? 'Your captains held the approaches and secured the winter stores.' : 'Two routes were lost. Rearrange your captains and try a different formation.'}</p><div class="ehc-result-lanes">${details}</div>${outcome.victory ? '<div class="ehc-payout">+65 wood&nbsp; · &nbsp;+45 coal&nbsp; · &nbsp;+60 food&nbsp; · &nbsp;+10 steel</div>' : ''}<button type="button" class="ehc-primary" data-action="replay">${outcome.victory ? 'Play again' : 'Replan defense'}</button></div>`;
+      const pic = name => `<span class="ic ic-${name}" aria-hidden="true"></span>`;
+      const won = `<div class="ehc-payout">${pay ? `<b>${pay}</b>` : ''}<span>${Object.keys(loot).map(k => `${pic(k)}+${loot[k]}`).join(' ')}</span></div>${ladder.canDouble() ? `<button type="button" class="ehc-secondary ehc-double" data-action="double">${pic('shop-video')}Double the pay</button>` : ''}`;
+      const lost = `<p class="ehc-army">Your army: <b>+${Math.round((power - 1) * 100)}%</b> from the City. Build and upgrade there to grow stronger.</p>${onCity ? `<button type="button" class="ehc-secondary" data-action="city">${pic('city')}To the City</button>` : ''}`;
+      result.innerHTML = `<div class="ehc-result-card"><div class="ehc-kicker">BATTLE ${battle.level}${battle.boss ? ' · BOSS' : ''}</div><h2>${outcome.victory ? 'The Furnace stands' : 'The line has fallen'}</h2><p>${outcome.victory ? 'Your captains held the approaches and secured the winter stores.' : 'Two routes were lost. Rearrange your captains and try a different formation.'}</p><div class="ehc-result-lanes">${details}</div>${outcome.victory ? won : lost}<button type="button" class="ehc-primary" data-action="replay">${outcome.victory ? 'Next battle' : 'Replan defense'}</button></div>`;
       result.hidden = false;
       el('[data-integrity]').textContent = `${outcome.integrity}%`;
       el('[data-integrity-bar]').style.width = `${outcome.integrity}%`;
       status.textContent = outcome.victory ? 'Victory. The Furnace is secure.' : 'Defeat. The enemy reached the Furnace.';
-      if (outcome.victory && !state.rewardAwarded) {
-        state.rewardAwarded = true;
-        try { onVictory?.({ ...PAYOUT }); } catch (error) { console.error('Emberhold Clash victory callback failed', error); }
-      }
       renderUi();
       result.querySelector('button')?.focus?.();
     }
     function reset() {
-      state.phase = 'planning'; state.elapsed = 0; state.integrity = 100; state.results = null;
+      state.phase = 'planning'; state.elapsed = 0; state.integrity = 100; state.results = null; state.rewardAwarded = false;
+      state.battle = makeBattle(ladder.level()); dressFoes();
       el('[data-result]').hidden = true;
       el('[data-integrity]').textContent = '100%'; el('[data-integrity-bar]').style.width = '100%';
-      status.textContent = 'Set your formations. The enemy approaches from the north.';
+      status.textContent = state.battle.boss ? 'A boss leads them! Stronger lines, five pearls.' : 'Set your formations. The enemy approaches from the north.';
       renderUi(); updateScene(0);
     }
     function renderUi() {
@@ -335,9 +383,11 @@
           else unit.position.set((col - 1.5) * .57, 0, (row - 1) * .58);
         }
       }
+      const battle = state.battle, power = ladder.power(), odds = evaluateBattle(state.assignments, state.formations, battle.foes, power, battle.mul).results;
+      el('[data-level]').textContent = `Battle ${battle.level}${battle.boss ? ' · Boss' : ''}`;
       el('[data-lanes]').innerHTML = LANES.map((lane, i) => {
-        const hero = byId(HEROES, state.assignments[i]);
-        return `<button type="button" class="ehc-lane ${i === selected ? 'is-selected' : ''}" data-lane="${i}" aria-pressed="${i === selected}"><span class="ehc-lane-num">0${i + 1}</span><span><b>${lane.name}</b><small>${hero ? hero.name : 'No captain'} · ${byId(FORMATIONS, state.formations[i]).short}</small></span><span class="ehc-lane-chevron">›</span></button>`;
+        const hero = byId(HEROES, state.assignments[i]), ratio = odds[i].score / odds[i].threat, mood = !hero ? '' : ratio >= 1.12 ? 'strong' : ratio >= .9 ? 'close' : 'weak';
+        return `<button type="button" class="ehc-lane ${i === selected ? 'is-selected' : ''}" data-lane="${i}" aria-pressed="${i === selected}"><span class="ehc-lane-num">0${i + 1}</span><span><b>${lane.name}</b><small>${hero ? hero.name : 'No captain'} · ${byId(FORMATIONS, state.formations[i]).short}</small></span>${mood ? `<span class="ehc-odds is-${mood}">${mood}</span>` : '<span class="ehc-lane-chevron">›</span>'}</button>`;
       }).join('');
       el('[data-heroes]').innerHTML = HEROES.map(hero => {
         const assigned = state.assignments.indexOf(hero.id), active = assigned === selected;
@@ -345,8 +395,9 @@
       }).join('');
       el('[data-formations]').innerHTML = FORMATIONS.map(formation => `<button type="button" class="ehc-formation ${state.formations[selected] === formation.id ? 'is-selected' : ''}" data-formation="${formation.id}" aria-pressed="${state.formations[selected] === formation.id}" ${planning ? '' : 'disabled'}><span class="ehc-formation-glyph" aria-hidden="true"><span class="ic ic-${{ wall: 'shield', wedge: 'barracks' }[formation.id] || 'hunter'}"></span></span><span>${formation.name}</span></button>`).join('');
       el('[data-route-name]').textContent = LANES[selected].name;
-      el('[data-foe-name]').textContent = LANES[selected].foeName;
-      el('[data-intel]').textContent = LANES[selected].hint;
+      el('[data-foe-name]').textContent = (battle.boss ? 'Boss: ' : '') + FOES[battle.foes[selected]].name;
+      el('[data-intel]').textContent = FOES[battle.foes[selected]].hint;
+      el('[data-army]').textContent = power > 1.004 ? `Army +${Math.round((power - 1) * 100)}% from the City` : 'A bigger City makes a stronger army';
       el('[data-summary]').textContent = planning ? `${state.assignments.filter(Boolean).length}/3 captains deployed · protect the Furnace` : state.phase === 'battle' ? `Engagement underway · ${Math.max(0, Math.ceil(9.4 - state.elapsed))}s` : `${state.results.held}/3 routes held · Furnace at ${state.integrity}%`;
       el('[data-action="start"]').disabled = !planning || state.assignments.some(id => !id);
       el('[data-action="start"]').textContent = state.phase === 'battle' ? 'Battle underway' : 'Start battle';
@@ -376,11 +427,14 @@
           state.phase = 'battle'; state.elapsed = 0; status.textContent = 'Orders given. Your captains advance!';
           renderUi(); break;
         case 'replay': reset(); break;
-        case 'close': if (typeof onClose === 'function') onClose(); else hide(); break;
+        case 'double': ladder.double(); break;
+        case 'city': if (onCity) onCity(); break;
+        case 'close': leave(); break;
       }
     }
+    const leave = () => { if (typeof onClose === 'function') onClose(); else hide(); };
     function onKey(event) {
-      if (event.key === 'Escape' && state.visible) hide();
+      if (event.key === 'Escape' && state.visible) leave();
     }
     root.addEventListener('click', onClick);
     root.addEventListener('keydown', onKey);
@@ -391,7 +445,9 @@
       if (state.destroyed) throw new Error('EmberholdClash instance was destroyed');
       if (state.visible) return;
       root.hidden = false; state.visible = true;
-      if (!built) { built = true; initThree(); renderUi(); }
+      if (state.phase === 'planning') state.battle = makeBattle(ladder.level());          // the City may have grown since
+      if (!built) { built = true; initThree(); } else dressFoes();
+      renderUi();
       resize(); lastFrame = 0; animation = requestAnimationFrame(frame);
     }
     function hide() {
@@ -416,12 +472,14 @@
       return { phase: state.phase, selectedLane: state.selectedLane, assignments: [...state.assignments],
         formations: [...state.formations], elapsed: state.elapsed, integrity: state.integrity,
         results: state.results ? { ...state.results, results: state.results.results.map(r => ({ ...r })) } : null,
-        rewardAwarded: state.rewardAwarded, visible: state.visible, destroyed: state.destroyed };
+        rewardAwarded: state.rewardAwarded, visible: state.visible, destroyed: state.destroyed, battle: { ...state.battle, foes: [...state.battle.foes] } };
     }
-    return { show, hide, destroy, state: snapshot };
+    /** The video for the double pay was watched. */
+    function doubled(pay) { const b = el('[data-action="double"]'); if (b) { b.disabled = true; b.textContent = `Doubled: ${pay}`; } }
+    return { show, hide, destroy, doubled, state: snapshot };
   }
 
   const api = { create };
   globalThis.EmberholdClash = api;
-  if (typeof module !== 'undefined' && module.exports) module.exports = { ...api, _evaluateBattle: evaluateBattle };
+  if (typeof module !== 'undefined' && module.exports) module.exports = { ...api, _evaluateBattle: evaluateBattle, _makeBattle: makeBattle, _bestPlan: bestPlan, _lootOf: lootOf };
 })();

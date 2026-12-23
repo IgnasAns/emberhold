@@ -9,7 +9,7 @@ import UIKit
 /// also kept in a short list here and repeated on every start, in case the phone died before the save was written.
 @MainActor
 final class Store {
-    private static let packs = ["pearls_small", "pearls_medium", "pearls_large", "pearls_huge"]
+    private static let packs = ["pearls_small", "pearls_medium", "pearls_large", "pearls_huge", "pearls_giant", "pearls_whale"]
     private static let lasting = ["starter_pack", "golden_grill", "skip_videos"]
     private static let prefix = "emberhold_"                                     // App Store ids are shared by all apps of an account
     private static let keptKey = "receipts", keep = 40                           // the page remembers 200

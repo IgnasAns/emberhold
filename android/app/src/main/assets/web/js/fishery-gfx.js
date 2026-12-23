@@ -642,6 +642,59 @@
     return g;
   };
 
+  /** The pets. All of them look along +z, like the explorer. Named parts: 'petBody', and 'petLegA' / 'petLegB' for the two that trot. */
+  M.pet = function (kind, mats) {
+    const g = new T.Group(), P = G.part, ball = new T.SphereGeometry(1, 16, 12), body = [], legs = { A: [], B: [] };
+    const eyes = (x, y, z, r, hex) => { for (const s of [1, -1]) body.push(P(ball, hex || 0x1b2130, { x: s * x, y, z, s: r }), P(ball, 0xffffff, { x: s * x + r * 0.35, y: y + r * 0.4, z: z + r * 0.75, s: r * 0.36 })); };
+    const scarf = (hex, y, z, R, w) => body.push(P(new T.TorusGeometry(R, w, 8, 22), hex, { y, z, rx: Math.PI / 2 }), P(new T.CapsuleGeometry(w * 0.9, w * 3, 3, 8), hex, { x: R * 0.55, y: y - w * 2.4, z: z + R * 0.86, rz: 0.2, rx: -0.25 }));
+    if (kind === 'penguin') {
+      body.push(P(ball, 0x2b3a5c, { y: 0.42, sx: 0.29, sy: 0.38, sz: 0.27 }), P(ball, 0xfafdff, { y: 0.39, z: 0.07, sx: 0.225, sy: 0.31, sz: 0.225 }));
+      body.push(P(ball, 0x2b3a5c, { y: 0.84, s: 0.225 }), P(ball, 0x2b3a5c, { y: 1.05, z: -0.02, sx: 0.03, sy: 0.07, sz: 0.03 }));
+      for (const s of [1, -1]) {
+        body.push(P(ball, 0xfafdff, { x: s * 0.075, y: 0.83, z: 0.105, sx: 0.115, sy: 0.13, sz: 0.125 }), P(ball, 0xffb3a0, { x: s * 0.13, y: 0.765, z: 0.175, s: 0.034 }));
+        body.push(P(ball, 0x223050, { x: s * 0.31, y: 0.46, z: 0.01, sx: 0.055, sy: 0.22, sz: 0.12, rz: s * 0.42 }), P(ball, 0xff9a2e, { x: s * 0.12, y: 0.045, z: 0.1, sx: 0.1, sy: 0.045, sz: 0.15 }));
+      }
+      eyes(0.085, 0.87, 0.215, 0.034); body.push(P(new T.ConeGeometry(0.06, 0.16, 10), 0xff9a2e, { y: 0.8, z: 0.28, rx: Math.PI / 2 }));
+      scarf(0xe8412f, 0.665, 0.01, 0.185, 0.052);
+    } else if (kind === 'husky') {
+      const fur = 0x5d6f8c, white = 0xfafdff;
+      body.push(P(new T.CapsuleGeometry(0.205, 0.36, 5, 14), fur, { y: 0.45, z: -0.05, rx: Math.PI / 2 }), P(ball, white, { y: 0.41, z: 0.14, sx: 0.2, sy: 0.2, sz: 0.21 }), P(ball, white, { y: 0.35, z: -0.08, sx: 0.17, sy: 0.14, sz: 0.3 }));
+      body.push(P(ball, fur, { y: 0.79, z: 0.27, sx: 0.225, sy: 0.215, sz: 0.215 }), P(ball, white, { y: 0.72, z: 0.45, sx: 0.115, sy: 0.09, sz: 0.14 }), P(ball, 0x1b2130, { y: 0.765, z: 0.58, sx: 0.045, sy: 0.034, sz: 0.034 }), P(ball, 0xf0697a, { y: 0.655, z: 0.545, sx: 0.04, sy: 0.018, sz: 0.06 }));
+      for (const s of [1, -1]) {
+        body.push(P(ball, white, { x: s * 0.095, y: 0.765, z: 0.375, sx: 0.11, sy: 0.125, sz: 0.11 }), P(ball, white, { x: s * 0.085, y: 0.92, z: 0.415, sx: 0.036, sy: 0.026, sz: 0.026 }));
+        body.push(P(new T.ConeGeometry(0.085, 0.21, 8), fur, { x: s * 0.14, y: 1.03, z: 0.24, rz: -s * 0.16 }), P(new T.ConeGeometry(0.047, 0.13, 8), 0xf2b6b0, { x: s * 0.138, y: 1.01, z: 0.283, rz: -s * 0.16 }));
+      }
+      eyes(0.09, 0.83, 0.465, 0.036, 0x2f8fe0);
+      body.push(P(new T.TorusGeometry(0.15, 0.085, 8, 14, Math.PI * 1.15), fur, { y: 0.66, z: -0.33, ry: Math.PI / 2, rx: -0.2 }), P(ball, white, { y: 0.8, z: -0.24, s: 0.085 }));
+      scarf(0xe8412f, 0.6, 0.2, 0.175, 0.042);
+      for (const [x, z, k] of [[0.12, 0.16, 'A'], [-0.12, 0.16, 'B'], [0.12, -0.27, 'B'], [-0.12, -0.27, 'A']]) legs[k].push(P(new T.CapsuleGeometry(0.062, 0.18, 3, 8), white, { x, y: -0.13, z }), P(ball, white, { x, y: -0.25, z: z + 0.025, sx: 0.075, sy: 0.05, sz: 0.095 }));
+    } else if (kind === 'cub') {
+      const fur = 0xf6f8fc, shade = 0xdfe7f2;
+      body.push(P(ball, fur, { y: 0.45, z: -0.08, sx: 0.31, sy: 0.29, sz: 0.4 }), P(ball, shade, { y: 0.47, z: -0.47, s: 0.085 }));
+      body.push(P(ball, fur, { y: 0.8, z: 0.27, sx: 0.29, sy: 0.265, sz: 0.265 }), P(ball, shade, { y: 0.73, z: 0.475, sx: 0.135, sy: 0.105, sz: 0.12 }), P(ball, 0x1b2130, { y: 0.785, z: 0.585, sx: 0.052, sy: 0.038, sz: 0.036 }));
+      for (const s of [1, -1]) body.push(P(ball, fur, { x: s * 0.205, y: 1.01, z: 0.22, sx: 0.1, sy: 0.1, sz: 0.065 }), P(ball, 0xf2b6b0, { x: s * 0.205, y: 1.005, z: 0.262, sx: 0.057, sy: 0.057, sz: 0.036 }), P(ball, 0xffc0b0, { x: s * 0.185, y: 0.735, z: 0.455, sx: 0.045, sy: 0.032, sz: 0.03 }));
+      eyes(0.115, 0.845, 0.488, 0.038);
+      scarf(0x2f86f0, 0.585, 0.2, 0.225, 0.058);
+      for (const [x, z, k] of [[0.17, 0.17, 'A'], [-0.17, 0.17, 'B'], [0.17, -0.3, 'B'], [-0.17, -0.3, 'A']]) legs[k].push(P(new T.CapsuleGeometry(0.1, 0.13, 3, 10), fur, { x, y: -0.12, z }), P(ball, fur, { x, y: -0.235, z: z + 0.035, sx: 0.115, sy: 0.065, sz: 0.135 }));
+    } else {                                                                                                                  // the golden seal, a ball on its nose
+      const gold = 0xffc428, deep = 0xe79a12;
+      body.push(P(ball, gold, { y: 0.27, z: -0.12, sx: 0.29, sy: 0.255, sz: 0.52, rx: -0.12 }), P(ball, 0xffe9a3, { y: 0.27, z: 0.13, sx: 0.215, sy: 0.215, sz: 0.27, rx: -0.5 }), P(ball, gold, { y: 0.47, z: 0.2, sx: 0.225, sy: 0.3, sz: 0.215, rx: 0.32 }));
+      body.push(P(ball, gold, { y: 0.79, z: 0.33, sx: 0.225, sy: 0.21, sz: 0.225 }), P(ball, 0x1b2130, { y: 0.835, z: 0.585, sx: 0.045, sy: 0.034, sz: 0.032 }));
+      for (const s of [1, -1]) {
+        body.push(P(ball, 0xffe9a3, { x: s * 0.058, y: 0.755, z: 0.51, sx: 0.078, sy: 0.067, sz: 0.078 }), P(ball, deep, { x: s * 0.31, y: 0.12, z: 0.17, sx: 0.2, sy: 0.042, sz: 0.1, rz: -s * 0.4, ry: s * 0.5 }), P(ball, deep, { x: s * 0.12, y: 0.17, z: -0.68, sx: 0.09, sy: 0.034, sz: 0.19, ry: -s * 0.5 }));
+        for (const k of [0, 1]) body.push(P(new T.CylinderGeometry(0.006, 0.006, 0.19, 4), 0x8a5a08, { x: s * 0.17, y: 0.765 - k * 0.04, z: 0.53, rz: Math.PI / 2 + s * (0.12 - k * 0.24) }));
+      }
+      eyes(0.105, 0.86, 0.5, 0.04);
+      const top = 1.0; body.push(P(ball, 0xf6fbff, { y: top + 0.06, z: 0.56, s: 0.15 }));
+      for (let k = 0; k < 3; k++) body.push(P(new T.SphereGeometry(0.153, 6, 12, k * 2 * Math.PI / 3, Math.PI / 3), 0xe8412f, { y: top + 0.06, z: 0.56, rz: 0.3 }));
+      body.push(P(new T.ConeGeometry(0.03, 0.1, 6), 0xffe9a3, { y: 0.89, z: 0.57 }));
+    }
+    const add = (parts, name, y) => { const m = new T.Mesh(G.merge(parts), mats.lit); m.name = name; m.position.y = y; m.castShadow = true; g.add(m); };
+    add(body, 'petBody', 0);
+    if (legs.A.length) { add(legs.A, 'petLegA', 0.3); add(legs.B, 'petLegB', 0.3); }
+    return g;
+  };
+
   // ---- machines & props -------------------------------------------------------
   M.arch = function () {
     const parts = [], P = G.part, R = 2.0;

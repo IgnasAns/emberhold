@@ -89,15 +89,15 @@
 
   // Pearls come from golden fish, daily tasks and new lakes. They buy perks that stay for good.
   const PERKS = Object.freeze({
-    saw: { name: 'Sharp saw', step: 0.2, text: v => `Cut ice ${v}% faster` },
+    saw: { name: 'Sharp saw', step: 0.2, max: 15, text: v => `Cut ice ${v}% faster` },
     grill: { name: 'Secret sauce', step: 0.15, text: v => `Steaks sell for ${v}% more` },
-    crew: { name: 'Strong crew', step: 0.2, text: v => `Cutters work ${v}% faster` },
+    crew: { name: 'Strong crew', step: 0.2, max: 15, text: v => `Cutters work ${v}% faster` },
     start: { name: 'Packed sled', step: 1, max: 5, text: v => `New lakes start with winch, slicer and saw ${v} ${v === 1 ? 'level' : 'levels'} up`, whole: true },
     night: { name: 'Night shift', step: 0.25, text: v => `Earn ${v}% more while away` },
     luck: { name: 'Golden hook', step: 0.3, text: v => `Golden fish pay ${v}% more cash and pearls` },
     fame: { name: 'Good name', step: 0.25, text: v => `Goals and gifts pay ${v}% more` },
   });
-  const PERK_MAX = 10, perkMax = k => PERKS[k].max || PERK_MAX;
+  const PERK_MAX = 30, perkMax = k => PERKS[k].max || PERK_MAX;
   const perkLv = (s, k) => (s.perks && s.perks[k]) || 0;
   const perk = (s, k) => 1 + PERKS[k].step * perkLv(s, k);
   const perkCost = lv => 3 + 3 * lv;
@@ -112,6 +112,8 @@
     pearls_medium: { pearls: 200 },
     pearls_large: { pearls: 450 },
     pearls_huge: { pearls: 1000 },
+    pearls_giant: { pearls: 2750 },
+    pearls_whale: { pearls: 6000 },
     starter_pack: { pearls: 120, boost: 4 * 3600, own: 'captain' },
     golden_grill: { own: 'double' },
     skip_videos: { pearls: 30, own: 'novideo' },
@@ -124,6 +126,8 @@
     lure: { cost: 8, day: 2 },                               // a golden fish right away
     pearls: { give: 2, day: 3 },
     away: { day: 20 },                                       // the crew's money doubled, once per return
+    sled: { cost: 10, day: 3 },                              // supplies for the City; the City works out how much
+    spoils: { day: 5 },                                      // the pay of a won battle once more
   });
   // Outfits: each one owned makes every steak worth a little more.
   const OUTFIT_BONUS = 0.05;
@@ -139,6 +143,33 @@
   });
   const outfits = s => Object.keys(OUTFITS).filter(k => k === 'classic' || (s.own && s.own[k]));
   const outfitBonus = s => 1 + OUTFIT_BONUS * (outfits(s).length - 1);
+  // Pets walk behind the angler. Each one owned makes every steak worth more, whichever one is out.
+  const PET_BONUS = 0.1;
+  const PETS = Object.freeze({
+    penguin: { name: 'Penguin', cost: 60 },
+    husky: { name: 'Husky pup', cost: 200 },
+    cub: { name: 'Polar bear cub', cost: 500 },
+    seal: { name: 'Golden seal', cost: 1200 },
+  });
+  const petBonus = s => 1 + PET_BONUS * Object.keys(s.pets || {}).length;
+  // The other two places pay back here: every finished City quest raises the steak price for good, and battles pay cash and pearls.
+  const TOWN_QUESTS = 12, TOWN_BONUS = 0.05, TOWN_PEARLS = 3;
+  const townBonus = s => 1 + TOWN_BONUS * (s.town || 0);
+  const isBoss = level => level % 5 === 0;
+  /** A soft spring towards `to`. Always taken in steps of 1/120 s, so it looks the same on a slow phone as on a fast one. */
+  function spring(s, to, dt) {
+    for (let left = Math.min(dt, 0.25); left > 1e-5; left -= 1 / 120) { const h = Math.min(left, 1 / 120); s.v += ((to - s.at) * 70 - s.v * 8) * h; s.at += s.v * h; }
+    return s.at;
+  }
+  const BATTLE = Object.freeze({ seconds: 180, pearls: 1, boss: 5 });
+  /** Everything pearls can still buy for this player: a pack bigger than that is not offered. */
+  const pearlsToSpend = s => {
+    let sum = 0;
+    for (const k of Object.keys(PERKS)) for (let lv = perkLv(s, k); lv < perkMax(k); lv++) sum += perkCost(lv);
+    for (const k of Object.keys(OUTFITS)) if (OUTFITS[k].cost && !s.own[k]) sum += OUTFITS[k].cost;
+    for (const k of Object.keys(PETS)) if (!s.pets[k]) sum += PETS[k].cost;
+    return Math.max(0, sum - s.pearls);
+  };
   // The weekly derby: every landed fish scores, big ones more, golden ones five times. A new one starts every Monday.
   const DERBY = Object.freeze([[300, 1], [1200, 2], [3000, 4], [6000, 6], [10000, 8], [16000, 10]].map(([at, pearls]) => Object.freeze({ at, pearls })));
   const weekOf = day => Math.floor((day + 3) / 7);
@@ -231,7 +262,7 @@
   const stars = e => (e ? STAR_AT.filter(n => e.n >= n).length : 0);
   const bookStars = s => Object.values(s.book || {}).reduce((n, e) => n + stars(e), 0);
   const bookBonus = s => 1 + STAR_BONUS * bookStars(s);
-  const saleMult = s => bookBonus(s) * perk(s, 'grill') * twist(s, 'price') * outfitBonus(s) * (s.own && s.own.double ? 2 : 1) * (s.boost > 0 ? 2 : 1);
+  const saleMult = s => bookBonus(s) * perk(s, 'grill') * twist(s, 'price') * outfitBonus(s) * petBonus(s) * townBonus(s) * (s.own && s.own.double ? 2 : 1) * (s.boost > 0 ? 2 : 1);
 
   // ------------------------------------------------------- away and daily gift
   // The crew works on for up to 8 hours: 40% of the usual pace at first, then a slow trickle,
@@ -265,6 +296,7 @@
       starter: true, income: 0, savedAt: 0, carry: [], lake: [], paid: {},
       goal: null, book: {}, gift: { day: 0, n: 0 }, pearls: 0, perks: {}, tasks: null,
       own: {}, wear: 'classic', boost: 0, bought: 0, buys: [], videos: { day: 0, n: {} }, derby: null,
+      pets: {}, pet: '', town: 0, wins: 0,
     };
   }
   function sanitize(raw) {
@@ -300,6 +332,9 @@
     s.gift = { day: n(raw.gift && raw.gift.day, 0, 1e6, 0), n: n(raw.gift && raw.gift.n, 0, 1e6, 0) };
     for (const k of [...Object.keys(OUTFITS), 'double', 'novideo']) if (raw.own && raw.own[k]) s.own[k] = 1;
     if (outfits(s).includes(raw.wear)) s.wear = raw.wear;
+    for (const k of Object.keys(PETS)) if (raw.pets && raw.pets[k]) s.pets[k] = 1;
+    if (typeof raw.pet === 'string' && Object.keys(s.pets).includes(raw.pet)) s.pet = raw.pet;
+    s.town = n(raw.town, 0, TOWN_QUESTS, 0); s.wins = n(raw.wins, 0, 1e6, 0);
     s.boost = Number.isFinite(raw.boost) ? clamp(raw.boost, 0, 1e6) : 0;
     s.bought = n(raw.bought, 0, 1e6, 0);
     if (Array.isArray(raw.buys)) s.buys = raw.buys.filter(t => typeof t === 'string').slice(-200);
@@ -725,9 +760,11 @@
     const skipWorth = () => tidy(Math.max(100, S.income * HELPS.skip.seconds));
     function help(k, seconds) {
       if (k === 'rush') S.boost += seconds;
+      else if (k === 'sled') return true;                      // the City unloads it
       else if (k === 'skip') { const pay = skipWorth(); S.cash += pay; S.earned += pay; }
       else if (k === 'lure') { if (!lureGold()) return false; }
       else if (k === 'pearls') S.pearls += HELPS.pearls.give;
+      else if (k === 'spoils') { const p = sim.spoils; if (!p) return false; sim.spoils = null; S.cash += p.cash; S.earned += p.cash; S.pearls += p.pearls; }
       else if (k === 'away') { const pay = sim.offlineGain; if (!pay) return false; sim.offlineGain = 0; S.cash += pay; S.earned += pay; }
       return true;
     }
@@ -740,13 +777,36 @@
     /** How many videos of this kind are left today. */
     function videosLeft(k) {
       if (S.videos.day !== (sim.today || 0)) S.videos = { day: sim.today || 0, n: {} };
-      return k === 'away' && !sim.offlineGain ? 0 : HELPS[k].day ? Math.max(0, HELPS[k].day - (S.videos.n[k] || 0)) : 0;
+      return (k === 'away' && !sim.offlineGain) || (k === 'spoils' && !sim.spoils) ? 0 : HELPS[k].day ? Math.max(0, HELPS[k].day - (S.videos.n[k] || 0)) : 0;
     }
     /** The player watched a video to the end. */
     function videoDone(k) {
       if (videosLeft(k) < 1 || !help(k, HELPS[k].video)) return false;
       S.videos.n[k] = (S.videos.n[k] || 0) + 1; emit('help', { help: k, video: true }); save();
       return true;
+    }
+    /** A pet: pearls once, then it can be called or sent home for free. */
+    function callPet(k) {
+      if (!Object.keys(PETS).includes(k)) return false;
+      if (!S.pets[k]) { if (S.pearls < PETS[k].cost) return false; S.pearls -= PETS[k].cost; S.pets[k] = 1; S.pet = k; } else S.pet = S.pet === k ? '' : k;
+      emit('pet', { pet: S.pet }); save();
+      return true;
+    }
+    // ---- the City and the Icefield --------------------------------------------------
+    /** `n` City quests are finished: the new ones pay pearls and raise the steak price for good. */
+    function townGrew(n) {
+      n = clamp(Math.floor(n) || 0, 0, TOWN_QUESTS);
+      if (n <= S.town) return null;
+      const more = n - S.town, pearls = more * TOWN_PEARLS;
+      S.town = n; S.pearls += pearls; save();
+      return { more, pearls, bonus: townBonus(S) };
+    }
+    /** What the next battle pays, and the pay itself once it is won. */
+    const battlePay = () => ({ cash: tidy(Math.max(150, S.income * BATTLE.seconds)), pearls: isBoss(S.wins + 1) ? BATTLE.boss : BATTLE.pearls });
+    function battleWon() {
+      const pay = battlePay();
+      S.wins++; S.cash += pay.cash; S.earned += pay.cash; S.pearls += pay.pearls; sim.spoils = pay; save();
+      return pay;
     }
     function buyOutfit(k) {
       const o = OUTFITS[k];
@@ -1057,7 +1117,7 @@
         S.prestige++;
         const own = { boots: S.levels.boots, magnet: S.levels.magnet };                 // what the player wears comes along
         const keep = { prestige: S.prestige, stats: S.stats, savedAt: S.savedAt, goal: S.goal, book: S.book, gift: S.gift, perks: S.perks, tasks: S.tasks, pearls: S.pearls + LAKE_PEARLS,
-          own: S.own, wear: S.wear, boost: S.boost, bought: S.bought, buys: S.buys, videos: S.videos, derby: S.derby };
+          own: S.own, wear: S.wear, boost: S.boost, bought: S.bought, buys: S.buys, videos: S.videos, derby: S.derby, pets: S.pets, pet: S.pet, town: S.town, wins: S.wins };
         Object.assign(S, freshState(), keep, { starter: true, carry: [] });
         Object.assign(S.levels, own);
         for (const k of ['winch', 'slicer', 'saw']) S.levels[k] += perkLv(S, 'start');
@@ -1208,7 +1268,7 @@
     sim.refreshPads = refreshPads;
 
     Object.assign(sim, {
-      update, objective, save, applyOffline, dailyGift, giftWorth, goalProgress, goalPay, buyPerk, canBuyPerk, grant, buyHelp, videosLeft, videoDone, buyOutfit, skipWorth, padCost, cashRect, distToFish, fishHead,
+      update, objective, save, applyOffline, dailyGift, giftWorth, goalProgress, goalPay, buyPerk, canBuyPerk, callPet, townGrew, battlePay, battleWon, grant, buyHelp, videosLeft, videoDone, buyOutfit, skipWorth, padCost, cashRect, distToFish, fishHead,
       drainEvents() { const e = sim.events; sim.events = []; return e; },
       /** Erase the saved game for good: later save() calls (pagehide, autosave) become no-ops. */
       reset() {
@@ -1226,7 +1286,7 @@
   }
 
   return {
-    WATERS, waterOf, fishKey, TASKS_FROM, LAKE_PEARLS, allFish, PERKS, PERK_MAX, perkMax, SHOP, sold, HELPS, OUTFITS, OUTFIT_BONUS, outfits, outfitBonus, DERBY, weekOf, perkLv, perkCost, perkText, saleMult,
+    WATERS, waterOf, fishKey, TASKS_FROM, LAKE_PEARLS, allFish, PERKS, PERK_MAX, perkMax, SHOP, sold, HELPS, OUTFITS, OUTFIT_BONUS, outfits, outfitBonus, PETS, PET_BONUS, petBonus, TOWN_QUESTS, TOWN_BONUS, TOWN_PEARLS, townBonus, isBoss, spring, pearlsToSpend, DERBY, weekOf, perkLv, perkCost, perkText, saleMult,
     create, SAVE_KEY, lakeCost, lakeStage, LAKE_ROAD, nextLake, LAKE_BONUS, GOALS, goalText, STAR_AT, STAR_BONUS, stars, bookStars, bookBonus, awaySeconds, AWAY_MAX, X, Z, LINE_DZ, MAX_LINES, LAKE, TIERS, UPGRADES, PRICE, WINCH_CAP, PAD_SLOT, PLAYER_R,
     lineZ, angleDiff, mulberry32, sanitize, freshState, derived: D,
     __test: { sanitize, freshState },

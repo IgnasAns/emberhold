@@ -527,6 +527,7 @@ function tick(dt) {
       S.quests[q.id] = true;
       for (const k in q.reward) S.res[k] = (S.res[k] || 0) + q.reward[k];
       toast(`${ic('scroll')} Quest complete: <b>${q.name}</b>! +${costStr(q.reward)}`);
+      globalThis.EmberholdApp?.questDone?.();
     }
   }
 
@@ -562,6 +563,21 @@ function collectCrate() {
   S.event.next = 160 + Math.random() * 90;
   toast(`${ic('crate')} Supplies claimed: +${loot.wood}${ic('wood')} +${loot.coal}${ic('coal')} +${loot.food}${ic('food')}`);
 }
+
+/** A sled full of supplies, about four crates' worth and some steel. The shell sells it for a video or pearls. */
+function supplyLoot() {
+  const mul = (1 + S.pop * 0.1) * (1 + 0.25 * (furnaceLevel() - 1));
+  return { wood: Math.round(120 * mul), coal: Math.round(90 * mul), food: Math.round(80 * mul), steel: Math.round(12 * mul) };
+}
+function unloadSled() {
+  const loot = supplyLoot();
+  for (const k in loot) S.res[k] = (S.res[k] || 0) + loot[k];
+  toast(`${ic('shop-sled')} The sled is unloaded: ${Object.keys(loot).map(k => `+${loot[k]}${ic(k)}`).join(' ')}`);
+  save(); renderTopbar(); renderPanel();
+}
+/** Quests done and how far the town has grown past its first day: what the lake and the battle get out of the City. */
+const questCount = () => QUESTS.filter(q => S.quests[q.id]).length;
+const townSize = () => Math.max(0, S.tiles.reduce((n, t) => n + (t.b ? t.b.level || 1 : 0), 0) - 4 + furnaceLevel() - 1);   // four buildings stand there on day one
 
 // ---------- Ice fishing minigame ----------
 function fisheryTile() {
@@ -1144,6 +1160,7 @@ function renderDefaultPanel() {
        ④ Upgrade the Furnace to grow your warm zone. Reach <b>Lv.5</b> to awaken the Ember Age.</p>
     <button class="btn" data-action="open-map">${ic('map')} World Map: ${S.nodesDone}/${S.world.length} sites secured</button></section>
     <section class="quest-view" aria-labelledby="quest-title"><h3 id="quest-title">${ic('scroll')} Quests</h3>
+    <p>Each one pays at the lake too: <b>all steaks +5% for good</b> and <b>3 pearls</b>.</p>
     ${QUESTS.map(q => `<div class="stat-row"><span class="k">${S.quests[q.id] ? ic('check') : ic('todo')} ${q.name}</span><span class="v">${q.desc}</span></div>`).join('')}</section>`;
   const heroesHtml = `<section class="heroes-view" aria-labelledby="heroes-title">
       <header class="heroes-head"><h3 id="heroes-title">Heroes Lv.${S.heroLvl}</h3>
@@ -1595,7 +1612,7 @@ function frame(now) {
 
 // Test/debug hook (harmless in production).
 globalThis.__frost = {
-  state: () => S, act: handleAction, click: handleTileClick, startEvent, closeTop,
+  state: () => S, act: handleAction, click: handleTileClick, startEvent, closeTop, questCount, townSize, supplyLoot, unloadSled,
   // The shell pauses the settlement while the fishery or battle is on screen; time spent away
   // is credited at the usual offline rate when the player returns.
   pause() { if (cityPaused) return; cityPaused = true; save(); },

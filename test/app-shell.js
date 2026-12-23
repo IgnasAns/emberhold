@@ -4,6 +4,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
+const Sim = require('../js/fishery-sim.js');
 
 function makeButtons(modes) {
   return modes.map(mode => ({
@@ -13,7 +14,7 @@ function makeButtons(modes) {
   }));
 }
 
-function boot({ fishery = true, clash = true } = {}) {
+function boot({ fishery = true, clash = true, sim, store } = {}) {
   const buttons = makeButtons(['fishery', 'city', 'clash']);
   const nav = {
     hidden: true,
@@ -22,10 +23,12 @@ function boot({ fishery = true, clash = true } = {}) {
   };
   const fisheryMount = { hidden: false }, clashMount = { hidden: true };
   const notice = { textContent: '', setAttribute() {} };
+  let made = 0;
+  const sled = { hidden: false, innerHTML: '', classList: { toggle() {} }, addEventListener(type, fn) { this.click = what => fn({ target: { closest: () => ({ dataset: { sled: what } }) } }); } };
   const document = {
     body: { dataset: {}, appendChild() {} },
     getElementById(id) { return ({ 'fishery-mode': fisheryMount, 'clash-mode': clashMount, 'mode-nav': nav })[id]; },
-    createElement() { return notice; },
+    createElement() { return made++ ? sled : notice; },
   };
   const city = { res: { wood: 0, food: 0, coal: 0, steel: 0 } };
   const calls = [];
@@ -41,16 +44,18 @@ function boot({ fishery = true, clash = true } = {}) {
   let menuIsOpen = false;
   if (fishery) context.EmberholdFishery = { create(options) {
     callbacks.fishery = options;
-    return { show() { calls.push('fishery show'); }, hide() { calls.push('fishery hide'); },
+    return { sim, money: n => String(n), openShop() { calls.push('shop'); }, show() { calls.push('fishery show'); }, hide() { calls.push('fishery hide'); },
       menu(open) { menuIsOpen = open === undefined ? !menuIsOpen : !!open; calls.push('menu ' + menuIsOpen); }, menuOpen: () => menuIsOpen };
   } };
   if (clash) context.EmberholdClash = { create(options) {
     callbacks.clash = options;
     return { show() { calls.push('clash show'); }, hide() { calls.push('clash hide'); } };
   } };
+  if (sim) context.EmberholdFisherySim = Sim;
+  if (store) context.EmberholdStore = store;
   context.globalThis = context;
   vm.runInNewContext(fs.readFileSync(path.join(__dirname, '..', 'js', 'app-shell.js'), 'utf8'), context);
-  return { context, buttons, nav, fisheryMount, clashMount, city, calls, callbacks, notice };
+  return { context, buttons, nav, fisheryMount, clashMount, city, calls, callbacks, notice, sled };
 }
 
 // ---- the Fishery is the main game and opens first, with its own HUD (no switcher)
@@ -107,6 +112,31 @@ function boot({ fishery = true, clash = true } = {}) {
   callbacks.clash.onVictory({ loot: { wood: 25, steel: 2 } });
   assert.equal(city.res.wood, 25);
   assert.equal(city.res.steel, 2);
+}
+
+// ---- the City and the battle pay at the lake, and the supply sled is sold for a video or pearls
+{
+  const sim = Sim.create({ seed: 3 }), watched = [];
+  let ready = false;
+  const store = { videos: kind => sim.videosLeft(kind) > 0, watch: kind => watched.push(kind), skipsVideos: () => false, ready: () => ready };
+  const { context, callbacks, notice, sled, city, calls } = boot({ sim, store });
+  let quests = 1, unloaded = 0;
+  Object.assign(context.__frost, { questCount: () => quests, townSize: () => 10, supplyLoot: () => ({ wood: 5 }), unloadSled: () => unloaded++ });
+  context.EmberholdApp.questDone(); assert.equal(sim.S.town, 1); assert.match(notice.textContent, /steaks \+5% for good, \+3 pearls/);
+  notice.textContent = ''; context.EmberholdApp.questDone(); assert.equal(notice.textContent, '', 'the same quest pays once');
+  const { ladder } = callbacks.clash;
+  assert.equal(ladder.level(), 1); assert.ok(Math.abs(ladder.power() - 1.2) < 1e-9, 'ten levels in the City: twenty percent');
+  assert.equal(ladder.canDouble(), false);
+  assert.match(callbacks.clash.onVictory({ wood: 65 }), /^\+\$\d+ and 1 pearl$/); assert.equal(city.res.wood, 65); assert.equal(ladder.level(), 2); assert.equal(ladder.canDouble(), true);
+  const cash = sim.S.cash; ladder.double(); assert.deepEqual(watched, ['spoils']); sim.videoDone('spoils'); callbacks.fishery.onReward('spoils', true); assert.ok(sim.S.cash > cash); assert.match(notice.textContent, /^Doubled/); assert.equal(ladder.canDouble(), false);
+  callbacks.clash.onCity(); assert.equal(context.EmberholdApp.currentMode(), 'city');
+  assert.equal(sled.hidden, false); assert.match(sled.innerHTML, /data-sled="open"/);
+  sled.click('open'); assert.match(sled.innerHTML, /data-sled="video"/); assert.equal(context.EmberholdApp.back(), true); assert.equal(context.EmberholdApp.currentMode(), 'city', 'Back closes the sled first');
+  sled.click('video'); assert.deepEqual(watched, ['spoils', 'sled']); assert.equal(unloaded, 0, 'nothing before the video ends');
+  callbacks.fishery.onReward('sled', false, 'closed'); assert.equal(unloaded, 0); callbacks.fishery.onReward('sled', true); assert.equal(unloaded, 1);
+  sim.S.pearls = 10; sled.click('pearls'); assert.equal(unloaded, 2); assert.equal(sim.S.pearls, 0);
+  sled.click('pearls'); assert.equal(unloaded, 2); assert.match(notice.textContent, /pearls/); assert.equal(context.EmberholdApp.currentMode(), 'city', 'no shop, no detour');
+  ready = true; sled.click('pearls'); assert.equal(context.EmberholdApp.currentMode(), 'fishery'); assert.ok(calls.includes('shop')); assert.equal(sled.hidden, true);
 }
 
 // ---- Android Back: pause menu first, then a confirm-to-exit, and the other areas return to the Fishery

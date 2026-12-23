@@ -50,8 +50,8 @@ function memory() { const v = new Map(); return { getItem: k => (v.has(k) ? v.ge
   // nothing that costs money changes a chance: perks, outfits, items and help leave the golden fish as rare as before
   const sim = Sim.create({ seed: 8 }), S = sim.S, chance = sim.derived.goldChance(S);
   for (const id of Object.keys(Sim.SHOP)) sim.grant(id, id);
-  S.pearls = 1e6; for (const k of Object.keys(Sim.PERKS)) while (sim.buyPerk(k)); for (const k of Object.keys(Sim.OUTFITS)) sim.buyOutfit(k);
-  assert.equal(S.perks.luck, Sim.PERK_MAX); assert.ok(sim.buyHelp('rush')); assert.equal(sim.derived.goldChance(S), chance);
+  S.pearls = 1e6; for (const k of Object.keys(Sim.PERKS)) while (sim.buyPerk(k)); for (const k of Object.keys(Sim.OUTFITS)) sim.buyOutfit(k); for (const k of Object.keys(Sim.PETS)) assert.ok(sim.callPet(k));
+  assert.equal(S.perks.luck, Sim.perkMax('luck')); assert.ok(sim.buyHelp('rush') && sim.buyHelp('sled')); assert.equal(sim.derived.goldChance(S), chance);
   // the golden hook makes them pay more instead, by exactly what it says
   const golden = lv => {
     const sim = Sim.create({ seed: 22 }), bot = makeHuman(Sim, 22), got = []; if (lv) sim.S.perks.luck = lv;
@@ -97,6 +97,21 @@ function memory() { const v = new Map(); return { getItem: k => (v.has(k) ? v.ge
   sim.grant('golden_grill', 'g'); sim.grant('pearls_small', 'p'); sim.S.pearls += 50; sim.S.cash = 9999; sim.S.own.coral = 1;
   sim.reset(); const S = Sim.create({ seed: 10, storage }).S;
   assert.ok(S.own.double && !S.own.coral); assert.equal(S.pearls, 30); assert.ok(S.cash < 9999); assert.deepEqual(S.buys, ['g', 'p']);
+}
+{
+  // pets: pearls once, then they come and go for free; every one owned counts, also at home
+  const storage = memory(), sim = Sim.create({ seed: 12, storage }), S = sim.S, before = Sim.saleMult(S);
+  assert.equal(sim.callPet('penguin'), false); assert.equal(sim.callPet('constructor'), false);
+  S.pearls = Sim.PETS.penguin.cost + Sim.PETS.husky.cost + 5;
+  assert.ok(sim.callPet('penguin')); assert.equal(S.pet, 'penguin'); assert.ok(sim.callPet('husky')); assert.equal(S.pet, 'husky'); assert.equal(S.pearls, 5);
+  assert.ok(sim.callPet('husky')); assert.equal(S.pet, ''); assert.ok(sim.callPet('penguin')); assert.equal(S.pearls, 5, 'calling a pet is free');
+  assert.ok(Math.abs(Sim.saleMult(S) / before - (1 + 2 * Sim.PET_BONUS)) < 1e-9);
+  assert.equal(Sim.create({ seed: 12, storage }).S.pet, 'penguin');
+  // the biggest packs are only offered while there is that much left to buy
+  const all = Sim.pearlsToSpend(S); assert.ok(all > Sim.SHOP.pearls_whale.pearls, `a new player can spend ${all}`);
+  S.pearls = 1e6; for (const k of Object.keys(Sim.PERKS)) while (sim.buyPerk(k)); for (const k of Object.keys(Sim.OUTFITS)) sim.buyOutfit(k); for (const k of Object.keys(Sim.PETS)) if (!S.pets[k]) sim.callPet(k);
+  assert.equal(Sim.pearlsToSpend(S), 0);
+  const packs = ['small', 'medium', 'large', 'huge', 'giant', 'whale'].map(k => Sim.SHOP['pearls_' + k].pearls); assert.deepEqual(packs, [...packs].sort((a, b) => a - b));
 }
 {
   // the link to the phone: early answers wait for the game, receipts are always confirmed, a skipped video still counts against the day

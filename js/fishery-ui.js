@@ -57,6 +57,8 @@
       <div class="fy-cash" role="status" aria-live="off" aria-label="Cash"><span class="fy-cash-ico">${ic('cash')}</span><b data-fy="cash">0</b></div>
       <button type="button" class="fy-book" aria-label="Fish book" data-fy="book">${ic('book')}<b data-fy="bookN">0</b></button>
       <button type="button" class="fy-book fy-shopbtn" aria-label="Shop" data-fy="shop" hidden>${ic('shop')}<b>Shop</b></button>
+      <button type="button" class="fy-book fy-go fy-go--city" aria-label="Go to Emberhold City" data-fy="goCity" hidden>${ic('city')}<b>City</b></button>
+      <button type="button" class="fy-book fy-go fy-go--clash" aria-label="Go to Icefield Clash" data-fy="goClash" hidden>${ic('clash')}<b>Clash</b></button>
       <button type="button" class="fy-rush" aria-label="Double steak price" data-fy="rush" hidden>${ic('shop-rush')}<b data-fy="rushN"></b>${ic('shop-video')}</button>
       <div class="fy-goal" data-fy="goal" role="status" aria-live="off"><em data-fy="goalPic"></em><span data-fy="goalText"></span><b data-fy="goalPay"></b><i><u data-fy="goalBar"></u></i></div>
       <div class="fy-hint" data-fy="hint" aria-live="polite"></div>
@@ -232,6 +234,10 @@
       q('book').classList.toggle('is-new', newFish || sim.canBuyPerk());
       const S = sim.S, open = deep(), left = Math.ceil(S.boost), free = open && !left && store.videos('rush');
       if (q('shop').hidden === open) q('shop').hidden = !open;
+      const roam = open || S.stats.pads >= 4;               // after the first lesson
+      if (q('goCity').hidden === roam) { q('goCity').hidden = q('goClash').hidden = !roam; if (roam && !settings.city) toast('The City is open! Your fish feed it.', 'good', ic('city')); }
+      ui.classList.toggle('no-shop', !open);
+      q('goCity').classList.toggle('is-new', !settings.city); q('goClash').classList.toggle('is-new', !settings.clash);
       if (q('rush').hidden === !!(left || free)) q('rush').hidden = !(left || free);
       const two = n => String(n).padStart(2, '0');
       if (left) setText(q('rushN'), left < 3600 ? `${Math.floor(left / 60)}:${two(left % 60)}` : `${Math.floor(left / 3600)}:${two(Math.floor(left / 60) % 60)}:${two(left % 60)}`); else setText(q('rushN'), '');
@@ -262,13 +268,15 @@
     }
     function perksPage() {
       const S = sim.S;
-      return `<h2>Perks <span class="fy-have">${PEARL}${fmtCash(S.pearls)}</span></h2><p class="fy-stats">Perks stay with you on every lake. Pearls come from golden fish, daily tasks, the weekly derby and new lakes.</p><ul>${Object.keys(Sim.PERKS).map(k => {
+      return `<h2>Perks <span class="fy-have">${PEARL}${fmtCash(S.pearls)}</span></h2><p class="fy-stats">Perks stay with you on every lake. Pearls come from golden fish, daily tasks, the weekly derby, new lakes, City quests and battles.</p><ul>${Object.keys(Sim.PERKS).map(k => {
         const lv = Sim.perkLv(S, k), top = Sim.perkMax(k), max = lv >= top, cost = Sim.perkCost(lv);
-        return `<li class="fy-task"><div class="fy-tile">${ic('perk-' + k)}</div><span><b>${Sim.PERKS[k].name}</b><small>${Sim.perkText(k, max ? lv : lv + 1)}</small><span class="fy-pips" aria-label="Level ${lv} of ${top}">${Array.from({ length: top }, (_, i) => `<u class="${i < lv ? 'on' : ''}"></u>`).join('')}</span></span><button type="button" class="fy-btn${!max && S.pearls >= cost ? ' fy-btn--go' : ''}" data-perk="${k}"${max || (S.pearls < cost && !store.sells()) ? ' disabled' : ''}>${max ? 'Max' : `${cost}${PEARL}`}</button></li>`;
+        return `<li class="fy-task"><div class="fy-tile">${ic('perk-' + k)}</div><span><b>${Sim.PERKS[k].name}</b><small>${Sim.perkText(k, max ? lv : lv + 1)}</small><span class="fy-bar"><u style="transform:scaleX(${(lv / top).toFixed(3)})"></u><q>Level ${lv} of ${top}</q></span></span><button type="button" class="fy-btn${!max && S.pearls >= cost ? ' fy-btn--go' : ''}" data-perk="${k}"${max || (S.pearls < cost && !store.sells()) ? ' disabled' : ''}>${max ? 'Max' : `${cost}${PEARL}`}</button></li>`;
       }).join('')}</ul>`;
     }
     // ---- shop: pearls buy help and outfits everywhere; money and videos only where the phone has a store
-    const PACKS = ['pearls_small', 'pearls_medium', 'pearls_large', 'pearls_huge'];
+    const PACKS = ['pearls_small', 'pearls_medium', 'pearls_large', 'pearls_huge', 'pearls_giant', 'pearls_whale'];
+    // the two biggest packs show up only where the store sells them, and only while there is enough left to spend them on
+    const packsNow = () => PACKS.filter((id, i) => i < 4 || (store.price(id) && Sim.pearlsToSpend(sim.S) >= Sim.SHOP[id].pearls));
     const HELP_TEXT = {
       rush: ['Double steaks', () => `Steaks sell for double: ${store.videos('rush') ? '5 min a video, ' : ''}30 min for pearls`],
       skip: ['Half an hour of sales', () => `+$${fmtCash(sim.skipWorth())} right now`],
@@ -290,10 +298,15 @@
         const o = Sim.OUTFITS[k], on = S.wear === k, have = mine.includes(k);
         return `<li class="fy-card${on ? ' is-gold' : ''}"><div class="fy-plate">${ic('wear-' + k)}</div><b>${o.name}</b>${on ? '<em class="fy-check" aria-label="Wearing it"></em>' : have ? `<button type="button" class="fy-btn fy-btn--alt" data-wear="${k}">Wear</button>` : o.pack ? '<small>In the starter pack</small>' : cost(o.cost, `data-wear="${k}"`)}</li>`;
       }).join('');
-      const packs = !sells ? '' : `<h3 data-fy="packs">Pearls</h3>${store.ready() ? '' : '<p class="fy-stats">The shop needs an internet connection.</p>'}<ul class="fy-cards fy-packs">${PACKS.map(id => `<li class="fy-card">${store.more(id) > 0 ? `<i class="fy-more">+${store.more(id)}%</i>` : ''}<div class="fy-plate">${ic('shop-' + id)}</div><b>${fmtCash(Sim.SHOP[id].pearls)} pearls</b>${price(id)}</li>`).join('')}</ul>`;
+      const pets = Object.keys(Sim.PETS).map(k => {
+        const p = Sim.PETS[k], have = S.pets[k], on = S.pet === k;
+        return `<li class="fy-card${on ? ' is-gold' : ''}"><div class="fy-plate">${ic('pet-' + k)}</div><b>${p.name}</b>${have ? `<button type="button" class="fy-btn fy-btn--alt" data-pet="${k}">${on ? 'Send home' : 'Call'}</button>` : cost(p.cost, `data-pet="${k}"`)}</li>`;
+      }).join('');
+      const packs = !sells ? '' : `<h3 data-fy="packs">Pearls</h3>${store.ready() ? '' : '<p class="fy-stats">The shop needs an internet connection.</p>'}<ul class="fy-cards fy-packs">${packsNow().map(id => `<li class="fy-card">${store.more(id) > 0 ? `<i class="fy-more">+${store.more(id)}%</i>` : ''}<div class="fy-plate">${ic('shop-' + id)}</div><b>${fmtCash(Sim.SHOP[id].pearls)} pearls</b>${price(id)}</li>`).join('')}</ul>`;
       const good = !sells ? '' : `${(own.double || own.captain) && own.novideo ? '' : '<h3>For good</h3>'}<ul>${own.double || own.captain ? '' : `<li class="fy-task"><div class="fy-tile">${ic('shop-golden_grill')}</div><span><b>Golden grill</b><small>Every steak sells for double, on every lake</small></span>${price('golden_grill')}</li>`}${own.novideo ? '' : `<li class="fy-task"><div class="fy-tile">${ic('shop-skip_videos')}</div><span><b>Skip the videos</b><small>Video rewards without watching, and ${Sim.SHOP.skip_videos.pearls} pearls</small></span>${price('skip_videos')}</li>`}</ul>`;
       return `<h2>Shop <span class="fy-have">${PEARL}${fmtCash(S.pearls)}</span></h2>${offer}<h3 data-fy="help">Quick help</h3><ul>${help}</ul>
-        <h3>Outfits<small>Each one you own: all steaks +${Math.round(Sim.OUTFIT_BONUS * 100)}%</small></h3><ul class="fy-cards fy-wear">${wear}</ul>${packs}${good}
+        <h3>Outfits<small>Each one you own: all steaks +${Math.round(Sim.OUTFIT_BONUS * 100)}%</small></h3><ul class="fy-cards fy-wear">${wear}</ul>
+        <h3>Pets<small>They walk with you. Each one you own: all steaks +${Math.round(Sim.PET_BONUS * 100)}%</small></h3><ul class="fy-cards fy-pets">${pets}</ul>${packs}${good}
         ${sells ? `<p class="fy-stats">Nothing here is needed to finish the game.</p><div class="fy-row"><button type="button" class="fy-btn" data-restore="1"${store.busy() ? ' disabled' : ''}>Restore purchases</button>${store.choices() ? '<button type="button" class="fy-btn" data-choices="1">Ad choices</button>' : ''}</div>` : ''}`;
     }
     const goTo = part => { const el = q(part); if (el) q('page').scrollTop = el.offsetTop - q('page').offsetTop - 4; };
@@ -310,10 +323,12 @@
       } else if (what === 'reward') {
         if (FA) FA.log('video', { kind: d.kind, result: d.ok ? 'done' : d.why || 'none' });
         q('double').classList.remove('is-coming');
-        if (!d.ok) toast(d.why === 'closed' ? 'Watch the video to the end to get the reward' : 'No video right now. Try again a bit later.', 'warn');
+        if (d.kind === 'sled' || d.kind === 'spoils') ;          // for the City and the battle: the shell takes it from here
+        else if (!d.ok) toast(d.why === 'closed' ? 'Watch the video to the end to get the reward' : 'No video right now. Try again a bit later.', 'warn');
         else if (d.kind === 'away') { q('double').hidden = true; if (els.offline.hidden) toast('Doubled! The money is in your pocket', 'good'); else els.offlineText.innerHTML += '<br><b>Doubled!</b>'; audio.play('fanfare'); }
         else helped(d.kind);
         if (els.offline.hidden) sim.offlineGain = 0;
+        if (options.onReward && (d.kind === 'sled' || d.kind === 'spoils')) options.onReward(d.kind, d.ok, d.why);
       } else if (what === 'end') {
         if (d.id === 'restore') toast(d.back ? 'Your purchases are back' : d.why === 'error' ? 'The shop does not answer. Try again a bit later.' : 'Nothing to bring back: everything you bought is already here', d.back ? 'good' : '');
         else if (d.why === 'wait') card('Almost there', ic('shop-' + d.id), 'The payment is being confirmed. Your purchase arrives by itself as soon as it goes through.', 'OK');
@@ -356,6 +371,11 @@
       if (D.video) { audio.play('click'); store.watch(D.video); if (!album.hidden) drawPage(); return; }
       if (D.help || D.wear) {
         if (D.help ? sim.buyHelp(D.help) : sim.buyOutfit(D.wear)) { if (FA) FA.log(D.help ? 'help' : 'outfit', { kind: D.help || D.wear }); if (D.help) helped(D.help); else { audio.play('upgrade'); drawPage(); } }
+        else if (store.sells()) { audio.play('click'); goTo('packs'); } else toast('Not enough pearls yet', 'warn', PEARL);
+        return;
+      }
+      if (D.pet) {
+        if (sim.callPet(D.pet)) { if (FA) FA.log('pet', { kind: D.pet }); audio.play('upgrade'); drawPage(); }
         else if (store.sells()) { audio.play('click'); goTo('packs'); } else toast('Not enough pearls yet', 'warn', PEARL);
         return;
       }
@@ -512,8 +532,8 @@
       else if (t === 'taskDone') FA.log('task_done', { task: e.task.k, all: e.all ? 1 : 0 });
       else if (t === 'pay') FA.logOnce('first_sale');
     }
-    q('city').addEventListener('click', () => { toggleMenu(false); if (options.onMode) options.onMode('city'); });
-    q('clash').addEventListener('click', () => { toggleMenu(false); if (options.onMode) options.onMode('clash'); });
+    function visit(place) { audio.play('click'); toggleMenu(false); if (!settings[place]) { settings[place] = 1; saveSettings(); } if (options.onMode) options.onMode(place); }
+    for (const [button, place] of [['city', 'city'], ['clash', 'clash'], ['goCity', 'city'], ['goClash', 'clash']]) q(button).addEventListener('click', () => visit(place));
     let resetArmed = 0;
     q('reset').addEventListener('click', () => {
       if (!resetArmed) { resetArmed = 1; label(q('reset'), 'Tap again to erase everything'); win.setTimeout(() => { resetArmed = 0; label(q('reset'), 'Reset progress'); }, 3000); return; }
@@ -651,6 +671,8 @@
         endJoy(); keys.clear(); audio.suspend(); save();
       },
       menu: toggleMenu,
+      money: fmtCash,
+      openShop() { openAlbum(true, 'shop'); if (store.sells()) goTo('packs'); },
       menuOpen: () => !els.modal.hidden,
       /** Android Back closes the fish book or the welcome card first. */
       closeTop() {

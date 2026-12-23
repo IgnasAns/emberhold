@@ -13,6 +13,20 @@ assert.equal(good.held, 3);
 assert.equal(good.integrity, 100);
 assert.equal(clash._evaluateBattle(['orin', null, 'tavi'], ['wedge', 'wall', 'sweep']).results[1].won, false);
 
+// The ladder: the first battle is the old one, every later one is the same each time, winnable with a grown City, and bosses are the hard ones.
+assert.deepEqual(clash._makeBattle(1), { level: 1, foes: ['raiders', 'siege', 'scouts'], mul: 1, boss: false });
+let hardest = 0;
+for (let level = 1; level <= 200; level++) {
+  const battle = clash._makeBattle(level), again = clash._makeBattle(level);
+  assert.deepEqual(battle, again); assert.equal(battle.foes.length, 3); assert.ok(new Set(battle.foes).size > 1);
+  assert.equal(battle.boss, level % 5 === 0);
+  let power = 1; while (clash._bestPlan(battle.foes, power, battle.mul).held < 2) power += .02;
+  if (level < 10) assert.equal(power, 1, `battle ${level} can be won without the City`);
+  assert.ok(power < 1 + level * .045, `battle ${level} needs an army of ${power}`); hardest = Math.max(hardest, power);
+  if (level > 1) assert.ok(clash._lootOf(level).wood > clash._lootOf(level - 1).wood);
+}
+assert.ok(hardest > 3, 'a long way up');
+
 // Minimal DOM / animation scheduler exercises the public API without WebGL.
 const frames = new Map();
 let frameId = 0;
@@ -78,10 +92,11 @@ runBattle();
 assert.equal(game.state().phase, 'victory');
 assert.equal(game.state().results.held, 3);
 assert.deepEqual(payouts, [{ wood: 65, coal: 45, food: 60, steel: 10 }]);
-root.clickDataset({ action: 'replay' });
+for (let i = 0; i < 40; i++) { clock += 100; tick(clock); }
 root.clickDataset({ action: 'start' });
-runBattle();
-assert.equal(payouts.length, 1, 'replay cannot duplicate a reward');
+assert.equal(payouts.length, 1, 'a won battle pays once');
+root.clickDataset({ action: 'replay' });
+assert.equal(game.state().phase, 'planning');
 const snapshot = game.state();
 snapshot.assignments[0] = 'changed';
 assert.equal(game.state().assignments[0], 'orin', 'state() returns a safe copy');
@@ -91,6 +106,21 @@ assert.equal(frames.size, 0);
 game.show(); root.key('Escape');
 assert.equal(game.state().visible, false);
 game.destroy(); game.destroy();
+// with the shell's ladder: a win asks for the pay, the next plan is the next battle, a loss points to the City
+{
+  let level = 4, visits = 0; const box = new FakeElement(), pays = [];
+  const ladder = { level: () => level, power: () => 1.5, canDouble: () => true, double() { pays.push('double'); } };
+  const second = clash.create({ mount: box, ladder, onCity: () => visits++, onVictory: () => { level++; return '+$150 and 1 pearl'; } }), top = box.children[0];
+  second.show(); assert.equal(second.state().battle.level, 4);
+  const plan = clash._bestPlan(second.state().battle.foes, 1.5, second.state().battle.mul);
+  plan.heroes.forEach((hero, i) => { top.clickDataset({ lane: String(i) }); top.clickDataset({ hero }); top.clickDataset({ formation: plan.forms[i] }); });
+  top.clickDataset({ action: 'start' }); runBattle(); assert.equal(second.state().phase, 'victory');
+  assert.match(top.querySelector('[data-result]').innerHTML, /BATTLE 4[^]*\+\$150 and 1 pearl[^]*data-action="double"[^]*Next battle/);
+  top.clickDataset({ action: 'double' }); assert.deepEqual(pays, ['double']);
+  top.clickDataset({ action: 'replay' }); assert.equal(second.state().battle.level, 5); assert.equal(second.state().battle.boss, true);
+  top.clickDataset({ action: 'city' }); assert.equal(visits, 1);
+  second.destroy();
+}
 assert.equal(game.state().destroyed, true);
 assert.equal(mount.children.length, 0);
 assert.throws(() => game.show(), /destroyed/);

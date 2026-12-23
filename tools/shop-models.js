@@ -60,6 +60,41 @@
     return [g, { yaw: 0.4, pitch: 0.22 }];
   };
 
+  M['shop-pearls_giant'] = () => {                                                       // a sled piled high
+    const [g, put] = kit(), red = 0xe8412f;
+    for (const s of [-1, 1]) { put(tube([[-1.0, -0.86, s * 0.42], [0.5, -0.86, s * 0.42], [0.98, -0.7, s * 0.42], [1.1, -0.36, s * 0.42], [0.92, -0.2, s * 0.42]], 0.055), C.gold, GOLD); for (const x of [-0.7, 0, 0.6]) put(new T.CylinderGeometry(0.045, 0.045, 0.34, 12), C.gold, { at: [x, -0.68, s * 0.42], ...GOLD }); }
+    put(box(2.0, 0.14, 1.06, 0.05), red, { at: [-0.05, -0.48, 0], rough: 0.5 }); for (const s of [-1, 1]) { put(box(1.98, 0.42, 0.09, 0.04), red, { at: [-0.05, -0.24, s * 0.5], rough: 0.5 }); put(box(2.02, 0.07, 0.12, 0.03), C.gold, { at: [-0.05, -0.02, s * 0.5], ...GOLD }); }
+    put(box(0.09, 0.42, 1.0, 0.04), red, { at: [-1.02, -0.24, 0], rough: 0.5 }); put(box(0.09, 0.42, 1.0, 0.04), red, { at: [0.92, -0.24, 0], rough: 0.5 });
+    heap(put, [[-0.74, 0.02, 0.24, 0.29], [-0.26, 0.05, 0.3, 0.3], [0.24, 0.04, 0.3, 0.29], [0.66, 0.0, 0.2, 0.27], [-0.62, 0.04, -0.24, 0.29], [0.0, 0.05, -0.26, 0.3], [0.56, 0.02, -0.24, 0.28], [-0.5, 0.42, 0.04, 0.32], [0.02, 0.46, 0.08, 0.34], [0.48, 0.4, 0.02, 0.29], [-0.24, 0.84, 0.0, 0.31], [0.24, 0.82, 0.02, 0.28], [0.0, 1.16, 0.0, 0.27]]);
+    return [g, { yaw: 0.42, pitch: 0.2 }];
+  };
+  M['shop-pearls_whale'] = () => {                                                       // a golden whale with its mouth full of pearls
+    const [g, put] = kit(), gold = { ...GOLD, both: true };
+    put(ball(1, 40), 0x3f86e6, { at: [-0.1, -0.12, 0], size: [1.02, 0.74, 0.78], rough: 0.35 }); put(ball(1, 40), 0xf4f9ff, { at: [0.02, -0.34, 0.02], size: [0.94, 0.56, 0.745], rough: 0.5 });
+    put(ball(1, 36), 0x1d3f7a, { at: [0.62, -0.1, 0.3], size: [0.44, 0.3, 0.46], rough: 0.6 });
+    put(tube([[0.3, 0.08, 0.72], [0.72, 0.16, 0.66], [1.02, 0.06, 0.32], [1.02, -0.02, -0.1]], 0.06), C.gold, gold); put(tube([[0.3, -0.28, 0.74], [0.7, -0.42, 0.68], [1.02, -0.34, 0.34], [1.04, -0.22, -0.06]], 0.06), C.gold, gold);
+    for (const s of [-1, 1]) { const fluke = plate(q => { q.moveTo(0, 0); q.bezierCurveTo(0.1, 0.36, 0.42, 0.5, 0.66, 0.44); q.bezierCurveTo(0.5, 0.22, 0.4, 0.02, 0.1, -0.1); q.closePath(); }, 0.1, 0.04); put(fluke, 0x3f86e6, { at: [-1.02, 0.3, 0], rot: [0, s > 0 ? -0.9 : Math.PI + 0.9, 0.25], rough: 0.35 }); }
+    put(ball(0.4, 24), 0x3f86e6, { at: [-0.86, 0.12, 0], size: [0.9, 0.62, 0.6], rough: 0.35 });
+    put(ball(0.075, 20), C.ink, { at: [0.42, 0.24, 0.62] }); put(ball(0.026, 12), 0xffffff, { at: [0.45, 0.27, 0.69] });
+    const band = new T.TorusGeometry(0.27, 0.07, 12, 40); put(band, C.gold, { at: [0.0, 0.66, 0.02], rot: [Math.PI / 2 - 0.05, 0, 0], ...GOLD }); for (let i = 0; i < 6; i++) { const a = i / 6 * TAU; put(new T.ConeGeometry(0.085, 0.3, 4), C.gold, { at: [Math.cos(a) * 0.27, 0.84, 0.02 + Math.sin(a) * 0.27], ...GOLD }); put(ball(0.05, 14), C.red, { at: [Math.cos(a) * 0.27, 1.02, 0.02 + Math.sin(a) * 0.27] }); }
+    heap(put, [[0.5, -0.14, 0.62, 0.21], [0.78, -0.12, 0.5, 0.21], [0.95, -0.14, 0.22, 0.19], [0.66, 0.02, 0.5, 0.18], [0.5, -0.76, 0.86, 0.25], [0.94, -0.78, 0.66, 0.23], [0.06, -0.8, 0.9, 0.21], [0.74, -0.46, 0.84, 0.21]]);
+    return [g, { yaw: 0.5, pitch: 0.16 }];
+  };
+  M['shop-sled'] = () => {                                                               // supplies for the City: logs, coal and fish on a sled
+    const [g, put] = kit();
+    for (const s of [-1, 1]) { put(tube([[-1.0, -0.8, s * 0.4], [0.5, -0.8, s * 0.4], [0.98, -0.64, s * 0.4], [1.1, -0.3, s * 0.4], [0.92, -0.14, s * 0.4]], 0.055), C.steelDark, { metal: 0.4, rough: 0.3 }); for (const x of [-0.7, 0, 0.6]) put(new T.CylinderGeometry(0.045, 0.045, 0.32, 12), C.woodDark, { at: [x, -0.62, s * 0.4] }); }
+    planks(put, 2.0, 0.14, 1.0, -0.42, C.wood);
+    for (const [y, z] of [[-0.18, 0.28], [-0.18, -0.02], [-0.18, -0.32], [0.08, 0.13], [0.08, -0.17]]) { put(new T.CylinderGeometry(0.155, 0.155, 0.86, 20), C.woodDark, { at: [-0.52, y, z], rot: [0, 0, Math.PI / 2], rough: 0.8 }); put(new T.CylinderGeometry(0.125, 0.125, 0.88, 20), 0xf0cf94, { at: [-0.52, y, z], rot: [0, 0, Math.PI / 2], rough: 0.7 }); }
+    put(turned([[0, -0.34], [0.3, -0.34], [0.36, -0.05], [0.34, 0.2], [0, 0.16]], true), 0x3f86e6, { at: [0.42, 0.0, 0.1], rough: 0.7, both: true }); put(new T.TorusGeometry(0.345, 0.045, 12, 40), C.gold, { at: [0.42, 0.19, 0.1], rot: [Math.PI / 2, 0, 0], ...GOLD });
+    for (const [x, y, z, r] of [[0.26, 0.28, 0.2, 0.17], [0.58, 0.28, 0.18, 0.17], [0.42, 0.29, -0.06, 0.17], [0.42, 0.46, 0.12, 0.16]]) put(new T.DodecahedronGeometry(r, 0), 0x39425a, { at: [x, y, z], rough: 0.35, rot: [x * 5, z * 7, 0] });
+    put(tube([[-0.98, 0.22, 0.44], [-0.5, 0.36, 0.2], [-0.5, 0.36, -0.2], [-0.98, 0.1, -0.44]], 0.03), C.red, { rough: 0.6 });
+    return [g, { yaw: 0.42, pitch: 0.2 }];
+  };
+
+  // ---- pets, straight from the game
+  for (const [kind, size, y] of [['penguin', 1.75, -0.95], ['husky', 1.75, -0.95], ['cub', 1.75, -0.95], ['seal', 1.7, -0.98]])
+    M['pet-' + kind] = () => { const g = new T.Group(), p = G.models.pet(kind, { lit: cloth }); p.scale.setScalar(size); p.position.y = y; g.add(p); return [g, { yaw: kind === 'penguin' ? 0.35 : 0.62, pitch: 0.16, outline: 0.026 }]; };
+
   // ---- the packs
   M['shop-starter_pack'] = () => {
     const [g, put] = kit(), man = person('captain'); man.scale.setScalar(1.28); man.position.set(-0.22, -1, -0.2); man.rotation.y = 0.1; g.add(man);

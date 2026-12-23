@@ -40,7 +40,7 @@ import java.util.Map;
 final class Store {
     private static final String TAG = "Emberhold", KEPT = "receipts";
     private static final int KEEP = 40;                                  // the page remembers 200
-    private static final List<String> PACKS = Arrays.asList("pearls_small", "pearls_medium", "pearls_large", "pearls_huge");
+    private static final List<String> PACKS = Arrays.asList("pearls_small", "pearls_medium", "pearls_large", "pearls_huge", "pearls_giant", "pearls_whale");
     private static final List<String> LASTING = Arrays.asList("starter_pack", "golden_grill", "skip_videos");
 
     private final MainActivity app;

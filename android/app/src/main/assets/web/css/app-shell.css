@@ -53,9 +53,25 @@ body:not([data-mode="city"]) #app { visibility: hidden; }   /* no flash of the s
   #mode-nav button { min-height: 42px; padding: 3px 8px 3px 3px; font-size: 13px; }
   #mode-notice { top: 12px; left: 12px; right: auto; }
 }
+/* the supply sled: a button at the edge of the town, a small card once it is tapped */
+#sled { position: fixed; z-index: 60; right: max(10px, env(safe-area-inset-right)); top: calc(max(8px, env(safe-area-inset-top)) + 84px); font: 700 14px/1.2 Fredoka, system-ui, sans-serif; color: #fff; }
+#sled[hidden] { display: none; } #sled.is-open { z-index: 92; }
+#sled button { cursor: pointer; border: 0; font: inherit; color: #fff; }
+#sled > button { position: relative; display: block; width: 66px; height: 66px; padding: 0; background: none; }
+#sled > button .ic { display: block; width: 66px; height: 66px; margin-top: -8px; }
+#sled > button b { position: absolute; left: 50%; bottom: -3px; transform: translateX(-50%); padding: 2px 8px 3px; border-radius: 10px; border: 2.5px solid #14203c; background: #2c7a3a; font-size: 12.5px; }
+.sled-card { position: relative; width: 218px; padding: 9px 12px 12px; border-radius: 18px; border: 3px solid #14203c; background: linear-gradient(#4a6ba6, #2c4577); box-shadow: inset 0 0 0 2px rgba(214, 234, 255, .6), 0 4px 0 #0b1428; text-align: center; }
+.sled-card > .ic { display: block; width: 84px; height: 84px; margin: -4px auto -6px; }
+.sled-card > b { font-size: 17px; }
+.sled-card p { display: flex; flex-wrap: wrap; justify-content: center; margin: 4px 0 9px; } .sled-card p span { display: flex; align-items: center; margin: 1px 5px; font-size: 15px; } .sled-card p .ic { width: 26px; height: 26px; margin-right: 2px; }
+.sled-card button { display: inline-flex; align-items: center; justify-content: center; min-height: 44px; min-width: 88px; margin: 0 3px; padding: 2px 12px 4px 7px; border-radius: 14px; background: linear-gradient(#5fd35f, #2fa53f); box-shadow: inset 0 0 0 2.5px #14203c, 0 3px 0 #14203c; font-size: 16px; }
+.sled-card button .ic { width: 30px; height: 30px; margin-right: 4px; }
+.sled-card .sled-close { position: absolute; top: -13px; right: -13px; min-width: 44px; margin: 0; padding: 0; background: none; box-shadow: none; } .sled-card .sled-close .ic { width: 36px; height: 36px; margin: 0; }
+.city-busy #sled { display: none; }
 .city-busy[data-mode="city"] #mode-nav { display: none; }      /* a page, the map or the build row is open: nothing may cover it */
 /* held upright, the City and Clash have their own buttons along the bottom: sit above them, on the free left side */
 @media (max-aspect-ratio: 1/1) {
+  #sled { top: auto; bottom: calc(max(8px, env(safe-area-inset-bottom)) + 146px); }
   #mode-nav { top: auto; right: auto; left: max(8px, env(safe-area-inset-left)); bottom: calc(max(8px, env(safe-area-inset-bottom)) + 76px); }
   [data-mode="clash"] #mode-nav { display: none; }   /* its own close button leads back; the plan needs the room */
 }
