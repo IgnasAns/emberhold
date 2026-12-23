@@ -326,7 +326,7 @@ function create(api) {
     }
     const sg = new T.BufferGeometry();
     sg.setAttribute('position', new T.BufferAttribute(pos, 3));
-    snowPts = new T.Points(sg, new T.PointsMaterial({ color: 0xffffff, size: 0.07, transparent: true, opacity: 0.75 }));
+    snowPts = new T.Points(sg, new T.PointsMaterial({ color: 0xffffff, map: makeSpriteTexture('255,255,255'), size: 0.11, transparent: true, opacity: 0.85, depthWrite: false }));
     scene.add(snowPts);
 
     // night stars
@@ -339,7 +339,7 @@ function create(api) {
     }
     const stg = new T.BufferGeometry();
     stg.setAttribute('position', new T.BufferAttribute(starPos, 3));
-    stars = new T.Points(stg, new T.PointsMaterial({ color: 0xcfe0ff, size: 0.14, transparent: true, opacity: 0 }));
+    stars = new T.Points(stg, new T.PointsMaterial({ color: 0xcfe0ff, map: makeSpriteTexture('255,255,255'), size: 0.2, transparent: true, opacity: 0, depthWrite: false }));
     scene.add(stars);
 
     // ---- environment: open sky, seamless snowfield, and distant clouds ----
@@ -356,7 +356,7 @@ function create(api) {
       new T.MeshBasicMaterial({ map: new T.CanvasTexture(skyCv), side: T.BackSide, fog: false }));
     scene.add(skyDome);
 
-    groundDisc = new T.Mesh(new T.CircleGeometry(160, 64), lam(0xcae0f2));
+    groundDisc = new T.Mesh(new T.CircleGeometry(160, 64), lam(0xcadef2));
     groundDisc.rotation.x = -Math.PI / 2;
     groundDisc.position.y = -0.006;                 // just under the tiles, so the yard has no edge
     scene.add(groundDisc);

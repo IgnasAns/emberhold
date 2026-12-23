@@ -858,14 +858,19 @@ function setSheet(open) {
 }
 sheetToggle.addEventListener('click', () => setSheet(!sheetOpen));
 
+/** Messages sit below the status row, however many lines it takes. */
+function placeToasts() {
+  const bar = document.getElementById('topbar');
+  if (bar) toastsEl.style.top = Math.round(bar.getBoundingClientRect().bottom + 8) + 'px';
+}
+globalThis.addEventListener?.('resize', placeToasts);         // the phone was turned
 function toast(html, cls) {
   const el = document.createElement('div');
   el.className = 'toast' + (cls ? ' ' + cls : '');
   el.innerHTML = html; el._html = html;
   for (const old of [...toastsEl.children]) if (old._html === html) old.remove();       // the same words again: once is enough
   toastsEl.appendChild(el);
-  const bar = document.getElementById('topbar');
-  if (bar) toastsEl.style.top = Math.round(bar.getBoundingClientRect().bottom + 8) + 'px';      // below the status row, however many lines it takes
+  placeToasts();
   setTimeout(() => el.classList.add('fade'), 3800);
   setTimeout(() => el.remove(), 4500);
   while (toastsEl.children.length > 4) toastsEl.firstChild.remove();

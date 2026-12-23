@@ -419,4 +419,15 @@ function run(seconds, seed, opts = {}) {
   assert.ok(Sim.create({ seed: 1, state: { stats: { pads: 9 } } }).dailyGift(7).amount > 0, 'players from before gifts get one at once');
 }
 
+{
+  // the lake you left is the lake you come back to: same fish, same places, no trophy lying on another fish
+  const box = {}, storage = { getItem: k => (k in box ? box[k] : null), setItem: (k, v) => { box[k] = String(v); }, removeItem: k => { delete box[k]; } };
+  const sim = Sim.create({ seed: 31, storage }), bot = makeHuman(Sim, 31);
+  for (let i = 0; i < 30 * 150; i++) { sim.update(1 / 30, bot(sim, 1 / 30)); sim.drainEvents(); }
+  sim.save();
+  const list = s => s.fish.map(f => [f.tier, f.weight, +f.x.toFixed(1), +f.z.toFixed(1)].join()).sort(), left = list(sim), back = Sim.create({ seed: 77, storage });
+  back.update(1 / 30, { x: 0, z: 0 });
+  assert.ok(left.length > 0); const now = new Set(list(back)); assert.ok(left.every(f => now.has(f)), 'every fish is back in its place');
+}
+
 console.log('FISHERY SIM OK');

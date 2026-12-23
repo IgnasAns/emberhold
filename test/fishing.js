@@ -157,6 +157,18 @@ const save = JSON.parse(store.get('emberhold-save-v1'));
 if (!save || save.fishCaught < 4) throw new Error('fishing stats not saved');
 if (save.treasuresFound < 3) throw new Error('treasure stats not saved');
 
+// --- a refresh keeps the page as it is: buttons under a finger and scrolled rows stay put ---
+const toasts = document.getElementById('toasts');
+F.act('build', { type: 'tent' });
+if (!/buildpick/.test(document.getElementById('buildbar').innerHTML)) throw new Error('placing a building should show the slim strip, not the build row');
+if (!F.closeTop()) throw new Error('Back should cancel placing first');
+if (F.closeTop()) throw new Error('nothing left to close: Back should leave the City');
+
+// --- the same message never stacks up ---
+S.fishing = null; const before = toasts.children.length;
+for (let i = 0; i < 4; i++) F.act('fish-cast', {});
+if (toasts.children.length > before + 1) throw new Error('the same message was shown more than once');
+
 console.log('FISHING OK');
 console.log('  fisheryBuilt=true catchLoop=true earlyPull=true gotAway=true treasureDig=true quests(q11,q12)=true');
 
