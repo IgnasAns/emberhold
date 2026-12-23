@@ -26,7 +26,7 @@ import com.google.android.ump.UserMessagingPlatform;
    Runs on the main thread. */
 final class Videos {
     private static final String TAG = "Emberhold", USED = "used";
-    private static final long WAIT = 12_000, FRESH = 50 * 60_000;       // how long a tap waits; ads go stale after an hour
+    private static final long FIRST = 25_000, WAIT = 12_000, FRESH = 50 * 60_000;       // how long a tap waits (the first video also starts the ad service); ads go stale after an hour
 
     private final MainActivity app;
     private final SharedPreferences prefs;
@@ -73,7 +73,7 @@ final class Videos {
     }
 
     private void load() {
-        if (wanted) { clock.removeCallbacks(tooLate); clock.postDelayed(tooLate, WAIT); }
+        if (wanted) { clock.removeCallbacks(tooLate); clock.postDelayed(tooLate, started ? WAIT : FIRST); }
         if (loading) return;
         if (!started) {
             started = true;

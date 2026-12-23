@@ -27,6 +27,8 @@
       return Math.floor((Sim.SHOP[id].pearls / b.micros) / (Sim.SHOP.pearls_small.pearls / a.micros) * 100 - 100);
     },
     busy: () => busy,
+    /** The reward whose video is on its way ('' when none is). */
+    coming: () => videoFor,
     /** The player was in a video or in the payment sheet, not away from the game. */
     covered: () => !!busy || Date.now() - busyAt < 4000,
     buy(id) { if (busy || !items[id]) return; busy = id; call('buy', id); },

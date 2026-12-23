@@ -172,8 +172,8 @@
       welcome();
     }
     function welcome() { els.offline.hidden = false; refreshPaused(); }
-    q('offlineOk').addEventListener('click', () => { els.offline.hidden = true; q('double').hidden = true; sim.offlineGain = 0; els.offlineText.innerHTML = q('giftText').innerHTML = q('lakeText').innerHTML = ''; q('offlinePic').innerHTML = ''; shownLake = false; q('offlineTitle').textContent = 'Welcome back!'; q('offlineOk').textContent = 'Collect'; refreshPaused(); audio.resume(); audio.play('coin'); offerPack(); });
-    q('double').addEventListener('click', () => { audio.play('click'); store.watch('away'); });
+    q('offlineOk').addEventListener('click', () => { els.offline.hidden = true; q('double').hidden = true; if (store.coming() !== 'away') sim.offlineGain = 0; els.offlineText.innerHTML = q('giftText').innerHTML = q('lakeText').innerHTML = ''; q('offlinePic').innerHTML = ''; shownLake = false; q('offlineTitle').textContent = 'Welcome back!'; q('offlineOk').textContent = 'Collect'; refreshPaused(); audio.resume(); audio.play('coin'); offerPack(); });
+    q('double').addEventListener('click', () => { audio.play('click'); store.watch('away'); q('double').classList.toggle('is-coming', !!store.coming()); });
     function refreshPaused() {
       paused = !els.modal.hidden || !els.offline.hidden || !album.hidden;
       if (paused) { joy.active = false; joy.id = null; joy.dx = joy.dy = 0; els.joy.hidden = true; keys.clear(); }
@@ -262,7 +262,7 @@
       const help = Object.keys(HELP_TEXT).map(k => {
         const h = Sim.HELPS[k], video = store.videos(k);
         if (!h.cost && !(video || (S.videos.n[k] && (sells || store.skipsVideos())))) return '';
-        return `<li class="fy-task"><div class="fy-tile">${ic(k === 'pearls' ? 'shop-pearls_small' : 'shop-' + k)}</div><span><b>${HELP_TEXT[k][0]}</b><small>${HELP_TEXT[k][1]()}</small></span><span class="fy-ways">${video ? `<button type="button" class="fy-btn fy-btn--alt" data-video="${k}" aria-label="${store.skipsVideos() ? 'Take' : 'Watch a video'}"${store.busy() ? ' disabled' : ''}>${store.skipsVideos() ? 'Take' : ic('shop-video')}${k === 'pearls' ? `+${h.give}` : ''}</button>` : ''}${h.cost ? cost(h.cost, `data-help="${k}"`) : ''}</span></li>`;
+        return `<li class="fy-task"><div class="fy-tile">${ic(k === 'pearls' ? 'shop-pearls_small' : 'shop-' + k)}</div><span><b>${HELP_TEXT[k][0]}</b><small>${HELP_TEXT[k][1]()}</small></span><span class="fy-ways">${video ? `<button type="button" class="fy-btn fy-btn--alt${store.coming() === k ? ' is-coming' : ''}" data-video="${k}" aria-label="${store.skipsVideos() ? 'Take' : 'Watch a video'}"${store.busy() ? ' disabled' : ''}>${store.skipsVideos() ? 'Take' : ic('shop-video')}${k === 'pearls' ? `+${h.give}` : ''}</button>` : ''}${h.cost ? cost(h.cost, `data-help="${k}"`) : ''}</span></li>`;
       }).join('');
       const mine = Sim.outfits(S), wear = Object.keys(Sim.OUTFITS).filter(k => !Sim.OUTFITS[k].pack || mine.includes(k) || sells).map(k => {
         const o = Sim.OUTFITS[k], on = S.wear === k, have = mine.includes(k);
@@ -287,9 +287,11 @@
         album.hidden = true; card('Thank you!', ic('shop-' + d.id), BOUGHT[d.id] ? BOUGHT[d.id]() : `<b>${fmtCash(Sim.SHOP[d.id].pearls)} pearls</b> are in your pocket.`, 'Great'); audio.play('fanfare');
       } else if (what === 'reward') {
         if (FA) FA.log('video', { kind: d.kind, result: d.ok ? 'done' : d.why || 'none' });
+        q('double').classList.remove('is-coming');
         if (!d.ok) toast(d.why === 'closed' ? 'Watch the video to the end to get the reward' : 'No video right now. Try again a bit later.', 'warn');
-        else if (d.kind === 'away') { q('double').hidden = true; els.offlineText.innerHTML += '<br><b>Doubled!</b>'; audio.play('fanfare'); }
+        else if (d.kind === 'away') { q('double').hidden = true; if (els.offline.hidden) toast('Doubled! The money is in your pocket', 'good'); else els.offlineText.innerHTML += '<br><b>Doubled!</b>'; audio.play('fanfare'); }
         else helped(d.kind);
+        if (els.offline.hidden) sim.offlineGain = 0;
       } else if (what === 'end') {
         if (d.id === 'restore') toast(d.back ? 'Your purchases are back' : d.why === 'error' ? 'The shop does not answer. Try again a bit later.' : 'Nothing to bring back: everything you bought is already here', d.back ? 'good' : '');
         else if (d.why === 'wait') card('Almost there', ic('shop-' + d.id), 'The payment is being confirmed. Your purchase arrives by itself as soon as it goes through.', 'OK');

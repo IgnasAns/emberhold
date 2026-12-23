@@ -132,6 +132,8 @@
 .fy-btn .ic { width: 34px; height: 34px; margin: -4px 0; }
 .fy-btn:active { transform: translateY(2px); box-shadow: inset 0 2px 0 rgba(255, 255, 255, .4), 0 1px 0 var(--lip); }
 .fy-btn:disabled { filter: grayscale(.75); opacity: .75; cursor: default; }
+.fy-btn.is-coming { filter: none; opacity: 1; pointer-events: none; animation: fyWait .7s ease-in-out infinite alternate; }   /* its video is loading */
+@keyframes fyWait { to { transform: scale(.94); filter: brightness(1.18); } }
 .fy-btn--go { background: linear-gradient(#6fe45f, #2cb23d); } .fy-btn--alt { background: linear-gradient(#5cb8fb, #2a7bd8); }
 .fy-btn--danger { background: linear-gradient(#f08478, #c9443c); font-size: 15px; min-height: 42px; } .fy-btn--danger .ic { width: 28px; height: 28px; }
 .fy-row--set .fy-btn { justify-content: flex-start; font-size: 15px; text-align: left; }

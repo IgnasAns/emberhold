@@ -9,7 +9,8 @@ import UserMessagingPlatform
 @MainActor
 final class Videos: NSObject, FullScreenContentDelegate {
     private static let used = "videos.used"
-    private static let wait: UInt64 = 12_000_000_000, fresh: TimeInterval = 50 * 60   // how long a tap waits; ads go stale after an hour
+    // how long a tap waits (the first video also starts the ad service); ads go stale after an hour
+    private static let first: UInt64 = 25_000_000_000, wait: UInt64 = 12_000_000_000, fresh: TimeInterval = 50 * 60
 
     private unowned let page: GameViewController
     private var ad: RewardedAd?
@@ -48,7 +49,8 @@ final class Videos: NSObject, FullScreenContentDelegate {
     private func load() {
         if wanted {
             late?.cancel()
-            late = Task { try? await Task.sleep(nanoseconds: Self.wait); if !Task.isCancelled { answer("failed") } }
+            let time = started ? Self.wait : Self.first
+            late = Task { try? await Task.sleep(nanoseconds: time); if !Task.isCancelled { answer("failed") } }
         }
         if loading { return }
         if !started {
