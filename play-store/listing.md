@@ -16,7 +16,7 @@ At the start you can only pull the small ones, around 25 lb. The biggest fish is
 
 The yard works without you as well, up to 8 hours. When you come back next day there is a gift and some small tasks, for these you get pearls. Pearls are for upgrades which you do not lose when you move to a new lake.
 
-It is played with one thumb, the phone can be upright or sideways, internet is not needed.
+It is played with one thumb, the phone can be upright or sideways, and it works offline, internet is not needed.
 
 In the menu you will also find a winter town, by the way the steaks go there too.
 
