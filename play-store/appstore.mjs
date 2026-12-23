@@ -72,6 +72,14 @@ const NOTE = `The game needs no account. The shop opens from the book button und
 Videos are rewarded ads from Google AdMob and only start when the player taps a video button. The tracking question is shown before the first video.
 Restore purchases is at the bottom of the shop.`;
 
+// The number Apple can call about a review: the same as in my other apps, so it is not in this file.
+async function phone(mine) {
+  for (const other of (await list('/v1/apps?limit=200')).filter(x => x.id !== mine)) for (const v of (await call('GET', `/v1/apps/${other.id}/appStoreVersions?limit=2`)).data) {
+    const n = (await maybe(call('GET', `/v1/appStoreVersions/${v.id}/appStoreReviewDetail`))).data?.attributes.contactPhone;
+    if (n) return n;
+  }
+}
+
 const jobs = {
   async show() {
     const { app, version } = await game();
@@ -115,7 +123,7 @@ const jobs = {
       say('price: free');
     }
     const review = (await maybe(call('GET', `/v1/appStoreVersions/${version.id}/appStoreReviewDetail`))).data, a = { contactFirstName: 'Ignas', contactLastName: 'Anskaitis', contactEmail: 'ianskaitis@gmail.com', demoAccountRequired: false, notes: NOTE };
-    if (process.env.REVIEW_PHONE) a.contactPhone = process.env.REVIEW_PHONE;
+    if (!review?.attributes.contactPhone) a.contactPhone = process.env.REVIEW_PHONE || await phone(app.id);
     if (review) await change('appStoreReviewDetails', review.id, a); else await make('appStoreReviewDetails', a, { appStoreVersion: to('appStoreVersions', version.id) });
     say('note for the reviewer');
   },
