@@ -1,0 +1,9 @@
+{
+  "pearls_small": [0.99, "Handful of Pearls", "30 pearls for perks, outfits and help at the lake.", "30 pearls for perks, outfits and help."],
+  "pearls_medium": [4.99, "Bag of Pearls", "200 pearls for perks, outfits and help at the lake.", "200 pearls for perks, outfits and help."],
+  "pearls_large": [9.99, "Chest of Pearls", "450 pearls for perks, outfits and help at the lake.", "450 pearls for perks, outfits and help."],
+  "pearls_huge": [19.99, "Treasure of Pearls", "1,000 pearls for perks, outfits and help at the lake.", "1,000 pearls for perks, outfits and help."],
+  "starter_pack": [2.99, "Starter Pack", "120 pearls, 4 hours of double steak price and the Captain outfit. Once per player.", "120 pearls, 4 h double price, Captain outfit"],
+  "golden_grill": [7.99, "Golden Grill", "Every steak sells for double the price, for good.", "Every steak sells for double, for good."],
+  "skip_videos": [4.99, "Skip Videos", "Get every video reward without watching, for good. Includes 30 pearls.", "Video rewards without watching, 30 pearls."]
+}

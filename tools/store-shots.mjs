@@ -1,6 +1,6 @@
 // The store pictures: real moments from the game (tools/store-scenes.js) in a titled frame (tools/store-frame.html).
-//   node tools/store-shots.mjs [--sizes=play,iphone] [--only=giants,book] [--out=play-store/screenshots] [--soft]
-// --soft draws without the graphics card.
+//   node tools/store-shots.mjs [--sizes=play,iphone] [--only=giants,book] [--out=play-store/screenshots] [--soft] [--noshop]
+// --soft draws without the graphics card. --noshop leaves the shop out, for a version that has none.
 import { spawn } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -49,7 +49,7 @@ try {
   await size(412, 640, 1);
   await open('/index.html', GAME);
   await evaluate(source('store-scenes.js'));
-  const scenes = (await evaluate('StoreScenes.scenes.map((s, i) => ({ n: i + 1, name: s.name, title: s.title, sky: s.sky, save: JSON.stringify(s.save()) }))')).filter(s => !args.only || args.only.split(',').includes(s.name));
+  const scenes = (await evaluate('StoreScenes.scenes.map((s, i) => ({ n: i + 1, name: s.name, title: s.title, sky: s.sky, save: JSON.stringify(s.save()) }))')).filter(s => (!args.only || args.only.split(',').includes(s.name)) && !(args.noshop && s.name === 'outfits'));
   for (const kind of (args.sizes || 'play,iphone').split(',')) {
     const [W, H, top] = SIZES[kind], w = 412, scale = W * 0.92 / w, h = Math.round((H * (1 - top) - W * 0.04) / scale);
     fs.mkdirSync(path.join(outDir, kind), { recursive: true });
@@ -59,6 +59,7 @@ try {
       await open('/index.html', GAME);
       await evaluate(source('fishery-bot.js')); await evaluate(source('store-scenes.js'));
       await evaluate(`StoreScenes.stage(${JSON.stringify(s.name)})`);
+      if (args.noshop) await evaluate(`document.head.appendChild(Object.assign(document.createElement('style'), { textContent: '[data-fy="shop"], [data-tab="shop"] { display: none !important; } .fy-tabs { grid-template-columns: repeat(3, 1fr) !important; }' })); 1`);
       await delay(900);                                                         // pictures in the lists finish loading
       const shot = await picture('png');
       await size(W, H, 1);

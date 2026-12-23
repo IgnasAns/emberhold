@@ -106,6 +106,6 @@ items, reward videos, the daily reminder and the rating card; `js/store.js` is t
 - `ios/`: `Store.swift` (StoreKit 2), `Videos.swift`, `Reminder.swift`. It packs the same web folder the
   Android app ships. `.github/workflows/iphone.yml` starts it in the simulator on every push and
   makes the App Store build, still unsigned, from a tag such as `ios-v1.3.0`.
-- `play-store/products.cjs` lists the shop's items with their price in every country.
+- `play-store/items.json` has the shop's items. `play-store/products.cjs` puts them into Google Play with a price per country, `play-store/appstore.mjs` does the App Store page and items. Both only show what they would do until you add `--go`.
 
 `legacy/` keeps the original tap-to-catch dock prototype for reference; it is not loaded.

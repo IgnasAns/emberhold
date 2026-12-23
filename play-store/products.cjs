@@ -6,15 +6,7 @@
    A country pays the German price times its share in country-prices.json (1 where it is not listed). */
 const fs = require('fs'), path = require('path'), crypto = require('crypto');
 const PKG = 'com.ianskaitis.lumen', API = `https://androidpublisher.googleapis.com/androidpublisher/v3/applications/${PKG}`, GO = process.argv.includes('--go');
-const ITEMS = {
-  pearls_small: [0.99, 'Handful of Pearls', '30 pearls for perks, outfits and help at the lake.'],
-  pearls_medium: [4.99, 'Bag of Pearls', '200 pearls for perks, outfits and help at the lake.'],
-  pearls_large: [9.99, 'Chest of Pearls', '450 pearls for perks, outfits and help at the lake.'],
-  pearls_huge: [19.99, 'Treasure of Pearls', '1,000 pearls for perks, outfits and help at the lake.'],
-  starter_pack: [2.99, 'Starter Pack', '120 pearls, 4 hours of double steak price and the Captain outfit. Once per player.'],
-  golden_grill: [7.99, 'Golden Grill', 'Every steak sells for double the price, for good.'],
-  skip_videos: [4.99, 'Skip Videos', 'Get every video reward without watching, for good. Includes 30 pearls.'],
-};
+const ITEMS = require('./items.json');                                     // German price, name, description, short one for Apple
 const STEPS = [0.19, 0.29, 0.39, 0.49, 0.59, 0.69, 0.79, 0.89, 0.99, 1.29, 1.49, 1.79, 1.99, 2.29, 2.49, 2.99, 3.49, 3.99, 4.49, 4.99, 5.49, 5.99, 6.49, 6.99, 7.99, 8.99, 9.99, 10.99, 11.99, 12.99, 13.99, 14.99, 15.99, 16.99, 17.99, 18.99, 19.99, 21.99, 22.99, 23.99, 25.99];
 const step = v => STEPS.reduce((a, b) => (Math.abs(b - v) < Math.abs(a - v) ? b : a));
 const money = eur => ({ currencyCode: 'EUR', units: String(Math.trunc(eur)), nanos: Math.round((eur % 1) * 100) * 1e7 });

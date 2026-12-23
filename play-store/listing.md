@@ -1,72 +1,49 @@
-# Emberhold — Google Play Store Listing
+# Emberhold store texts
 
-## App name (30 chars max)
-Emberhold — Giant Catch
+Nothing here goes live before I say so. The part marked SHOP belongs to 1.3.0; leave it out as long as 1.2.0 is the live version.
 
-## Short description (80 chars max)
-Saw giant fish from the ice, grill, slice & serve the crowd. Expand your line!
+## Google Play
 
-## Full description (4000 chars max)
-Frozen giants are trapped in the ice. Cut them free, grill them, slice them and serve a hungry crowd!
+Title (30): Emberhold: Idle Fishing Tycoon
 
-Emberhold — Giant Catch is a satisfying arcade-idle fishing tycoon. Drag to run across a cracked frozen lake, saw colossal fish out of the ice, and watch your harpoon winch haul each one ashore. Then the money starts rolling.
+Short description (80): Idle fishing tycoon: saw giant fish from the ice, grill, slice and serve!
 
-🐟 TAKE ON GIANTS
-Walk up to a frozen fish and your ice saw goes to work. Every catch shows its weight — from little Arctic Char to Frostjaws, Leviathans and the Abyss King. Too heavy? Upgrade your winch and come back for it.
+Full description:
 
-🔥 GRILL FOR PROFIT
-Your catch rides the conveyor through a blazing grill arch and cooks right before your eyes — frozen blue to golden orange — before the saw slicer carves it into steaks.
+This is an idle fishing tycoon where you cut giant fish out of a frozen lake, grill them and sell the steaks.
 
-🍖 SLICE & SERVE
-Steaks heap up on the serving plate while a crowd of customers queues at the fence, each with an order bubble. Every sale drops cash on your pad. Run over it and the bills stack up on your back.
+At the start you can only pull the small ones, around 25 lb. The biggest fish is almost 10,000 lb, so for that one you will need a much better winch. By now there are six lakes with 42 fish, and sometimes a golden one shows up, it pays 8 times more.
 
-💵 STAND ON PADS, GROW YOUR EMPIRE
-Pour your cash into glowing floor pads to:
-• Upgrade the winch, slicer, ice saw and steak price
-• Run faster with better boots and scoop up cash with a magnet
-• Hire helper cutters to saw fish for you
-• Expand your line — build whole new conveyors, arches and slicers with their own crowds
+The yard works without you as well, up to 8 hours. When you come back next day there is a gift and some small tasks, for these you get pearls. Pearls are for upgrades which you do not lose when you move to a new lake.
 
-📈 IDLE-FRIENDLY
-Your fishery keeps earning while you're away — come back to a welcome-back bonus. Progress saves automatically.
+It is played with one thumb, the phone can be upright or sideways, internet is not needed.
 
-🔥 BONUS MODES INCLUDED
-Open the menu to visit Emberhold City — a full winter settlement builder with a Furnace, heroes, raids and a world map — and the Icefield Clash tactical battle. Steaks from your fishery stock the City's larder.
+In the menu you will also find a winter town, by the way the steaks go there too.
 
-✨ FEATURES
-• One-thumb controls: drag anywhere to move
-• Juicy 3D visuals — cracked ice, cooking fish, steam, sparks and snow
-• Original soundtrack and sound effects
-• Dozens of upgrades, 7 species of giant fish, up to 4 production lines
-• No ads. No in-app purchases. No internet required. Your save never leaves your device.
+SHOP: The game is free and you can finish it without paying. There is a shop with outfits and pearls. You can also watch a video for a bonus, but ads never start on their own.
 
-Ready to take on giants?
+If something is not working, write to me and I will have a look: ianskaitis@gmail.com
 
-## Category
-Games → Simulation (also fits: Casual / Arcade)
+What is new in 1.2.0 (500):
 
-## Tags (suggested)
-idle, tycoon, arcade, fishing, simulation, offline
+Six lakes and 42 fish to find, with rare golden ones worth a lot more. Every day brings a gift and three small tasks, and the pearls you earn buy upgrades you keep for good. You can now play upright or sideways, the start is quicker and saving up takes less waiting. Runs lighter on older phones too.
 
-## Content rating questionnaire guidance (IARC)
-- Genre: Simulation / Casual (the optional bonus battle has abstract fantasy combat)
-- Violence: none in the main game; mild fantasy violence in the optional Icefield Clash / City raids (no blood/gore) → typically "Everyone" or "Everyone 10+" (Mild Fantasy Violence)
-- No gambling, no sexual content, no profanity, no controlled substances
-- Users interact: NO (no multiplayer/chat)
-- Shares location: NO
+What is new in 1.3.0 (500):
 
-## Data safety (Play Console form)
-- Data collected: NONE
-- Data shared: NONE
-- This app declares no permissions and works fully offline.
-- Optional note: "Game progress is stored only on the device (local app storage)."
+There is a shop now. Your pearls buy outfits for the angler, and each one makes your steaks worth a bit more. New weekly derby: every fish you land scores, golden ones five times. Perks go up to level ten. You can also watch a video for a bonus when you feel like it, nothing plays by itself.
 
-## Target audience & content
-- Target age: 13+ (or 18+ to keep it simple) — do NOT select "Designed for children"
-- Ads: "No, the app does not contain ads"
-- News app: No | COVID apps: No | Data safety: no data collected
-- Privacy policy: REQUIRED URL — see privacy-policy.md (host it on GitHub Pages or any public URL)
+Pictures (1080x1920): screenshots/play for 1.3.0, screenshots/play-1.2.0 for 1.2.0, which has no shop button.
 
-## Contact details (store listing)
-- Email: (your public support email — required to show on the listing)
-- Website: optional
+## App Store (iPhone)
+
+Name (30): Emberhold: Idle Fishing Tycoon
+
+Subtitle (30): Saw giant fish out of the ice
+
+Keywords (100): arcade,grill,cook,restaurant,whale,winter,relax,offline,catch,snow,factory,upgrade,fisher,clicker
+
+Promotional text (170): Six frozen lakes, 42 giant fish and a very hungry crowd. Bring your saw.
+
+Description: the same as on Google Play, with the SHOP part.
+
+Pictures: screenshots/iphone (1320x2868, for 6.9 inch).
