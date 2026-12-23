@@ -193,6 +193,7 @@ const cheby = (x, y) => Math.max(Math.abs(x - CENTER), Math.abs(y - CENTER));
 const furnaceTile  = () => S.tiles[idx(CENTER, CENTER)].b;
 const furnaceLevel = () => (furnaceTile() ? furnaceTile().level : 1);
 const heatRadius   = () => (S.furnaceOn ? 1 + furnaceLevel() + (S.overdrive ? 1 : 0) : 0);
+const cheby2       = (p, x, y) => Math.max(Math.abs(p.x - x), Math.abs(p.y - y));
 const isMelted     = (x, y) => cheby(x, y) <= heatRadius();
 const isNight      = () => (S.dayT % DAY_LEN) > 55;
 
@@ -618,7 +619,9 @@ function hookFish() {
 // ---------- Buried treasures ----------
 function spawnTreasure() {
   S.treasureNext = 90 + Math.random() * 70;
-  const spots = S.tiles.filter(t => !t.b && !isMelted(t.x, t.y));
+  // just behind the palisade, where the camera always looks: anywhere else it could lie off the screen
+  const back = n => S.tiles.filter(t => !t.b && !isMelted(t.x, t.y) && t.y === CENTER - heatRadius() - n && Math.abs(t.x - CENTER) <= Math.min(2, heatRadius()));
+  const spots = back(2).length ? back(2) : back(1);
   if (!spots.length) return;
   const t = spots[(Math.random() * spots.length) | 0];
   S.treasure = { x: t.x, y: t.y, t: 25 };
@@ -1447,8 +1450,10 @@ function canvasTile(e) {
 function handleTileClick(x, y) {
   const t = tile(x, y);
   if (!t) return;
-  if (S.crate && S.crate.x === x && S.crate.y === y) { collectCrate(); return; }
-  if (S.treasure && S.treasure.x === x && S.treasure.y === y) { digTreasure(); return; }
+  // a thumb is wider than a tile: next to the crate or the glint counts too, unless a building was tapped
+  const hit = p => p && ((p.x === x && p.y === y) || (!buildMode && !(tile(x, y) && tile(x, y).b) && cheby2(p, x, y) <= 1));
+  if (hit(S.crate)) { collectCrate(); return; }
+  if (hit(S.treasure)) { digTreasure(); return; }
   if (S.fishing && S.fishing.x === x && S.fishing.y === y) {
     hookFish(); renderPanel(); renderFishgame(); return;
   }

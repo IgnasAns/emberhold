@@ -9,6 +9,7 @@ final class GameViewController: UIViewController, WKNavigationDelegate, WKUIDele
     private var web: WKWebView!
     private lazy var store = Store(page: self)
     private lazy var videos = Videos(page: self)
+    private let knock: [String: UIImpactFeedbackGenerator] = ["light": .init(style: .light), "medium": .init(style: .medium), "strong": .init(style: .heavy)]
 
     override var prefersStatusBarHidden: Bool { true }
     override var preferredScreenEdgesDeferringSystemGestures: UIRectEdge { .all }      // the thumb stick reaches the edges
@@ -53,6 +54,7 @@ final class GameViewController: UIViewController, WKNavigationDelegate, WKUIDele
             storeDone: token => ask('storeDone', token),
             video: () => ask('video'), adChoices: () => now.adChoices, openAdChoices: () => ask('openAdChoices'),
             review: () => ask('review'),
+            tap: strength => ask('tap', strength > 40 ? 'strong' : strength > 14 ? 'medium' : 'light'),
             reminder: () => now.reminder, setReminder: on => { now.reminder = !!on; ask('setReminder', !!on); },
           };
           const save = \(keptSave());
@@ -71,6 +73,7 @@ final class GameViewController: UIViewController, WKNavigationDelegate, WKUIDele
         case "storeDone": keepSave(); store.done(text)
         case "video": videos.show()
         case "openAdChoices": videos.openChoices()
+        case "tap": knock[text]?.impactOccurred()
         case "review": Review.ask(in: view.window?.windowScene)
         case "setReminder": Reminder.set(ask["value"] as? Bool ?? false) { [weak self] on in
             self?.run("EmberholdNative.now.reminder = \(on); window.dispatchEvent(new Event('focus'))")

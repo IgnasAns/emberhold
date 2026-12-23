@@ -61,7 +61,7 @@
       matte: new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.92, metalness: 0, envMap: env, envMapIntensity: 0.18 }),
     };
 
-    const world = W3.create({ scene, mats, quality, env });
+    const world = W3.create({ scene, mats, quality, env, lake: water });
     if (look.ice) world.ice.material.onBeforeCompile = shader => {      // repaint the blue ice, keep its light and dark streaks
       shader.uniforms.uIce = { value: G.col(look.ice) };
       shader.fragmentShader = shader.fragmentShader
@@ -70,6 +70,7 @@
           float iceL = dot(diffuseColor.rgb, vec3(0.3, 0.59, 0.11));
           diffuseColor.rgb = mix(uIce * (0.3 + 1.5 * iceL), diffuseColor.rgb, 0.08);`);
     };
+    world.dress(sim.S.levels);
     for (let k = 0; k < sim.S.lines; k++) world.buildLine(k);
     world.setLocked(sim.S.lines);
     let knownLines = sim.S.lines, opening = true;       // `opening`: what is there on the first picture is simply there, it does not grow in
@@ -289,19 +290,19 @@
 
     // per line dynamic meshes: steak pile, cash bundles, flying things ---------------------------------
     const lineDyn = [];
-    const PILE_MAX = 150, BUNDLE_MAX = 72;
+    const PILE_MAX = sim.cap.pile, BUNDLE_MAX = 168;
     const bundleGeo = G.models.bundle();
     function heapPos(i) {
       // deterministic messy heap on the serving plate: layers of tilted discs
-      const layerCaps = [28, 22, 17, 12, 8, 5, 3, 2];
+      const layerCaps = [24, 20, 17, 14, 12, 10, 8, 7, 5, 3];
       let layer = 0, rest = i;
       while (rest >= layerCaps[layer] && layer < layerCaps.length - 1) { rest -= layerCaps[layer]; layer++; }
       const cap = layerCaps[layer];
       const rr = G.rngOf(i * 977 + 13);
       const ring = Math.sqrt((rest + 0.5) / cap);
       const a = rest * 2.39996 + rr() * 0.6;
-      const rad = (1.28 - layer * 0.14) * ring;
-      return { x: X.pile + Math.cos(a) * rad * 1.05, y: 0.08 + layer * 0.11 + rr() * 0.04, z: Math.sin(a) * rad * 1.1, ry: rr() * TAU, rx: (rr() - 0.5) * 0.5, rz: (rr() - 0.5) * 0.5 };
+      const rad = (1.3 - layer * 0.115) * ring;
+      return { x: X.pile + Math.cos(a) * rad * 1.05, y: 0.1 + layer * 0.145 + rr() * 0.05, z: Math.sin(a) * rad * 1.1, ry: rr() * TAU, rx: (rr() - 0.5) * 0.5, rz: (rr() - 0.5) * 0.5 };
     }
     const heap = Array.from({ length: PILE_MAX }, (_, i) => heapPos(i));
     function buildLineDyn(k) {
@@ -310,7 +311,9 @@
       const pile = new T.InstancedMesh(steakGeo, mats.matte, PILE_MAX); pile.castShadow = true; pile.receiveShadow = true; pile.frustumCulled = false; pile.count = 0;
       const cash = new T.InstancedMesh(bundleGeo, mats.matte, BUNDLE_MAX); cash.castShadow = true; cash.receiveShadow = true; cash.frustumCulled = false; cash.count = 0;
       L.group.add(pile); L.group.add(cash);
-      lineDyn[k] = { pile, cash, shownPile: -1, shownCash: -1, jam: 0 };
+      const tagArt = textTexture('MAX', 'up'), tag = new T.Sprite(new T.SpriteMaterial({ map: tagArt.texture, transparent: true, depthWrite: false, depthTest: false }));
+      tag.scale.set(0.95 * tagArt.aspect, 0.95, 1); tag.position.set(X.pile, 2.7, 0); tag.renderOrder = 58; tag.visible = false; L.group.add(tag);
+      lineDyn[k] = { pile, cash, tag, shownPile: -1, shownCash: -1, jam: 0 };
     }
     for (let k = 0; k < sim.S.lines; k++) buildLineDyn(k);
     const fly = { steaks: new T.InstancedMesh(steakGeo, mats.matte, 140), bills: new T.InstancedMesh(G.models.bill(), mats.matte, 140) };
@@ -404,7 +407,8 @@
       const cx = clamp(cam.x, LAKE.x0 + 6, X.fence + 1.5), cz = clamp(cam.z, zN + 2, Z.south - 1);
       cam.h += (wantVisibleHeight() - cam.h) * (1 - Math.exp(-dt * 2.2));
       const dist = (cam.h / 2) / Math.tan(CAM.fov * Math.PI / 360) * Math.sin(CAM.pitch) ;
-      let tx = cx + (cam.ox || 0), tz = cz + (cam.oz || 0), ty = 0.6;
+      const up = cam.aspect < 1 ? cam.h * 0.085 : 0;            // upright phone: the bars take the top, so look a little further up the yard
+      let tx = cx + (cam.ox || 0) + Math.sin(CAM.yaw) * up, tz = cz + (cam.oz || 0) - Math.cos(CAM.yaw) * up, ty = 0.6;
       let yaw = CAM.yaw, pitch = CAM.pitch, d = dist;
       if (cam.override) { tx = cam.override.x; tz = cam.override.z; ty = cam.override.y || 0.6; d = cam.override.dist || d; yaw = cam.override.yaw !== undefined ? cam.override.yaw : yaw; pitch = cam.override.pitch !== undefined ? cam.override.pitch : pitch; }
       cam.shakeT += dt * 38;
@@ -506,20 +510,27 @@
           floatText('Need cash!', e.pad.x, 3.0, e.pad.z, 'locked', 1.1, 0.7); audio.play('nope'); break;
         }
         case 'padDone': {
-          const p = e.pad;
+          const p = e.pad, built = p.type === 'slicer' || p.type === 'winch' ? world.dress(sim.S.levels) : '';
           shockwave(p.x, p.z, 0xfff0a0, 4.5);
           burst(poolAdd, 40, p.x, 0.6, p.z, { speed: 5, up: 7, s0: 0.35, s1: 0.04, c0: COL.yellow, life: 1.0, grav: 6, spread: 1.2 });
           burst(pool, 24, p.x, 0.6, p.z, { speed: 4.5, up: 6, s0: 0.2, s1: 0.1, c0: [...lin(0x6fe0ff), 1], life: 1.1, grav: 7, spread: 1.2 });
           const kind = p.type;
           const road = kind === 'lake' && !p.last;
           const label2 = road ? '+1 PEARL' : { winch: 'WINCH UP!', slicer: 'SLICER UP!', saw: 'SAW UP!', price: 'PRICE UP!', boots: 'FASTER!', magnet: 'MAGNET!', helper: 'NEW HELPER!', line: 'NEW LINE!', lake: 'NEW LAKE!' }[kind] || 'UPGRADE!';
-          floatText(label2, p.x, 3.2, p.z, 'up', 1.6, 1.4);
-          audio.play(kind === 'line' || kind === 'lake' ? 'fanfare' : 'upgrade');
+          floatText(built ? `NEW ${built.toUpperCase()}!` : label2, p.x, 3.2, p.z, 'up', built ? 2.2 : 1.6, 1.4);
+          audio.play(kind === 'line' || kind === 'lake' || built ? 'fanfare' : 'upgrade');
+          if (built && opts.onBuilt) opts.onBuilt();
+          if (built) for (const L of world.lines) if (L) {          // the old machine goes up in steam, the new one stands there in a shower of sparks
+            const x = built === 'winch' ? X.winch : X.mouth + 1.7, z = L.z0 + (built === 'winch' ? Z.winch : 0);
+            shockwave(x, z, 0xffe27a, 6.5);
+            burst(pool, 26, x, 0.9, z, { speed: 4.5, up: 3.5, s0: 0.9, s1: 2.4, c0: COL.steam, life: 0.9, grav: -0.6, spread: 2.4 });
+            burst(poolAdd, 46, x, 1.6, z, { speed: 6, up: 9, s0: 0.42, s1: 0.04, c0: COL.yellow, life: 1.4, grav: 7, spread: 2.2 });
+          }
           if (opts.onToast) {
             const S = sim.S, D = Sim.derived, lv = S.levels;
             const msg = {
-              winch: () => `Winch Lv ${lv.winch}: hauls up to ${D.winchCap(S)} lb`,
-              slicer: () => `Slicer Lv ${lv.slicer}: ${D.sliceRate(S).toFixed(1)} steaks per second`,
+              winch: () => `${built ? G.FORM_NAMES[world.winchForm] + ' winch built' : `Winch Lv ${lv.winch}`}: hauls up to ${D.winchCap(S)} lb`,
+              slicer: () => `${built ? G.FORM_NAMES[world.form] + ' slicer built' : `Slicer Lv ${lv.slicer}`}: ${D.sliceRate(S).toFixed(1)} steaks per second`,
               saw: () => `Ice saw Lv ${lv.saw}: cuts ${Math.round((D.sawMult(S) - 1) * 100)}% faster`,
               price: () => `Steaks now sell for $${G.compact(D.price(S))} each`,
               boots: () => `Boots Lv ${lv.boots}: you run faster`,
@@ -644,24 +655,25 @@
         // steak pile (landed) + cash bundles
         const dyn = lineDyn[k]; if (!dyn) continue;
         const cnt = Math.min(PILE_MAX, S.pile.count);
+        dyn.tag.visible = cnt >= PILE_MAX; if (dyn.tag.visible) dyn.tag.position.y = 2.7 + Math.sin(time * 5) * 0.12;
         if (cnt !== dyn.shownPile) {
           for (let i = 0; i < cnt; i++) {
             const hp = heap[i];
-            dm.position.set(hp.x, hp.y, hp.z); dm.rotation.set(hp.rx, hp.ry, hp.rz); dm.scale.set(1, 1, 1); dm.updateMatrix();
+            dm.position.set(hp.x, hp.y, hp.z); dm.rotation.set(hp.rx, hp.ry, hp.rz); dm.scale.setScalar(1.12); dm.updateMatrix();
             dyn.pile.setMatrixAt(i, dm.matrix);
           }
           dyn.pile.count = cnt; dyn.pile.instanceMatrix.needsUpdate = true; dyn.shownPile = cnt;
         }
-        const amount = S.cash.amount, bv = Math.max(1, Math.ceil(amount / BUNDLE_MAX));
-        const nb = Math.min(BUNDLE_MAX, Math.ceil(amount / bv));
-        if (nb !== dyn.shownCash || dyn.cashBv !== bv) {
+        // a bundle per steak sold at first, then ever slower, so the block only grows while money comes in
+        const sold = S.cash.amount / Sim.derived.price(sim.S), nb = Math.min(BUNDLE_MAX, Math.ceil(sold <= 48 ? sold : 48 + 30 * Math.log2(sold / 48)));
+        if (nb !== dyn.shownCash) {
           for (let i = 0; i < nb; i++) {
             const layer = Math.floor(i / 12), r = i % 12, cx = r % 4, cz = Math.floor(r / 4);
             dm.position.set(X.cash + (cx - 1.5) * 0.7, 0.04 + layer * 0.128, Z.cash + (cz - 1) * 0.37);
             dm.rotation.set(0, (layer % 2 ? 0.05 : -0.03), 0); dm.scale.set(1, 1, 1); dm.updateMatrix();
             dyn.cash.setMatrixAt(i, dm.matrix);
           }
-          dyn.cash.count = nb; dyn.cash.instanceMatrix.needsUpdate = true; dyn.shownCash = nb; dyn.cashBv = bv;
+          dyn.cash.count = nb; dyn.cash.instanceMatrix.needsUpdate = true; dyn.shownCash = nb;
         }
         // flying steaks out of the slicer chute
         S.pile.flights.forEach((fl, j) => {
@@ -693,6 +705,12 @@
               life: 1.1 + Math.random() * 0.7, s0: 0.7, s1: 2.2, c0: [...lin(0xffffff), 0.26], grav: -0.3, drag: 0.6, spin: (Math.random() - 0.5) * 2 });
             if (Math.random() < 0.14) poolAdd.emit({ x: px, y: 1.2, z: pz, vx: (Math.random() - 0.5) * 3, vy: 3 + Math.random() * 3, vz: (Math.random() - 0.5) * 3, life: 0.8, s0: 0.12, s1: 0.03, c0: COL.spark, grav: 7 });   // embers
           }
+        }
+        // chimneys: a thin wisp from the first ones, two proud plumes from the big works
+        if (S.slicer.fish) for (let i = due(dt, world.form > 1 ? 9 : 4); i > 0; i--) {
+          const big = world.form > 1, one = big && Math.random() < 0.45;
+          pool.emit({ x: X.mouth + (one ? 2.35 : big ? 2.85 : 2.74), y: big ? (one ? 3.35 : 3.8) : 2.8, z: L.z0 - (one ? 1.05 : big ? 0.95 : 0.8), vx: 0.5 + Math.random() * 0.5, vy: 1.5 + Math.random() * 0.6, vz: (Math.random() - 0.5) * 0.4,
+            life: 1.3 + Math.random() * 0.6, s0: big ? 0.45 : 0.3, s1: big ? 1.7 : 1.0, c0: [...lin(0xffffff), 0.5], grav: -0.2, drag: 0.4, spin: (Math.random() - 0.5) * 2 });
         }
         // jam shake on the slicer
         L.slicer.rotation.z = S.slicer.jam ? Math.sin(time * 40) * 0.01 : 0;

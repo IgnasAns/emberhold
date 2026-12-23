@@ -7,7 +7,7 @@ const path = require('path');
 
 // chainable vector-ish stand-in
 function vec() {
-  return { x: 0, y: 0, z: 0, set(x, y, z) { this.x=x; this.y=y; this.z=z; return this; }, copy() { return this; }, lerp() { return this; }, setHex() { return this; } };
+  return { x: 0, y: 0, z: 0, set(x, y, z) { this.x=x; this.y=y; this.z=z; return this; }, copy() { return this; }, lerp() { return this; }, setHex() { return this; }, convertSRGBToLinear() { return this; } };
 }
 
 function makeClass(name) {
@@ -23,18 +23,19 @@ function makeClass(name) {
         setAttribute() {}, setDrawRange() {},
         attributes: this.attributes,
       };
+      this.instanceColor = {};
       this.background = vec(); this.fog = null; this.visible = true;
       this.color = vec(); this.intensity = 1; this.emissiveIntensity = 1;
       if (name === 'Raycaster') this.ray = { intersectPlane: (pl, target) => { if (target) { target.x = 3.2; target.z = -1.4; } return target; } };
       if (name === 'PerspectiveCamera') globalThis.testCamera = this;
     }
-    setAttribute() {} setDrawRange() {}
+    setAttribute() {} setDrawRange() {} setMatrixAt() {} setColorAt() {} updateMatrix() {}
     add(...c) { this.children.push(...c); }
     remove(...c) { this.children = this.children.filter(x => !c.includes(x)); }
     traverse(fn) { fn(this); for (const c of this.children) { if (typeof c.traverse === 'function') c.traverse(fn); else fn(c); } }
     lookAt(x, y, z) { this.lookTarget = { x, y, z }; } render() {} setSize() {} setPixelRatio() {}
     setFromCamera() {} updateProjectionMatrix() {}
-    copy() { return this; } lerp() { return this; } setHex() { return this; }
+    copy() { return this; } lerp() { return this; } setHex() { return this; } convertSRGBToLinear() { return this; }
   };
 }
 

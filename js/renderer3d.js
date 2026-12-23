@@ -21,7 +21,7 @@ function create(api) {
   let hemi, sun, fireLight;
   let glowDisc, snowPts, stars, skyDome, groundDisc, crateGrp, treasureGrp, bobberGrp, ghost, selMark;
   let flameTex, smokeTex, speeds;
-  const tileMeshes = [];
+  const tileMeshes = []; let tileField = null;
   const buildGrps = new Map();   // tileIdx -> { sig, grp }
   const pineGrps = new Map();    // tileIdx -> grp
   const flames = [], smokes = [], walkers = [], clouds = [];
@@ -31,9 +31,10 @@ function create(api) {
   const wz = y => (y - OFF) * TS;
 
   // ---------- primitive helpers ----------
+  const tone = (c, hex) => c.setHex(hex).convertSRGBToLinear();      // the colour as written, not a washed-out one
   function lam(color, emissive) {
-    const m = new T.MeshLambertMaterial({ color });
-    if (emissive) m.emissive = new T.Color(emissive);
+    const m = new T.MeshLambertMaterial(); tone(m.color, color);
+    if (emissive) m.emissive = tone(new T.Color(), emissive);
     return m;
   }
   function sh(mesh) { mesh.castShadow = true; mesh.receiveShadow = true; return mesh; }
@@ -49,8 +50,8 @@ function create(api) {
     const m = new T.Mesh(new T.ConeGeometry(r, h, sg), lam(c));
     m.position.set(x, y, z); return sh(m);
   }
-  function dod(r, c, x = 0, y = 0, z = 0) {
-    const m = new T.Mesh(new T.DodecahedronGeometry(r), lam(c));
+  function dod(r, c, x = 0, y = 0, z = 0, em) {
+    const m = new T.Mesh(new T.DodecahedronGeometry(r), lam(c, em));
     m.position.set(x, y, z); return sh(m);
   }
   function plane(color, op) {
@@ -256,6 +257,86 @@ function create(api) {
     return new T.CanvasTexture(cv);
   }
 
+  // ---------- the valley around the town: forest, mountains, plaza, palisade ----------
+  const Kit = () => globalThis.EmberholdGfx;            // the modelling kit of the lake; without it the plain snowfield stays
+  let valley = null, town = null, townKey = '';
+  function place(geo, spots, mat) {
+    const m = new T.InstancedMesh(geo, mat, spots.length), o = new T.Object3D();
+    spots.forEach((p, i) => { o.position.set(p[0], p[4] || 0, p[1]); o.rotation.set(0, p[3] || 0, 0); o.scale.setScalar(p[2]); o.updateMatrix(); m.setMatrixAt(i, o.matrix); });
+    m.castShadow = true; m.receiveShadow = true; m.frustumCulled = false;
+    return m;
+  }
+  function buildValley() {
+    const G = Kit(); if (!G || !G.models) return;
+    const mat = valley = { mat: new T.MeshLambertMaterial({ vertexColors: true }) }, M = G.models, P = G.part, rnd = G.rngOf(515), half = GRID * TS / 2;
+    // a wood on three sides; towards the camera only low things, so nothing ever stands in front of the town
+    const trees = [[], []], rocks = [], front = Math.atan2(11.2, 6.1);
+    for (let i = 0; i < 900 && trees[0].length + trees[1].length < 190; i++) {
+      const a = rnd() * Math.PI * 2, d = half + 0.9 + Math.pow(rnd(), 1.5) * 15, off = Math.abs(Math.atan2(Math.sin(a - front), Math.cos(a - front)));
+      if (off < 1.12) { if (rocks.length < 16 && d < half + 6 && off > 0.25) rocks.push([Math.cos(a) * d, Math.sin(a) * d, 0.22 + rnd() * 0.3, rnd() * 6]); continue; }
+      const x = Math.cos(a) * d, z = Math.sin(a) * d; if (Math.max(Math.abs(x), Math.abs(z)) < half + 0.85) continue;      // never inside the palisade of the biggest town
+      trees[i % 2].push([x, z, 0.3 + rnd() * 0.24, rnd() * 6]);
+    }
+    trees.forEach((spots, v) => scene.add(place(M.pine(v, 0), spots, mat.mat)));
+    scene.add(place(M.rock(), rocks, mat.mat));
+    // mountains: faceted, blue rock below, snow above, going pale with distance
+    const parts = [];
+    for (let i = 0; i < 15; i++) {
+      const a = front + Math.PI + (i - 7) * 0.235 + (rnd() - 0.5) * 0.1, d = 34 + rnd() * 9, h = 6.5 + rnd() * 7.5, w = 6 + rnd() * 4, x = Math.cos(a) * d, z = Math.sin(a) * d, turn = rnd() * 6;
+      const cone = new T.ConeGeometry(w, h, 7, 3).toNonIndexed(), p = cone.attributes.position;
+      for (let k = 0; k < p.count; k++) {                      // rough up the slopes, the same way for corners that share a place
+        const q = Math.sin(p.getX(k) * 3.1 + p.getY(k) * 5.7 + p.getZ(k) * 2.3 + i) * 0.5; if (p.getY(k) < h / 2 - 0.1) p.setXYZ(k, p.getX(k) * (1 + q * 0.16), p.getY(k) + q * 0.5, p.getZ(k) * (1 + q * 0.16));
+      }
+      cone.computeVertexNormals();
+      const c = new Float32Array(p.count * 3), rock = G.lin(0x6f93c4), snow = G.lin(0xf4f9ff), shade = G.lin(0xb9d2ee);
+      for (let k = 0; k < p.count; k += 3) {
+        const y = (p.getY(k) + p.getY(k + 1) + p.getY(k + 2)) / 3 + h / 2, t = y > h * 0.45 ? snow : (k / 3) % 3 ? shade : rock;
+        for (let j = 0; j < 3; j++) c.set(t, (k + j) * 3);
+      }
+      cone.setAttribute('color', new T.BufferAttribute(c, 3)); cone.deleteAttribute('uv');
+      parts.push(P(cone, 0xffffff, { x, y: h / 2 - 1.2, z, ry: turn }));
+    }
+    scene.add(new T.Mesh(G.merge(parts), mat.mat));
+  }
+  /** What grows with the furnace: the trodden plaza with its paths, a log palisade, lamps and light strings. */
+  function buildTown(rad) {
+    const G = Kit(); if (!G || !valley) return;
+    if (town) { scene.remove(town); town.traverse(o => { if (o.geometry) o.geometry.dispose(); if (o.material && o.material.map && o.userData.own) o.material.map.dispose(); }); }
+    town = new T.Group();
+    const M = G.models, P = G.part, R = Math.min(rad + 0.95, GRID * TS / 2 + 0.2), span = R * 2 + 1.6, S = 1024, cv = document.createElement('canvas'), px = S / span, rnd = G.rngOf(90 + rad);
+    cv.width = cv.height = S; const g = cv.getContext('2d'), mid = S / 2;
+    const soft = (x, y, r, rgb, a) => { const q = g.createRadialGradient(x, y, 0, x, y, r); q.addColorStop(0, `rgba(${rgb},${a})`); q.addColorStop(1, `rgba(${rgb},0)`); g.fillStyle = q; g.fillRect(x - r, y - r, r * 2, r * 2); };
+    for (let i = 0; i < 210; i++) { const a = rnd() * 6.283, d = Math.sqrt(rnd()) * R * 0.92 * px; soft(mid + Math.cos(a) * d, mid + Math.sin(a) * d, (0.35 + rnd() * 0.5) * px, '172,142,118', 0.2); }      // melted, trodden earth
+    const stone = (x, y, w, h, turn) => {
+      g.save(); g.translate(x, y); g.rotate(turn); const t = rnd();
+      g.fillStyle = 'rgba(86,78,92,.5)'; G.roundRect(g, -w / 2, -h / 2 + px * 0.022, w, h, h * 0.36); g.fill();
+      g.fillStyle = t < 0.33 ? '#cdbfb4' : t < 0.66 ? '#bfb1aa' : '#dacdc0'; G.roundRect(g, -w / 2, -h / 2, w, h, h * 0.36); g.fill();
+      g.fillStyle = 'rgba(255,255,255,.35)'; G.roundRect(g, -w * 0.36, -h * 0.38, w * 0.72, h * 0.2, h * 0.1); g.fill(); g.restore();
+    };
+    for (let k = 0; k < 4; k++) for (let d = 1.5; d < R + 0.5; d += 0.23) for (const s of [-1, 0, 1]) {                       // four paths
+      const a = k * Math.PI / 2, u = d + (s ? 0.11 : 0), v = s * 0.235; if (d > R - 0.3 && rnd() < 0.4) continue;
+      stone(mid + (Math.cos(a) * u - Math.sin(a) * v) * px, mid + (Math.sin(a) * u + Math.cos(a) * v) * px, 0.205 * px, 0.21 * px, a);
+    }
+    for (let ring = 0; ring < 5; ring++) { const r = 0.62 + ring * 0.225, n = Math.round(6.283 * r / 0.26); for (let i = 0; i < n; i++) { const a = (i + ring * 0.5) / n * 6.283; stone(mid + Math.cos(a) * r * px, mid + Math.sin(a) * r * px, 0.21 * px, 0.235 * px, a); } }
+    const map = new T.CanvasTexture(cv); map.encoding = T.sRGBEncoding; map.anisotropy = 4;
+    const floor = new T.Mesh(new T.PlaneGeometry(span, span), new T.MeshLambertMaterial({ map, transparent: true, depthWrite: false })); floor.userData.own = true;
+    floor.rotation.x = -Math.PI / 2; floor.position.y = 0.006; floor.receiveShadow = true; town.add(floor);
+    // palisade with a gap at each path
+    const log = P(new T.CylinderGeometry(0.075, 0.085, 0.42, 7), 0xb5794a, { y: 0.21 }), tip = P(new T.ConeGeometry(0.077, 0.13, 7), 0xe8c08a, { y: 0.485 }), logs = [], posts = [];
+    for (let v = -R; v <= R + 0.01; v += 0.158) { if (Math.abs(v) < 0.52) continue; for (const s of [-R, R]) { logs.push([v, s, 0.92 + rnd() * 0.16, rnd() * 6]); logs.push([s, v, 0.92 + rnd() * 0.16, rnd() * 6]); } }
+    town.add(place(G.merge([log, tip]), logs, valley.mat));
+    for (const s of [-1, 1]) for (const t of [-1, 1]) { posts.push([s * R, t * R, 0.34, 0]); posts.push([s * 0.6, t * R, 0.3, 0]); posts.push([t * R, s * 0.6, 0.3, 0]); }
+    town.add(place(M.lantern({ main: 0xf0731e, dark: 0xb94c1e, light: 0xff9a55 }), posts, valley.mat));
+    if (!valley.lamp) valley.lamp = new T.SpriteMaterial({ map: G.glowTexture('rgba(255,214,130,.9)', 'rgba(255,180,80,0)'), transparent: true, depthWrite: false, blending: T.AdditiveBlending });
+    for (const p of posts) { const s = new T.Sprite(valley.lamp); s.position.set(p[0], p[2] * 2.56, p[1]); s.scale.set(0.8, 0.8, 1); town.add(s); }
+    scene.add(town);
+  }
+  function syncTown() {
+    if (!valley) return;
+    const rad = Math.max(1, api.heatRadius()), key = String(rad);
+    if (key !== townKey) { townKey = key; buildTown(rad); }
+  }
+
   // ---------- scene setup ----------
   function init() {
     renderer = new T.WebGLRenderer({ canvas, antialias: true });
@@ -288,16 +369,18 @@ function create(api) {
     fireLight.position.set(0, 1.0, 0.45);
     scene.add(fireLight);
 
-    // ground slabs (one material each, colors lerp when melting)
-    const gGeo = new T.PlaneGeometry(TS, TS);          // flat: a slab's side drew a line across the snow
+    // ground slabs (colors lerp when melting)
+    // flat: a slab's side drew a line across the snow. All of them are one draw.
+    tileField = new T.InstancedMesh(new T.PlaneGeometry(TS, TS), lam(0xffffff), GRID * GRID);
+    tileField.receiveShadow = true; tileField.frustumCulled = false;
+    const spot = new T.Object3D(); spot.rotation.x = -Math.PI / 2;
     for (let y = 0; y < GRID; y++) for (let x = 0; x < GRID; x++) {
-      const m = new T.Mesh(gGeo, lam(0xc8ddf1));
-      m.rotation.x = -Math.PI / 2; m.position.set(wx(x), 0, wz(y));
-      m.receiveShadow = true;
-      m.userData = { x, y, cur: new T.Color(0xc8ddf1) };
-      scene.add(m);
-      tileMeshes.push(m);
+      const t = { x, y, cur: tone(new T.Color(), 0xc8ddf1), want: 0 };
+      spot.position.set(wx(x), 0, wz(y)); spot.updateMatrix();
+      tileField.setMatrixAt(tileMeshes.length, spot.matrix); tileField.setColorAt(tileMeshes.length, t.cur);
+      tileMeshes.push(t);
     }
+    scene.add(tileField);
 
     // furnace heat-glow disc (radial-gradient texture, additive)
     const cv = document.createElement('canvas');
@@ -353,13 +436,15 @@ function create(api) {
     scx.fillStyle = sgr; scx.fillRect(0, 0, 4, 256);
     skyDome = new T.Mesh(
       new T.SphereGeometry(55, 16, 12),
-      new T.MeshBasicMaterial({ map: new T.CanvasTexture(skyCv), side: T.BackSide, fog: false }));
+      new T.MeshBasicMaterial({ map: new T.CanvasTexture(skyCv), side: T.BackSide, fog: false, depthWrite: false }));
+    skyDome.renderOrder = -10;                       // always behind the mountains
     scene.add(skyDome);
 
     groundDisc = new T.Mesh(new T.CircleGeometry(160, 64), lam(0xcadef2));
     groundDisc.rotation.x = -Math.PI / 2;
     groundDisc.position.y = -0.006;                 // just under the tiles, so the yard has no edge
     scene.add(groundDisc);
+    buildValley();
 
 
 
@@ -368,13 +453,13 @@ function create(api) {
       const cl = new T.Group();
       const base = 0.7 + (i % 3) * 0.25;
       [[0, 0, 0, 1], [.8, .1, .2, .75], [-.75, .05, -.1, .7]].forEach(([ox, oy, oz, s]) => {
-        const puff = new T.Mesh(new T.SphereGeometry(base * s, 8, 6),
-          new T.MeshBasicMaterial({ color: 0xffffff, fog: false }));
+        const puff = new T.Mesh(new T.SphereGeometry(base * s, 12, 9),
+          new T.MeshLambertMaterial({ color: 0xffffff, emissive: 0x5a6f8c, fog: false }));
         puff.scale.y = 0.6;
         puff.position.set(ox * base, oy, oz * base);
         cl.add(puff);
       });
-      cl.position.set((i - 2) * 9, 9 + (i % 3) * 1.6, -6 + (i % 4) * 4);
+      cl.position.set((i - 2) * 11, 13 + (i % 3) * 2.4, -16 - (i % 4) * 5);
       cl.userData.speed = 0.25 + i * 0.06;
       scene.add(cl);
       clouds.push(cl);
@@ -408,7 +493,9 @@ function create(api) {
 
     // buried-treasure glint: golden gem hovering over a snow mound
     treasureGrp = new T.Group();
-    treasureGrp.add(dod(.14, 0xffd75e, 0, .30, 0));
+    treasureGrp.add(dod(.2, 0xffc93a, 0, .42, 0, 0x7a4a00));
+    const shine = new T.Sprite(new T.SpriteMaterial({ map: makeSpriteTexture('255,226,130'), transparent: true, depthWrite: false })); shine.position.y = .42; shine.scale.set(1.5, 1.5, 1);
+    treasureGrp.add(shine);
     const mound = new T.Mesh(new T.SphereGeometry(.22, 8, 6), lam(0xeef4fb));
     mound.scale.y = .5; mound.position.y = .02; sh(mound);
     treasureGrp.add(mound);
@@ -454,11 +541,37 @@ function create(api) {
     return (ud.x + ud.y) % 2 ? 0xc8ddf1 : 0xcce0f2;
   }
   function updateTiles(dt) {
-    for (const m of tileMeshes) {
-      tmpColor.setHex(tileTarget(m.userData));
-      m.userData.cur.lerp(tmpColor, Math.min(1, dt * 3));           // smooth melt
-      m.material.color.copy(m.userData.cur);
-    }
+    let moved = false;
+    tileMeshes.forEach((t, i) => {
+      const want = tileTarget(t);
+      if (t.want !== want) { t.want = want; t.left = 2.5; }
+      if (!(t.left > 0)) return;
+      t.left -= dt; moved = true;
+      t.cur.lerp(tone(tmpColor, want), Math.min(1, dt * 3));           // smooth melt
+      tileField.setColorAt(i, t.cur);
+    });
+    if (moved) tileField.instanceColor.needsUpdate = true;
+  }
+
+  /** One draw for a building's walls and one for its lit windows, instead of one for every plank. */
+  function fuse(grp, frozen) {
+    const G = Kit(); if (!G || !valley) return grp;
+    const solid = [], lit = [], out = new T.Group(), c = new T.Color();
+    grp.updateMatrixWorld(true);
+    grp.traverse(o => {
+      if (!o.isMesh) return;
+      const e = !frozen && o.material.emissive && o.material.emissive.getHex() ? o.material.emissive : null;
+      c.copy(o.material.color); if (e) c.multiplyScalar(0.6).add(e);
+      const g = o.geometry.index ? o.geometry.toNonIndexed() : o.geometry.clone(), n = g.attributes.position.count, a = new Float32Array(n * 3);
+      for (let i = 0; i < n; i++) a.set([Math.min(1, c.r), Math.min(1, c.g), Math.min(1, c.b)], i * 3);
+      g.applyMatrix4(o.matrixWorld); g.setAttribute('color', new T.BufferAttribute(a, 3));
+      (e ? lit : solid).push(g); o.geometry.dispose(); o.material.dispose();
+    });
+    if (!valley.ice) { valley.ice = new T.MeshLambertMaterial({ vertexColors: true, emissive: 0x14304a, emissiveIntensity: 0.7 }); valley.lit = new T.MeshBasicMaterial({ vertexColors: true }); }
+    if (solid.length) out.add(sh(new T.Mesh(G.merge(solid), frozen ? valley.ice : valley.mat)));
+    if (lit.length) out.add(new T.Mesh(G.merge(lit), valley.lit));
+    out.userData.fused = true;
+    return out;
   }
 
   // rebuild building models only when their signature changes
@@ -472,14 +585,14 @@ function create(api) {
       const sig = b ? `${b.type}:${b.level}:${frozen ? 1 : 0}:${b.type === 'furnace' && S.furnaceOn ? 1 : 0}` : '';
       const cur = buildGrps.get(i);
       if (cur && cur.sig === sig) continue;
-      if (cur) { scene.remove(cur.grp); buildGrps.delete(i); }
+      if (cur) { scene.remove(cur.grp); if (cur.grp.userData.fused) cur.grp.traverse(o => { if (o.geometry) o.geometry.dispose(); }); buildGrps.delete(i); }
       if (b) {
-        const grp = FACTORIES[b.type](b, S.furnaceOn);
+        const raw = FACTORIES[b.type](b, S.furnaceOn), grp = b.type === 'furnace' ? raw : fuse(raw, frozen);
         grp.position.set(wx(t.x), 0, wz(t.y));
         grp.scale.y = 1 + 0.15 * (b.level - 1);
         grp.userData.born = performance.now();
         grp.userData.baseY = grp.scale.y;
-        if (frozen) grp.traverse(o => {
+        if (frozen && grp === raw) grp.traverse(o => {
           if (o.isMesh) { o.material.emissive = new T.Color(0x14304a); o.material.emissiveIntensity = 0.7; }
         });
         scene.add(grp);
@@ -502,7 +615,7 @@ function create(api) {
     for (const t of S.tiles) {
       const i = t.y * GRID + t.x;
       const has = pineGrps.get(i);
-      const want = !t.b && api.cheby(t.x, t.y) > rad && t.y <= OFF + 2;
+      const want = !t.b && !(S.treasure && S.treasure.x === t.x && S.treasure.y === t.y) && api.cheby(t.x, t.y) > rad + (valley ? 1 : 0) && t.y <= OFF + 2;
       if (want && !has) {
         const p = makeDecor(t.x, t.y);
         p.position.set(wx(t.x), 0, wz(t.y));
@@ -634,7 +747,7 @@ function create(api) {
     if (fg) {
       const core = fg.grp.userData.core;
       const fireBed = fg.grp.userData.fireBed;
-      if (core) core.material.color.setHex(on ? 0xffd348 : 0x322a29);
+      if (core) tone(core.material.color, on ? 0xffd348 : 0x322a29);
       if (fireBed) {
         if (fireBed.material.emissive && fireBed.material.emissive.setHex) fireBed.material.emissive.setHex(on ? 0xff7b2f : 0x000000);
         fireBed.material.emissiveIntensity = on ? 0.8 * flick : 0;
@@ -695,18 +808,20 @@ function create(api) {
   }
 
   const dayBg = new T.Color(0x87beef), nightBg = new T.Color(0x1b3557);
+  const dayHaze = new T.Color(0xb4d2f2).convertSRGBToLinear();
   const daySun = new T.Color(0xfff2d8), nightSun = new T.Color(0x7fa8ff);
   const daySky = new T.Color(0xffffff), nightSky = new T.Color(0x394c7a);
   function updateDayNight() {
     const dk = api.darkness();
     scene.background.copy(dayBg).lerp(nightBg, dk);
-    scene.fog.color.copy(scene.background);
+    scene.fog.color.copy(dayHaze).lerp(nightBg, dk);
     skyDome.material.color.copy(daySky).lerp(nightSky, dk);
     hemi.intensity = 0.68 - 0.30 * dk;
     sun.intensity = 0.86 - 0.64 * dk;
     sun.color.copy(daySun).lerp(nightSun, dk);
     stars.material.opacity = dk * 0.9;
     stars.visible = dk > 0.05;
+    if (valley && valley.lamp) valley.lamp.opacity = 0.22 + 0.6 * dk;
   }
 
   const spots = []; let spotT = 0, spotsOn = false;
@@ -782,13 +897,14 @@ function create(api) {
   // The closer exact corner fit makes the first settlement larger on phones while
   // keeping every heated tile selectable as the radius grows.
   function updateCamera() {
-    const lookY = 0.7, ox = 8, oy = 3.5, oz = 10.2;
+    const tall = cam.aspect < 1;                         // upright: more from the front and from above, so the town fills the narrow screen
+    const lookY = 0.7, ox = tall ? 4.2 : 8, oy = tall ? 7.4 : 4.2, oz = tall ? 12.2 : 10.2;
     const horiz = Math.hypot(ox, oz), len = Math.hypot(ox, oy, oz);
     const rightX = oz / horiz, rightZ = -ox / horiz;
     const forwardX = -ox / len, forwardY = -oy / len, forwardZ = -oz / len;
     const upX = -ox * oy / (horiz * len), upY = horiz / len, upZ = -oz * oy / (horiz * len);
     const radius = Math.max(2, Math.min((GRID - 1) / 2, api.heatRadius()));
-    const edge = Math.min((GRID - 1) / 2 + .5, radius + .55) * TS;
+    const edge = Math.min((GRID - 1) / 2 + .5, radius + (valley ? .8 : .55)) * TS;
     const tanV = Math.tan(38 * Math.PI / 360);
     const tanH = tanV * Math.max(0.1, cam.aspect || 1);
     let distance = 0;
@@ -806,17 +922,19 @@ function create(api) {
     const furnace = api.state().tiles[OFF * GRID + OFF].b;
     const furnaceScale = 1 + .15 * (furnace ? furnace.level - 1 : 0);
     const topY = 2.25 * furnaceScale - lookY;
-    distance = Math.max(distance, Math.abs(upY * topY) / (tanV * .92) - forwardY * topY);
+    distance = Math.max(distance, Math.abs(upY * topY) / (tanV * (cam.aspect > 1.3 ? .6 : .92)) - forwardY * topY);      // sideways the resource bar takes the top
     const k = distance / len;
     cam.position.set(ox * k, lookY + oy * k, oz * k);
     cam.lookAt(0, lookY, 0);
     skyDome.position.copy(cam.position);
+    scene.fog.near = distance + edge + 7; scene.fog.far = distance + edge + 72;      // the haze starts behind the town, however big it is
   }
 
   function draw(now, dt) {
     fit();
     updateCamera();
     updateTiles(dt);
+    syncTown();
     syncBuildings();
     syncPines();
     updateWalkers(now, dt);

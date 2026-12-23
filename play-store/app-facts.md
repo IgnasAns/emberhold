@@ -10,6 +10,8 @@ Package and bundle ID `com.ianskaitis.lumen`, title "Emberhold: Idle Fishing Tyc
 
 ## 1.4.0 (versionCode 8), pets, battle ladder, City quests that pay
 
+New look: machines change from timber to steel to steam to gold at levels 1, 3, 6 and 10, each lake has its own floor and trees, a village and a counter where the queue stands, and the City has a palisade, a plaza, lamps, a forest and mountains. Phones buzz lightly (switch in the menu, VIBRATE permission on Android, no data involved).
+
 - No new permissions and no new data. Videos can now also be started in the City (supply sled) and after a won battle (double pay), still only by the player.
 - Pets cost pearls and always give exactly what the card says, nothing is random.
 - The two biggest pearl packs (pearls_giant, pearls_whale) are in the code but not in the stores, so the game does not show them.

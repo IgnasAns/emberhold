@@ -5,6 +5,8 @@
          advertising-ID permissions come with the ad library, which stays asleep until the player
          taps for a reward video (Videos.java). Play statistics never use the advertising ID. -->
 
+    <!-- A small knock in the hand when something is built or caught; it can be switched off in the menu. -->
+    <uses-permission android:name="android.permission.VIBRATE" />
     <!-- Asked only when the player switches the daily reminder on (Reminder.java). -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
 

@@ -257,6 +257,13 @@
       for (let i = 0; i < 2; i++) put(new T.TorusGeometry(0.5 + i * 0.34, 0.08, 14, 40, 1.3), C.blue, { at: [0.42, 0, 0], rot: [0, 0, -0.65] });
       return [g, { yaw: -0.45, pitch: 0.12 }];
     },
+    buzz() {
+      const [g, put] = kit(), all = new T.Group(); all.add(g); g.rotation.z = -0.2;
+      put(box(1.06, 1.86, 0.3, 0.13), 0x2c4a86, { rough: 0.3 }); put(box(0.84, 1.42, 0.08, 0.04), 0x7fd4ff, { at: [0, 0.06, 0.15], rough: 0.15, env: 1.1 }); put(ball(0.075), 0xdfe9f7, { at: [0, -0.78, 0.15] });
+      put(plate(starShape(0.34, 0.17, 0.28), 0.06, 0.04), 0xffc21f, { at: [0, 0.08, 0.2], metal: 0.15, rough: 0.2 });
+      for (const s of [-1, 1]) for (const [r, w] of [[0.98, 0.1], [1.3, 0.085]]) put(new T.TorusGeometry(r, w, 16, 40, 0.8), 0xffb52e, { at: [s * -0.12, 0, 0], rot: [0, 0, s > 0 ? -0.4 : Math.PI - 0.4], metal: 0.1, rough: 0.25 });
+      return [all, { yaw: 0.28, pitch: 0.1 }];
+    },
     music() {
       const [g, put] = kit(), c = C.violet;
       for (const [x, y] of [[-0.5, -0.62], [0.52, -0.42]]) { put(ball(0.33), c, { at: [x, y, 0], size: [1.15, 0.84, 0.8], rot: [0, 0, 0.35] }); put(rod(V(x + 0.3, y + 0.06, 0), V(x + 0.3, y + 1.32, 0), 0.075), c); }
@@ -298,7 +305,7 @@
     'perk-saw': ICON.saw, 'perk-grill': ICON.sauce, 'perk-crew': ICON.crew, 'perk-start': ICON.sled, 'perk-night': ICON.night, 'perk-luck': ICON.hook, 'perk-fame': ICON.rosette,
     'task-cut': ICON.ice, 'task-sold': ICON.steak, 'task-pads': ICON.upgrade, 'task-goals': ICON.flag,
     today: ICON.calendar, perks: ICON.shell, book: ICON.book, cash: ICON.cash, pearl: ICON.pearl, star: ICON.star, 'star-off': ICON.starOff, gift: ICON.gift, bell: ICON.bell,
-    sound: ICON.speaker, music: ICON.music, graphics: ICON.screen, statistics: ICON.chart, reset: ICON.restart, play: ICON.play, city: ICON.city, clash: ICON.clash,
+    sound: ICON.speaker, music: ICON.music, buzz: ICON.buzz, graphics: ICON.screen, statistics: ICON.chart, reset: ICON.restart, play: ICON.play, city: ICON.city, clash: ICON.clash,
     'pad-winch': ICON.winch, 'pad-slicer': ICON.slicer, 'pad-saw': ICON.icesaw, 'pad-price': ICON.price, 'pad-boots': ICON.boots, 'pad-magnet': ICON.magnet, 'pad-helper': ICON.helper, 'pad-lake': ICON.newlake, 'pad-line': ICON.line,
   };
   window.Studio.icon = (name, size) => { const [group, look] = (window.IconModels[name] || window.CityModels[name] || window.ShopModels[name])(); return window.Studio.shoot(group, size, size, Object.assign({ outline: 0.032 }, look)); };

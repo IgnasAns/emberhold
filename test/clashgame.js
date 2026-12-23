@@ -7,6 +7,9 @@ const poor = clash._evaluateBattle(['mara', 'orin', 'tavi'], ['wall', 'wall', 'w
 assert.equal(poor.victory, false);
 assert.equal(poor.held, 1);
 assert.equal(poor.integrity, 24);
+const start = clash._evaluateBattle(['mara', 'orin', 'tavi'], ['wedge', 'wall', 'wall']);
+assert.equal(start.victory, true, 'a new player who just presses Start wins the first battle');
+assert.equal(start.held, 2, 'but has one lane left to figure out');
 const good = clash._evaluateBattle(['orin', 'mara', 'tavi'], ['wedge', 'wall', 'sweep']);
 assert.equal(good.victory, true);
 assert.equal(good.held, 3);
@@ -73,6 +76,8 @@ assert.equal(root.hidden, true);
 assert.equal(game.state().phase, 'planning');
 game.show();
 assert.equal(game.state().visible, true);
+assert.deepEqual(game.state().formations, ['wedge', 'wall', 'wall']);
+root.clickDataset({ formation: 'wall' });            // a bad plan: only one lane holds
 root.clickDataset({ action: 'start' });
 assert.equal(game.state().phase, 'battle');
 runBattle();

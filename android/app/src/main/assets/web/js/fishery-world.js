@@ -13,7 +13,7 @@
   const shoreX = z => X.west + 0.42 * Math.sin(z * 0.85) + 0.28 * Math.sin(z * 2.1 + 1.3) + 0.14 * Math.sin(z * 5.3);
 
   function create(ctx) {
-    const { scene, mats, quality } = ctx;
+    const { scene, mats, quality } = ctx, lake = ctx.lake || 0, paint = G.paint(lake);
     const rnd = G.rngOf(2024);
     const W = { group: new T.Group(), lines: [], lockedCount: -1, shoreX };
     scene.add(W.group);
@@ -60,23 +60,28 @@
     W.ice = ice;
 
     // ------------------------------------------------------------ yard floor
-    const yardTex = G.yardTexture(); yardTex.repeat.set(1, 1);
+    const yardTex = G.yardTexture(lake); yardTex.repeat.set(1, 1); yardTex.anisotropy = 4;
     const yardMat = new T.MeshLambertMaterial({ map: yardTex, color: 0xffffff });
+    const edgeMat = new T.MeshLambertMaterial({ color: G.col(G.floorOf(lake).edge) });
     let yard = null;
     function rebuildYard(lines) {
-      if (yard) { W.group.remove(yard); yard.geometry.dispose(); }
-      const x0 = -8.5, x1 = X.fence + 0.2, zN = lineZ(lines - 1) - Z.plotHalf, zS = Z.south + 0.2, r = 1.1;
-      const sh = new T.Shape();
-      sh.moveTo(x0 + r, -zN);
-      sh.lineTo(x1 - r, -zN); sh.quadraticCurveTo(x1, -zN, x1, -zN + r);
-      sh.lineTo(x1, -zS + r); sh.quadraticCurveTo(x1, -zS, x1 - r, -zS);
-      sh.lineTo(x0 + r, -zS); sh.quadraticCurveTo(x0, -zS, x0, -zS + r);
-      sh.lineTo(x0, -zN - r); sh.quadraticCurveTo(x0, -zN, x0 + r, -zN);
-      const g = new T.ShapeGeometry(sh, 8);
-      g.rotateX(-Math.PI / 2);
-      planarUV(g, (x, z) => [x / 9, z / 9]);
-      yard = new T.Mesh(g, yardMat);
-      yard.position.y = 0.014; yard.receiveShadow = true;
+      if (yard) { W.group.remove(yard); yard.children[0].geometry.dispose(); yard.geometry.dispose(); }
+      const plate = grow => {
+        const x0 = -8.5 - grow, x1 = X.fence + 0.2 + grow, zN = lineZ(lines - 1) - Z.plotHalf - grow, zS = Z.south + 0.2 + grow, r = 1.1;
+        const sh = new T.Shape();
+        sh.moveTo(x0 + r, -zN);
+        sh.lineTo(x1 - r, -zN); sh.quadraticCurveTo(x1, -zN, x1, -zN + r);
+        sh.lineTo(x1, -zS + r); sh.quadraticCurveTo(x1, -zS, x1 - r, -zS);
+        sh.lineTo(x0 + r, -zS); sh.quadraticCurveTo(x0, -zS, x0, -zS + r);
+        sh.lineTo(x0, -zN - r); sh.quadraticCurveTo(x0, -zN, x0 + r, -zN);
+        const g = new T.ShapeGeometry(sh, 8);
+        g.rotateX(-Math.PI / 2);
+        planarUV(g, (x, z) => [x / 9, z / 9]);
+        return g;
+      };
+      yard = new T.Mesh(plate(0), yardMat);
+      yard.position.y = 0.03; yard.receiveShadow = true;
+      const edge = new T.Mesh(plate(0.3), edgeMat); edge.position.y = -0.004; edge.receiveShadow = true; yard.add(edge);      // a darker beam all around
       W.group.add(yard);
     }
 
@@ -113,14 +118,57 @@
       return m;
     }
     const treeRegions = [[33, 54, -48, 24], [-8, 32, 13, 30], [-8, 32, -62, -33], [-70, -50, -50, 30], [-46, -9, 22, 40], [-46, -9, -70, -48]];
-    for (let v = 0; v < 2; v++) scatter(G.models.pine(v), 26, treeRegions, [0.9, 1.7], mats.matte);
+    for (let v = 0; v < 2; v++) scatter(G.models.pine(v, lake), 26, treeRegions, [0.9, 1.7], mats.matte);
     // wind-blown drifts: a long crest, a smaller one leaning on it, and a bluish skirt where they sink into the snow
-    const dome = (hex, o) => G.part(new T.SphereGeometry(1, 18, 6, 0, TAU, 0, Math.PI / 2), hex, o);
+    const dome = (hex, o) => G.part(new T.SphereGeometry(1, 15, 5, 0, TAU, 0, Math.PI / 2), hex, o);
     const moundGeo = G.merge([dome(0xe3edf9, { sx: 1.42, sy: 0.05, sz: 0.78, ry: 0.15 }), dome(0xf4f9ff, { sx: 1.2, sy: 0.27, sz: 0.56, ry: 0.2 }),
       dome(0xffffff, { x: 0.52, z: 0.3, sx: 0.72, sy: 0.19, sz: 0.36, ry: 0.02 }), dome(0xfafdff, { x: -0.62, z: -0.16, sx: 0.66, sy: 0.15, sz: 0.36, ry: 0.36 })]);
     const mounds = scatter(moundGeo, 64, [[-8, 30, 11, 22], [11.5, 30, -34, 16], [-8, 10, -40, -31], [-48, -9, 21, 28]], [0.6, 1.5], mats.matte, (x, z) => (x > 10.5 && x < 29 && z > -31 && z < 9));
     void mounds;
     scatter(G.models.rock(), 18, [[-8, 32, 11, 24], [31, 44, -40, 18], [-8, 30, -40, -31]], [0.7, 1.7], mats.matte);
+
+    // ------------------------------------------------- the village the customers come from
+    const glows = [], glowPic = G.glowTexture('rgba(255,214,130,.85)', 'rgba(255,190,90,0)');
+    function put(geo, places, matt) {
+      const m = new T.InstancedMesh(geo, matt || mats.matte, places.length);
+      places.forEach((p, i) => { dm.position.set(p[0], 0, p[1]); dm.rotation.set(0, p[2] || 0, 0); dm.scale.setScalar(p[3] || 1); dm.updateMatrix(); m.setMatrixAt(i, dm.matrix); });
+      m.castShadow = true; m.receiveShadow = true; W.group.add(m);
+    }
+    function glow(x, y, z, size) {
+      const s = new T.Sprite(new T.SpriteMaterial({ map: glowPic, transparent: true, depthWrite: false, blending: T.AdditiveBlending, opacity: 0.6 }));
+      s.position.set(x, y, z); s.scale.set(size, size, 1); W.group.add(s); glows.push(s);
+    }
+    const cabins = [[17.5, 14.5, 0.5, 1.15], [27.5, 9.5, -0.35, 1.25], [5.5, 14.8, 0.25, 1.05], [31, -5, -0.6, 1.2], [31, -15, -0.3, 1.1]];
+    put(G.models.cabin(paint), cabins);
+    put(G.models.crates(paint), [[12.4, 5.2, 0.3], [11.9, 8.0, -0.4], [-3.4, 10.9, 0.2], [12.2, -4.3, 0.1], [12.2, -12.8, -0.2]]);
+    put(G.models.snowman(paint), [[14.6, 9.6, 0.5, 1.1], [0.4, 11.3, 0.9]]);
+    const lamps = [];
+    for (let k = 0; k < MAX_LINES; k++) for (const x of [14.5, 20.5]) lamps.push([x, lineZ(k) + 3.1]);
+    for (const x of [-6.8, 2.6, 9.0]) lamps.push([x, 10.2]);
+    put(G.models.lantern(paint), lamps);
+    for (const p of lamps) glow(p[0], 2.56, p[1], 2.1);
+    const shine = new T.MeshBasicMaterial({ vertexColors: true }), wires = [], bulbs = [];
+    const string = (a, b, sag) => { const s = G.models.lights(a, b, sag); wires.push(s.wire); bulbs.push(s.bulbs); };
+    string([-6.8, 2.7, 10.2], [2.6, 2.7, 10.2], 0.9); string([2.6, 2.7, 10.2], [9, 2.7, 10.2], 0.7);
+    for (let k = 0; k < MAX_LINES; k++) string([14.5, 2.7, lineZ(k) + 3.1], [20.5, 2.7, lineZ(k) + 3.1], 0.6);
+    const now = new Date(), day = (now.getMonth() + 1) * 100 + now.getDate();
+    if (day >= 1210 || day <= 108) {                         // the winter holidays
+      const t = G.models.winterTree(), stand = g => g.translate(-1.2, 0, 14.2);
+      wires.push(stand(t.tree)); bulbs.push(stand(t.bulbs)); glow(-1.2, 7.1, 14.2, 4);
+    }
+    const wireMesh = new T.Mesh(G.merge(wires), mats.matte); wireMesh.castShadow = true; W.group.add(wireMesh, new T.Mesh(G.merge(bulbs), shine));
+    // trodden snow from the village to every counter
+    const path = G.canvas(512, 160);
+    {
+      const g = path.getContext('2d'), r = G.rngOf(77);
+      for (let i = 0; i < 420; i++) {
+        const x = r() * 512, y = 80 + (r() + r() - 1) * 62, rad = 8 + r() * 20;
+        const gr = g.createRadialGradient(x, y, 0, x, y, rad); gr.addColorStop(0, 'rgba(176,160,158,.2)'); gr.addColorStop(1, 'rgba(176,160,158,0)');
+        g.fillStyle = gr; g.fillRect(x - rad, y - rad, rad * 2, rad * 2);
+      }
+      for (let i = 0; i < 240; i++) { g.fillStyle = 'rgba(120,112,130,.2)'; g.beginPath(); g.ellipse(r() * 512, 80 + (r() + r() - 1) * 52, 5, 2.6, (r() - 0.5) * 0.8, 0, TAU); g.fill(); }
+    }
+    const pathMat = new T.MeshBasicMaterial({ map: G.tex(path), transparent: true, depthWrite: false });
 
     // ----------------------------------------------------------- locked plots
     const rope = new T.Group(); W.group.add(rope);
@@ -180,8 +228,28 @@
     beltTex.repeat.set(BELT_LEN / 1.28, 1.9 / 1.28);
     const beltMat = new T.MeshLambertMaterial({ map: beltTex });
     const glowTex = G.streakTexture();
-    const geoArch = G.models.arch(), geoBase = G.models.archBase(), geoSlicer = G.models.slicerBody();
-    const geoBlade = G.models.sawBlade(), geoFrame = G.models.conveyorFrame(BELT_LEN), geoSteak = G.models.steak();
+    const geoBlade = G.models.sawBlade(), geoCounter = G.models.counter(paint);
+    const builds = [];                                       // the four builds, each made once when it is first needed
+    const buildOf = form => builds[form] || (builds[form] = { arch: G.models.arch(form), base: G.models.archBase(form), slicer: G.models.slicerBody(form, paint), frame: G.models.conveyorFrame(BELT_LEN, form, paint) });
+    let form = 0, winchForm = 0;
+    function mount(L) {                                      // the right winch for a line
+      const old = L.winch, turn = L.barrel ? L.barrel.rotation.y : 0;
+      if (old) { L.group.remove(old); old.traverse(o => { if (o.geometry) o.geometry.dispose(); }); }
+      L.winch = G.models.winch(mats, winchForm, paint);
+      L.winch.position.set(X.winch, 0, Z.winch); L.group.add(L.winch);
+      L.barrel = L.winch.getObjectByName('barrel'); L.barrel.rotation.y = turn;
+    }
+    /** Show the machines the levels deserve. Answers with what is new: 'slicer', 'winch' or ''. */
+    W.dress = function (levels) {
+      const f = G.formOf(levels.slicer, lake), w = G.formOf(levels.winch, lake), news = w > winchForm ? 'winch' : f > form ? 'slicer' : '';
+      if (f !== form) {
+        form = f; const b = buildOf(f);
+        for (const L of W.lines) if (L) { L.frame.geometry = b.frame; L.arch.geometry = b.arch.arch; L.bases.forEach(m => { m.geometry = b.base; }); L.body.geometry = b.slicer; L.body.material = f ? mats.gloss : mats.lit; L.rise = 0; }
+      }
+      if (w !== winchForm) { winchForm = w; for (const L of W.lines) if (L) { mount(L); L.riseW = 0; } }
+      W.form = form; W.winchForm = winchForm;
+      return news;
+    };
     const plateTex = G.canvas(256, 256);
     {
       const g = plateTex.getContext('2d');
@@ -211,19 +279,19 @@
       const z0 = lineZ(k);
       const grp = new T.Group(); grp.position.set(0, 0, z0);
       W.group.add(grp);
-      const L = { k, z0, group: grp };
-      mesh(geoFrame, mats.lit, grp, X.belt0, 0, 0);
+      const L = { k, z0, group: grp, rise: 1, riseW: 1 }, b = buildOf(form);
+      L.frame = mesh(b.frame, mats.lit, grp, X.belt0, 0, 0);
       const belt = new T.Mesh(new T.PlaneGeometry(BELT_LEN, 1.92), beltMat.clone());
       belt.material.map = beltTex.clone(); belt.material.map.needsUpdate = true;
       belt.material.map.repeat.copy(beltTex.repeat);
       belt.rotation.x = -Math.PI / 2; belt.position.set(X.belt0 + BELT_LEN / 2, 0.275, 0); belt.receiveShadow = true;
       grp.add(belt); L.belt = belt;
       // grill arch with two dark base slabs; flame glow lives inside it
-      L.arch = mesh(geoArch.arch, mats.metal, grp, X.arch, 0, 0);
-      for (const sgn of [-1, 1]) mesh(geoBase, mats.lit, grp, X.arch, 0, sgn * geoArch.R);
+      L.arch = mesh(b.arch.arch, mats.metal, grp, X.arch, 0, 0);
+      L.bases = [-1, 1].map(sgn => mesh(b.base, mats.lit, grp, X.arch, 0, sgn * b.arch.R));
       // slicer: body + two spinning saw blades + a window blade
       L.slicer = new T.Group(); L.slicer.position.set(X.mouth, 0, 0); grp.add(L.slicer);
-      mesh(geoSlicer, mats.gloss, L.slicer, 0, 0, 0);
+      L.body = mesh(b.slicer, form ? mats.gloss : mats.lit, L.slicer, 0, 0, 0);
       L.blades = [];
       for (const [bx, by, bz] of [[0.4, 2.14, -0.95], [0.4, 2.14, 0.95]]) {
         const b = mesh(geoBlade, mats.metal, L.slicer, bx, by, bz);
@@ -231,14 +299,15 @@
       }
       L.windowBlade = mesh(G.merge([G.part(G.sawBlade(0.4, 16, 0.06), 0x9aa3b0, { rx: Math.PI / 2 })]), mats.metal, L.slicer, 1.7, 1.15, 1.35, false);
       // winch (rotating barrel)
-      L.winch = G.models.winch(mats);
-      L.winch.position.set(X.winch, 0, Z.winch); grp.add(L.winch);
-      L.barrel = L.winch.getObjectByName('barrel');
+      mount(L);
+      // the counter, and the trodden path the customers take to it
+      mesh(geoCounter, mats.lit, grp, X.fence + 0.05, 0, 0);
+      const walk = new T.Mesh(new T.PlaneGeometry(19, 5.6), pathMat); walk.rotation.x = -Math.PI / 2; walk.position.set(X.fence + 9.6, 0.02, 0); walk.renderOrder = 1; grp.add(walk);
       // translucent serving plate and cash pad hints
       const plate = new T.Mesh(new T.PlaneGeometry(2.8, 3.1), new T.MeshBasicMaterial({ map: plateMap, transparent: true, depthWrite: false }));
-      plate.rotation.x = -Math.PI / 2; plate.position.set(X.pile, 0.03, 0); plate.renderOrder = 2; grp.add(plate);
+      plate.rotation.x = -Math.PI / 2; plate.position.set(X.pile, 0.045, 0); plate.renderOrder = 2; grp.add(plate);
       const cashPad = new T.Mesh(new T.PlaneGeometry(2.8, 2.5), new T.MeshBasicMaterial({ map: cashMap, transparent: true, depthWrite: false }));
-      cashPad.rotation.x = -Math.PI / 2; cashPad.position.set(X.cash, 0.03, Z.cash); cashPad.renderOrder = 2; grp.add(cashPad);
+      cashPad.rotation.x = -Math.PI / 2; cashPad.position.set(X.cash, 0.045, Z.cash); cashPad.renderOrder = 2; grp.add(cashPad);
       L.cashPad = cashPad;
       // build-glow: a frosty light box that fades after construction
       const glow = new T.Mesh(new T.BoxGeometry(X.slicer1 - X.belt0 + 1.0, 3.4, 4.6), new T.MeshBasicMaterial({
@@ -250,7 +319,9 @@
       return L;
     };
 
+    const spring = u => (u >= 1 ? 1 : 1 - Math.exp(-6 * u) * Math.cos(u * 11));
     W.update = function (dt, time, state, view) {
+      glows.forEach((s, i) => { s.material.opacity = 0.56 + 0.1 * Math.sin(time * 2.3 + i * 1.7) + 0.05 * Math.sin(time * 7.1 + i); });
       const speed = Sim.derived.beltSpeed(state.S);
       for (const L of W.lines) {
         if (!L) continue;
@@ -262,7 +333,10 @@
         L.windowBlade.rotation.y += rate * 1.3;
         L.pulse = Math.max(0, L.pulse - dt * 1.6);
         const pu = 1 + Math.sin(Math.min(1, L.pulse) * Math.PI) * 0.06;
-        L.slicer.scale.set(pu, pu, pu);
+        L.rise = Math.min(1, L.rise + dt * 1.7); L.riseW = Math.min(1, L.riseW + dt * 1.7);      // a new machine springs up out of the floor
+        const up = spring(L.rise) * pu, wide = pu * (1 + (1 - L.rise) * 0.22);
+        L.slicer.scale.set(wide, up, wide); L.arch.scale.set(1, spring(L.rise), 1);
+        const uw = spring(L.riseW); L.winch.scale.set(1 + (1 - L.riseW) * 0.25, uw, 1 + (1 - L.riseW) * 0.25);
         if (L.glow.visible) {
           const age = time - L.glowStart;
           const a = age < 0.4 ? age / 0.4 : Math.max(0, 1 - (age - 0.4) / 2.6);

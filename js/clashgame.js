@@ -112,7 +112,8 @@
     const status = el('[data-status]');
     const state = {
       phase: 'planning', selectedLane: 0, assignments: ['mara', 'orin', 'tavi'],
-      formations: ['wall', 'wall', 'wall'], elapsed: 0, integrity: 100,
+      formations: ['wedge', 'wall', 'wall'],               // wins the first battle as it stands; holding all three lanes takes thought
+      elapsed: 0, integrity: 100,
       results: null, rewardAwarded: false, visible: false, destroyed: false, battle: makeBattle(ladder.level()),
     };
     let renderer = null, scene = null, camera = null, furnaceFire = null;

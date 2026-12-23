@@ -37,7 +37,7 @@
     if (!T || !Sim || !View || !AudioApi) throw new Error('Fishery scripts are missing');
     const mount = options.mount, doc = mount.ownerDocument || document, win = doc.defaultView || window;
     const storage = options.storage || safeStorage(win);
-    let settings = { sound: true, music: true, gfx: 'auto' };
+    let settings = { sound: true, music: true, buzz: true, gfx: 'auto' };
     try { Object.assign(settings, JSON.parse(storage.getItem(SETTINGS_KEY) || '{}')); } catch (_) { /* defaults */ }
     const saveSettings = () => { try { storage.setItem(SETTINGS_KEY, JSON.stringify(settings)); } catch (_) { /* ignore */ } };
     // before 1.2 everyone had 'high' stored without choosing it, so only a picked value counts
@@ -72,6 +72,7 @@
           <p class="fy-stats" data-fy="stats"></p>
           <button type="button" class="fy-btn fy-btn--go" data-fy="resume">${ic('play')}<span>Resume</span></button>
           <div class="fy-row fy-row--set"><button type="button" class="fy-btn" data-fy="sound">${ic('sound')}<span>Sound: on</span></button><button type="button" class="fy-btn" data-fy="music">${ic('music')}<span>Music: on</span></button>
+          <button type="button" class="fy-btn" data-fy="buzz" hidden>${ic('buzz')}<span>Vibration: on</span></button>
           <button type="button" class="fy-btn" data-fy="gfx">${ic('graphics')}<span>Graphics: high</span></button>
           <button type="button" class="fy-btn" data-fy="fa" hidden>${ic('statistics')}<span>Statistics: off</span></button></div>
           <div class="fy-row"><button type="button" class="fy-btn fy-place" data-fy="city">${ic('city')}<span>Emberhold City</span></button><button type="button" class="fy-btn fy-place" data-fy="clash">${ic('clash')}<span>Icefield Clash</span></button></div>
@@ -110,13 +111,25 @@
 
     let view = null, failed = false, contextLost = false;
     let toastTimer = 0, pendingSupply = 0;
+    // ---- a small knock in the hand for what matters: a fish cut free, money picked up, something built ----
+    const link = globalThis.EmberholdNative, touch = win.matchMedia && win.matchMedia('(pointer: coarse)').matches;
+    const canBuzz = !!(link && link.tap) || (touch && typeof win.navigator.vibrate === 'function');
+    const KNOCK = { freed: 16, hooked: 22, collect: 7, padPay: 5, padDone: 28, built: 55, gold: 60, goalDone: 24, star: 40, species: 30 };
+    let knockAt = 0, touched = false;
+    ui.addEventListener('pointerdown', () => { touched = true; }, { once: true });      // browsers allow it only after the first touch
+    function buzz(kind) {
+      const ms = KNOCK[kind], now = win.performance.now();
+      if (!ms || !canBuzz || !touched || !settings.buzz || now - knockAt < (ms < 10 ? 90 : ms < 50 ? 40 : 0)) return;      // money comes in as a purr, not as one long hum
+      knockAt = now;
+      try { if (link && link.tap) link.tap(ms); else win.navigator.vibrate(ms); } catch (_) { /* phones without a motor */ }
+    }
     const showObjective = () => sim.S.stats.pads < 8 || sim.idle > 8;
     try {
       view = View.create({
         sim, canvas, audio, quality, showObjective,
-        onToast: toast, onOffline: onOffline,
+        onToast: toast, onOffline: onOffline, onBuilt: () => buzz('built'),
         onEvent: e => {
-          track(e);
+          track(e); buzz(e.type);
           if (e.type === 'goalDone') goalDone(e.goal);
           else if (e.type === 'species') { newFish = true; toast(`New fish: ${e.fish.name}! +$${fmtCash(e.pay)}${e.pearls ? ` and ${pearls(e.pearls)}` : ''}`, 'good', catchPic(e.fish)); audio.play('fanfare'); }
           else if (e.type === 'star') { newFish = true; toast(`${e.fish.name}: ${e.stars} star${e.stars > 1 ? 's' : ''}! All steaks +${Math.round((e.bonus - 1) * 100)}%`, 'good', catchPic(e.fish)); audio.play('upgrade'); }
@@ -490,6 +503,10 @@
     q('music').addEventListener('click', e => {
       settings.music = !audio.isMusicEnabled(); audio.setMusic(settings.music); saveSettings();
       label(e.currentTarget, `Music: ${settings.music ? 'on' : 'off'}`); audio.play('click');
+    });
+    q('buzz').hidden = !canBuzz; label(q('buzz'), `Vibration: ${settings.buzz ? 'on' : 'off'}`);
+    q('buzz').addEventListener('click', e => {
+      settings.buzz = !settings.buzz; saveSettings(); label(e.currentTarget, `Vibration: ${settings.buzz ? 'on' : 'off'}`); audio.play('click'); buzz('padDone');
     });
     q('gfx').addEventListener('click', () => {
       settings.pick = { auto: 'high', high: 'low', low: 'auto' }[gfx()]; settings.gfx = settings.pick; settings.weak = false; saveSettings(); sim.save();
