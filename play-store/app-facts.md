@@ -11,8 +11,9 @@ Package and bundle ID `com.ianskaitis.lumen`, title "Emberhold: Idle Fishing Tyc
 ## 1.3.0 (versionCode 7; 6 is the copy on the internal test track), shop and videos
 
 - minSdk 26, targetSdk 36. Permissions on top of 1.2.0: BILLING and AD_ID (with the ad services ones that AdMob brings).
-- Built with Google's test ad ids until the real ones are put in. A build with test ids must not be released.
-- Before it can go live: AdMob app and video units, consent message, seven products, new privacy page, the answers below.
+- The real ad ids are in: android/app/ads.properties (not in git) and the Release settings of the iPhone project.
+- Done on 23 December: AdMob apps and video units, consent message, seven products, privacy page, Ads, Advertising ID and Data safety (data-safety.csv is the file that was imported). They go to Google together with the release.
+- Content rating: new questionnaire needed, only digital purchases changes.
 
 ### Google Play answers for 1.3.0
 

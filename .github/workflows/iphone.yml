@@ -13,16 +13,16 @@ jobs:
     timeout-minutes: 40
     steps:
       - uses: actions/checkout@v4
-      - name: Real ads only
-        run: |
-          if grep -q 3940256099942544 ios/Emberhold.xcodeproj/project.pbxproj; then
-            echo "Google's test ads are still in the project: put AD_APP and AD_VIDEO in first."; exit 1
-          fi
       - name: Build
         run: |
           xcodebuild -project ios/Emberhold.xcodeproj -scheme Emberhold -configuration Release -destination 'generic/platform=iOS' \
             -archivePath Emberhold.xcarchive CURRENT_PROJECT_VERSION=${{ github.run_number }} CODE_SIGNING_ALLOWED=NO archive > build.log 2>&1 \
             || { grep -E "error:" build.log | sort -u | head -40; tail -40 build.log; exit 1; }
+          APP=Emberhold.xcarchive/Products/Applications/Emberhold.app
+          plutil -p $APP/Info.plist > info.txt
+          if grep -q 3940256099942544 info.txt || [ "$(grep -c ca-app-pub-3158654162017260 info.txt)" -lt 2 ]; then
+            echo "The app does not have its own ad ids."; exit 1
+          fi
           mkdir Payload && cp -R Emberhold.xcarchive/Products/Applications/Emberhold.app Payload/
           zip -qry unsigned.zip Payload
       - uses: actions/upload-artifact@v4

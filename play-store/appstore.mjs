@@ -1,5 +1,6 @@
 /* The iPhone version in App Store Connect. Texts come from listing.md, items and prices from items.json, pictures from screenshots/iphone.
      node play-store/appstore.mjs show        what is there now
+     node play-store/appstore.mjs appid       the app ID in the developer account (the app itself is made by hand on the website)
      node play-store/appstore.mjs texts       name, subtitle, description, keywords, category, age rating, free price, review note
      node play-store/appstore.mjs products    the shop items with a price per country
      node play-store/appstore.mjs pictures    the 6.9 inch pictures, and one of the shop for the reviewer of each item
@@ -77,6 +78,13 @@ const jobs = {
     console.log(app.attributes.name, app.id, '| version', version.attributes.versionString, version.attributes.appStoreState);
     for (const p of await list(`/v1/apps/${app.id}/inAppPurchasesV2?limit=200`)) console.log(' ', p.attributes.productId, p.attributes.state);
     for (const b of (await call('GET', `/v1/builds?filter[app]=${app.id}&sort=-uploadedDate&limit=3`)).data) console.log('  build', b.attributes.version, b.attributes.processingState);
+  },
+
+  async appid() {
+    const old = (await call('GET', `/v1/bundleIds?filter[identifier]=${BUNDLE}`)).data.find(b => b.attributes.identifier === BUNDLE);
+    if (old) return console.log(`app ID ${BUNDLE} is there: ${old.id}`);
+    const b = await make('bundleIds', { identifier: BUNDLE, name: 'Emberhold', platform: 'IOS' });
+    say(`app ID ${BUNDLE}`, b.id);
   },
 
   async texts() {
