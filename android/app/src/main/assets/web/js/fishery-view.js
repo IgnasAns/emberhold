@@ -473,7 +473,6 @@
           break;
         }
         case 'sliceStart': audio.play('slice'); break;
-        case 'jam': floatText('FULL!', X.pile, 2.8, world.lines[e.line].z0, 'locked', 1.4, 1.0); break;
         case 'customer': audio.play('pop', { vol: 0.18, pitch: 0.8 + Math.random() * 0.4 }); break;
         case 'take': {
           const L = world.lines[e.line], c = e.customer;
