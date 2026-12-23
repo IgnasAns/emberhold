@@ -8,6 +8,7 @@ android/local.properties
 play-store/qa/
 play-store/release/
 android/app/google-services.json
+android/app/ads.properties
 # signing files stay on this PC (the GitHub repo is public)
 android/keystore.properties
 *.keystore
