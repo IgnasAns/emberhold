@@ -104,8 +104,8 @@ items, reward videos, the daily reminder and the rating card; `js/store.js` is t
   Gradle copies the web files in first: `cd android && .\gradlew.bat bundleRelease` (SDK 36, JDK 17).
   Ad ids go into `android/app/ads.properties` (`app=`, `video=`); without it Google's test ads are used.
 - `ios/`: `Store.swift` (StoreKit 2), `Videos.swift`, `Reminder.swift`. It packs the same web folder the
-  Android app ships. `.github/workflows/iphone.yml` starts it in the simulator, `codemagic.yaml` makes
-  the App Store build.
+  Android app ships. `.github/workflows/iphone.yml` starts it in the simulator on every push and
+  makes the App Store build, still unsigned, from a tag such as `ios-v1.3.0`.
 - `play-store/products.cjs` lists the shop's items with their price in every country.
 
 `legacy/` keeps the original tap-to-catch dock prototype for reference; it is not loaded.

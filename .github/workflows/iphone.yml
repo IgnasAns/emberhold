@@ -1,10 +1,36 @@
-# Builds the iPhone app and starts it in Apple's simulator. No signing here: the App Store build runs on Codemagic (codemagic.yaml).
+# Every push that touches the iPhone app: build it and start it in Apple's simulator.
+# A tag such as ios-v1.3.0: the App Store build, without a signature. It is signed on my own PC, so no key is needed here.
 name: iPhone
 on:
   push:
+    branches: ['**']
+    tags: ['ios-v*']
     paths: ['ios/**', '.github/workflows/iphone.yml']
 jobs:
+  appstore:
+    if: github.ref_type == 'tag'
+    runs-on: macos-26
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - name: Real ads only
+        run: |
+          if grep -q 3940256099942544 ios/Emberhold.xcodeproj/project.pbxproj; then
+            echo "Google's test ads are still in the project: put AD_APP and AD_VIDEO in first."; exit 1
+          fi
+      - name: Build
+        run: |
+          xcodebuild -project ios/Emberhold.xcodeproj -scheme Emberhold -configuration Release -destination 'generic/platform=iOS' \
+            -archivePath Emberhold.xcarchive CURRENT_PROJECT_VERSION=${{ github.run_number }} CODE_SIGNING_ALLOWED=NO archive > build.log 2>&1 \
+            || { grep -E "error:" build.log | sort -u | head -40; tail -40 build.log; exit 1; }
+          mkdir Payload && cp -R Emberhold.xcarchive/Products/Applications/Emberhold.app Payload/
+          zip -qry unsigned.zip Payload
+      - uses: actions/upload-artifact@v4
+        with:
+          name: unsigned
+          path: unsigned.zip
   launch:
+    if: github.ref_type == 'branch'
     runs-on: macos-26
     timeout-minutes: 40
     steps:
