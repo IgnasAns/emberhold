@@ -111,6 +111,11 @@
 .fy-modal[hidden], .fy-offline[hidden], .fy-fallback[hidden] { display: none; }
 .fy-fallback { background: #dfe8f5; color: var(--text); text-align: center; }
 .fy-fallback h2 { margin: 0 0 8px; }
+/* off to the next lake */
+.fy-leave { position: absolute; top: 0; right: 0; bottom: 0; left: 0; z-index: 20; display: grid; align-content: center; justify-items: center; gap: 14px; padding: 20px; background: #e3eaf6; text-align: center; animation: fyLeave .45s ease-out; }
+.fy-leave[hidden] { display: none; }
+.fy-leave .fy-school { width: min(86vw, 400px); } .fy-leave h2 { margin: 0; font-weight: 700; font-size: clamp(34px, 9vmin, 58px); line-height: 1; text-shadow: var(--line), 0 4px 0 var(--ink); } .fy-leave p { margin: 0; color: var(--text); font-weight: 700; font-size: 18px; }
+@keyframes fyLeave { from { opacity: 0; } }
 .fy-panel {
   width: min(94vw, 430px); max-height: 94vh; overflow: auto; padding: 18px 16px 16px; border-radius: 26px; color: var(--text);
   background: linear-gradient(#f6fbff, #cfe1f5); border: 4px solid var(--ink);
@@ -136,7 +141,7 @@
 @keyframes fyWait { to { transform: scale(.94); filter: brightness(1.18); } }
 .fy-btn--go { background: linear-gradient(#6fe45f, #2cb23d); } .fy-btn--alt { background: linear-gradient(#5cb8fb, #2a7bd8); }
 .fy-btn--danger { background: linear-gradient(#f08478, #c9443c); font-size: 15px; min-height: 42px; } .fy-btn--danger .ic { width: 28px; height: 28px; }
-.fy-row--set .fy-btn { justify-content: flex-start; font-size: 15px; text-align: left; }
+.fy-row--set { display: flex; flex-wrap: wrap; } .fy-row--set .fy-btn { flex: 1 1 40%; justify-content: flex-start; font-size: 15px; text-align: left; }
 .fy-place { flex-direction: column; gap: 2px; padding: 8px; background: linear-gradient(#5cb8fb, #2a7bd8); font-size: 16px; } .fy-place .ic { width: 76px; height: 76px; margin: -6px 0 0; }
 
 /* statistics question: a small card that leaves the game running */
@@ -151,8 +156,13 @@
 /* welcome card */
 .fy-gift:empty, .fy-offline p:empty, .fy-show:empty { display: none; }
 .fy-offline p { margin: 0; line-height: 1.45; } .fy-offline .fy-panel { position: relative; overflow: visible; padding-top: 44px; }
-.fy-offline h2 { position: absolute; left: 50%; top: -30px; transform: translateX(-50%); min-width: 66%; padding: 9px 24px 13px; border-radius: 16px; border: 4px solid var(--ink); background: linear-gradient(#5cb8fb, #2a7bd8); box-shadow: inset 0 2px 0 rgba(255, 255, 255, .6), inset 0 -4px 0 rgba(11, 20, 40, .2), 0 4px 0 var(--lip); white-space: nowrap; }
-.fy-offline h2::before, .fy-offline h2::after { content: ''; position: absolute; z-index: -1; top: 14px; width: 34px; height: 40px; background: #1c57a3; border: 4px solid var(--ink); border-radius: 7px; } .fy-offline h2::before { left: -24px; } .fy-offline h2::after { right: -24px; }
+.fy-offline h2 { position: absolute; left: 50%; top: -30px; transform: translateX(-50%); min-width: 66%; max-width: 100%; padding: 13px 24px 17px; white-space: nowrap; }
+/* a ribbon: the band lies over its two swallow tails */
+.fy-offline h2::before, .fy-offline h2::after { content: ''; position: absolute; z-index: -1; }
+.fy-offline h2::before { top: 13px; right: -30px; bottom: -9px; left: -30px; background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 46 50'%3E%3Cpath d='M46 3H4l13 21L4 47h42z' fill='%231d5cab' stroke='%2314203c' stroke-width='5' stroke-linejoin='round'/%3E%3Cpath d='M46 5.5H9.5l2 3.5H46z' fill='%234f9be6'/%3E%3Cpath d='M34 5.5h12v39H28z' fill='%2314407c' opacity='.7'/%3E%3C/svg%3E") left / 46px 100% no-repeat; }
+.fy-offline h2 i { position: absolute; z-index: -1; top: 13px; right: -30px; bottom: -9px; width: 46px; background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 46 50'%3E%3Cpath d='M46 3H4l13 21L4 47h42z' fill='%231d5cab' stroke='%2314203c' stroke-width='5' stroke-linejoin='round'/%3E%3Cpath d='M46 5.5H9.5l2 3.5H46z' fill='%234f9be6'/%3E%3Cpath d='M34 5.5h12v39H28z' fill='%2314407c' opacity='.7'/%3E%3C/svg%3E") left / 46px 100% no-repeat; transform: scaleX(-1); }
+.fy-offline h2::after { top: 0; right: 0; bottom: 0; left: 0; border-radius: 16px; border: 4px solid var(--ink); background: linear-gradient(#5cb8fb, #2a7bd8); box-shadow: inset 0 2px 0 rgba(255, 255, 255, .6), inset 0 -4px 0 rgba(11, 20, 40, .2), 0 4px 0 var(--lip); }
+.fy-offline p .ic { width: 1.5em; height: 1.5em; margin: 0 2px 0 3px; vertical-align: -.42em; }
 .fy-show { margin: -4px 0 -6px; } .fy-show .ic { width: 132px; height: 132px; animation: fyBob 1.8s ease-in-out infinite alternate; }
 @keyframes fyBob { from { transform: rotate(-4deg); } to { transform: translateY(-5px) rotate(4deg); } }
 .fy-gift { padding: 8px 10px; border-radius: 14px; background: #fff0bd; border: 2px solid #eab64a; }
@@ -162,6 +172,7 @@
 /* fish book */
 .fy-album { grid-template-rows: auto minmax(0, 1fr) auto; } .fy-tabs { grid-row: 1; } .fy-page { grid-row: 2; } .fy-album > .fy-btn { grid-row: 3; }
 .fy-page { overflow-y: auto; display: grid; grid-auto-rows: max-content; gap: 9px; align-content: start; margin: 0 -6px; padding: 2px 6px 4px; }
+.fy-page::-webkit-scrollbar, .fy-panel::-webkit-scrollbar { width: 8px; } .fy-page::-webkit-scrollbar-thumb, .fy-panel::-webkit-scrollbar-thumb { border-radius: 4px; background: #7f9cc6; }
 .fy-page ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 7px; text-align: left; }
 .fy-tabs { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
 .fy-tabs[hidden] { display: none; }
@@ -224,9 +235,11 @@
 /* held upright: the goal gets its own row under the menu and the cash */
 @media (max-aspect-ratio: 1/1) {
   .fy-goal { top: calc(max(16px, env(safe-area-inset-top)) + 60px); right: max(16px, env(safe-area-inset-right)); left: calc(max(16px, env(safe-area-inset-left)) + 60px); width: auto; }
-  .fy-ask { top: calc(max(16px, env(safe-area-inset-top)) + 128px); left: max(16px, env(safe-area-inset-left)); width: auto; right: max(16px, env(safe-area-inset-right)); }
-  .fy-toast { top: calc(max(16px, env(safe-area-inset-top)) + 126px); }
+  .fy-ask { top: calc(max(16px, env(safe-area-inset-top)) + 128px); left: calc(max(16px, env(safe-area-inset-left)) + 60px); width: auto; right: max(16px, env(safe-area-inset-right)); }
+  .fy-toast { top: calc(max(16px, env(safe-area-inset-top)) + 126px); left: calc(max(16px, env(safe-area-inset-left)) + 60px); right: max(16px, env(safe-area-inset-right)); width: -moz-fit-content; width: fit-content; max-width: calc(100% - 92px); margin: 0 auto; transform: translateY(-8px); }        /* beside the side buttons, never over them */
+  .fy-toast.is-on { transform: none; } .fy-toast .fish-pic { flex: none; width: 66px; } .fy-toast .ic { flex: none; }
   .fy-rush { top: calc(max(16px, env(safe-area-inset-top)) + 130px); }
+  .fy-rush:not([hidden]) ~ .fy-toast { top: calc(max(16px, env(safe-area-inset-top)) + 178px); }
   .fy-cash { height: 50px; min-width: 156px; padding: 0 14px 0 66px; }
   .fy-cash-ico .ic { width: 72px; height: 72px; }
   .fy-cash b { font-size: 29px; }
@@ -234,10 +247,14 @@
 /* held sideways: wide panels, four fish in a row */
 @media (max-height: 520px) and (min-aspect-ratio: 1/1) {
   .fy-album, .fy-modal[data-fy="modal"] .fy-panel { width: min(94vw, 760px); }
-  .fy-page .fy-cards { grid-template-columns: repeat(4, 1fr); } .fy-page .fy-wear .fy-card { grid-column: auto; } .fy-page .fy-wear .fy-card .fy-plate .ic { width: 84px; height: 84px; } .fy-tabs button { flex-direction: row; gap: 4px; min-height: 42px; } .fy-tabs button .ic { margin: -4px 0; } .fy-card.is-boss { grid-column: span 2; } .is-boss .fish-pic { width: 60%; } .is-boss .fy-goldtag { width: 64px; }
-  .fy-page ul:not(.fy-cards) { grid-template-columns: 1fr 1fr; }
-  .fy-row--set { grid-template-columns: repeat(4, 1fr); } .fy-place { flex-direction: row; } .fy-place .ic { width: 50px; height: 50px; margin: -6px 0; }
+  .fy-page .fy-cards { grid-template-columns: repeat(4, 1fr); } .fy-page .fy-wear .fy-card { grid-column: auto; } .fy-page .fy-wear .fy-card:nth-child(7):last-child { grid-column: span 2; } .fy-page .fy-wear .fy-card .fy-plate .ic { width: 84px; height: 84px; } .fy-tabs button { flex-direction: row; gap: 4px; min-height: 42px; } .fy-tabs button .ic { margin: -4px 0; } .fy-card.is-boss { grid-column: span 2; } .is-boss .fish-pic { width: 60%; } .is-boss .fy-goldtag { width: 64px; }
+  .fy-page ul:not(.fy-cards) { grid-template-columns: 1fr 1fr; } .fy-page ul:not(.fy-cards) > li:last-child:nth-child(odd) { grid-column: 1 / -1; }
+  .fy-row--set .fy-btn { flex-basis: 150px; } .fy-place { flex-direction: row; } .fy-place .ic { width: 50px; height: 50px; margin: -6px 0; }
   .fy-show .ic { width: 92px; height: 92px; } .fy-school { max-width: 300px; margin: 0 auto; }
+  /* messages under the goal card and the hint in the corner: the player and the next pad stay in sight */
+  .fy-toast { left: calc(max(16px, env(safe-area-inset-left)) + 62px); top: calc(max(16px, env(safe-area-inset-top)) + 58px); max-width: min(320px, 38vw); transform: translateY(-8px); }
+  .fy-toast.is-on { transform: none; } .fy-toast .fish-pic { flex: none; width: 66px; } .fy-toast.has-pic { padding: 3px 14px 3px 8px; }
+  .fy-hint { left: auto; right: max(20px, env(safe-area-inset-right)); bottom: max(16px, env(safe-area-inset-bottom)); transform: translateY(14px); font-size: 16px; } .fy-hint.is-on { transform: none; }
 }
 @media (max-height: 460px) {
   .fy-panel { padding: 12px 14px; gap: 7px; } .fy-help { display: none; }

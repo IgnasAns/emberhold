@@ -46,13 +46,13 @@
     root.className = 'ehc';
     root.hidden = true;
     root.setAttribute('role', 'region');
-    root.setAttribute('aria-label', 'Frostline Clash tactics battle');
+    root.setAttribute('aria-label', 'Icefield Clash tactics battle');
     root.innerHTML = `
       <div class="ehc-world" aria-hidden="true"></div>
       <div class="ehc-vignette" aria-hidden="true"></div>
       <header class="ehc-top">
-        <div class="ehc-brand"><span class="ehc-mark"><span class="ic ic-clash" aria-hidden="true"></span></span><div><strong>Frostline Clash</strong></div></div>
-        <div class="ehc-topright"><div class="ehc-integrity"><small>Furnace</small><div class="ehc-meter"><i data-integrity-bar></i></div><b data-integrity>100%</b></div><button class="ehc-close" type="button" data-action="close" aria-label="Close battle">×</button></div>
+        <div class="ehc-brand"><span class="ehc-mark"><span class="ic ic-clash" aria-hidden="true"></span></span><div><strong>Icefield Clash</strong></div></div>
+        <div class="ehc-topright"><div class="ehc-integrity"><small>Furnace</small><div class="ehc-meter"><i data-integrity-bar></i></div><b data-integrity>100%</b></div><button class="ehc-close" type="button" data-action="close" aria-label="Close battle"><span class="ic ic-close" aria-hidden="true"></span></button></div>
       </header>
       <aside class="ehc-panel ehc-panel--left" aria-label="Deployment controls">
         <div class="ehc-kicker">Lanes</div><h2>Choose your line</h2><p class="ehc-sub">Select a route, then place a captain and formation. Each captain can command one lane.</p>
@@ -193,7 +193,7 @@
         sun.castShadow = true; sun.shadow.mapSize.set(1024, 1024);
         sun.shadow.camera.left = -16; sun.shadow.camera.right = 16;
         sun.shadow.camera.top = 16; sun.shadow.camera.bottom = -16; scene.add(sun);
-        flatBox(scene, 28, .38, 24, 0x9fc5d4, 0, -.27, 0);
+        flatBox(scene, 110, .38, 60, 0x9fc5d4, 0, -.27, 0);
         for (let i = 0; i < 90; i++) {
           const x = Math.sin(i * 19.27) * 13.2, z = Math.cos(i * 7.81) * 11.2;
           if (Math.abs(x) < 8 && z > -9 && z < 9) continue;
@@ -244,10 +244,17 @@
       if (!renderer || !camera) return;
       const w = Math.max(1, world.clientWidth), h = Math.max(1, world.clientHeight);
       renderer.setSize(w, h, false);
-      // held upright: all three lanes across the width, in the upper half; the panels take the lower half
-      const aspect = w / h, tall = aspect < 0.8, halfH = tall ? 7.4 / aspect : 9.2;
-      camera.left = -halfH * aspect; camera.right = halfH * aspect;
-      camera.top = tall ? halfH * 0.6 : halfH; camera.bottom = camera.top - halfH * 2;
+      // The whole field, from the tower's flame to the front of your own line, fits the space the bars and panels leave free.
+      // They are measured, so it holds on any screen: beside the panels held sideways, above them held upright.
+      const base = world.getBoundingClientRect(), box = s => root.querySelector(s).getBoundingClientRect();
+      const left = box('.ehc-panel--left'), right = box('.ehc-panel--right'), below = left.width > w * .4;
+      const top = box('.ehc-top').bottom - base.top, bottom = (below ? left.top : box('.ehc-bottom').top) - base.top;
+      const wide = below ? w : right.left - left.right;
+      const u = Math.max(14 / Math.max(60, bottom - top), 14.4 / Math.max(60, wide));      // world units in a pixel
+      const mid = (below ? w / 2 : (left.right + right.left) / 2 - base.left);
+      camera.left = -mid * u; camera.right = (w - mid) * u;
+      camera.top = 7.1 + (top + (bottom - top - 14 / u) / 2) * u; camera.bottom = camera.top - h * u;
+      [...root.querySelectorAll('.ehc-flow span')].forEach((tag, k) => { tag.style.left = `${mid + LANES[k].x / u}px`; });
       camera.updateProjectionMatrix();
     }
     function updateScene(t) {
@@ -255,10 +262,10 @@
       const run = state.phase === 'battle';
       const p = run ? clamp(state.elapsed / 5.2, 0, 1) : 0;
       for (let i = 0; i < 3; i++) {
-        playerGroups[i].position.z = 8.1 - p * 6.9;
-        const enemyStart = i === 1 ? -6.5 : -8.7;
-        enemyGroups[i].position.z = enemyStart + p * (1.2 - enemyStart);
-        enemyGroups[i].position.x = LANES[i].x + (i === 1 ? 2.7 * (1 - p) : 0);
+        // the lines stop front to front and shove at each other; the sled in the middle already stands at the gate, clear of the tower
+        const shove = p >= 1 ? Math.sin(t * 11 + i * 2) * .13 : 0, enemyStart = i === 1 ? -.1 : -8.7;
+        playerGroups[i].position.z = 8.1 - p * 5.9 + shove;
+        enemyGroups[i].position.z = enemyStart + p * (.2 - enemyStart) + shove;
         const bob = run ? Math.sin(t * 8 + i) * .035 : Math.sin(t * 2 + i) * .012;
         playerGroups[i].position.y = bob;
         enemyGroups[i].position.y = -bob;

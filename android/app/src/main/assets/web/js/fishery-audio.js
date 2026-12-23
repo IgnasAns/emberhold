@@ -28,7 +28,7 @@
       } catch (_) { ctx = null; }
       return ctx;
     }
-    function resume() { unlocked = true; if (ensure()) { if (ctx.state === 'suspended') ctx.resume().catch(() => {}); startMusic(); } }
+    function resume() { unlocked = true; if (ensure()) { if (ctx.state !== 'running') ctx.resume().catch(() => {}); startMusic(); } }
 
     function env(g, t, a, hold, r, vol) {
       g.gain.cancelScheduledValues(t);
@@ -129,10 +129,14 @@
       return L;
     }
     const LEVEL = { saw: 0.2, fire: 0.5 };
+    /** Silent at once, also when a fade was under way. */
+    function mute(L) { L.level = 0; L.g.gain.cancelScheduledValues(0); L.g.gain.value = 0; }
     function set(name, level) {
-      if (!ctx || !enabled) { if (loops[name]) loops[name].g.gain.value = 0; return; }
+      if (!ctx || !enabled) { if (loops[name]) mute(loops[name]); return; }
+      if (!level && !loops[name]) return;
       const L = startLoop(name);
-      if (!L) return;
+      if (!L || L.level === level) return;
+      L.level = level;
       L.g.gain.setTargetAtTime((LEVEL[name] || 0.2) * level, ctx.currentTime, 0.06);
     }
 
@@ -188,7 +192,7 @@
         if (!enabled) return;
         const fn = SFX[name];
         if (!fn || !ensure()) return;
-        if (ctx.state === 'suspended') return;
+        if (ctx.state !== 'running') return;
         const gap = MIN_GAP[name];
         if (gap) { const now = ctx.currentTime; if (last[name] && now - last[name] < gap) return; last[name] = now; }
         fn(o);
@@ -197,10 +201,10 @@
       setEnabled(v) {
         enabled = !!v;
         if (master) master.gain.setTargetAtTime(enabled ? volume : 0, ctx.currentTime, 0.03);
-        if (!enabled) { for (const k of Object.keys(loops)) loops[k].g.gain.value = 0; stopMusic(); } else startMusic();
+        if (!enabled) { for (const k of Object.keys(loops)) mute(loops[k]); stopMusic(); } else startMusic();
       },
       isEnabled: () => enabled,
-      suspend() { stopMusic(); for (const k of Object.keys(loops)) loops[k].g.gain.value = 0; if (ctx && ctx.state === 'running') ctx.suspend().catch(() => {}); },
+      suspend() { stopMusic(); for (const k of Object.keys(loops)) mute(loops[k]); if (ctx && ctx.state === 'running') ctx.suspend().catch(() => {}); },
       get context() { return ctx; },
     };
   }

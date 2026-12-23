@@ -67,8 +67,8 @@
 .ehc-key i { display: inline-block; width: 11px; height: 11px; border-radius: 2px; transform: rotate(45deg); }
 .ehc-key-blue { background: #5ecde3; }.ehc-key-red { background: #c97892; }
 .ehc-status { margin-top: 16px; min-height: 43px; padding: 9px; color: #ffdea5; background: #0a2534b8; border-radius: 6px; border-left: 3px solid #ffbc69; font-size: 11px; }
-.ehc-flow { position: absolute; z-index: 1; left: 25%; right: 25%; bottom: 130px; display: flex; justify-content: space-around; gap: 6px; pointer-events: none; }
-.ehc-flow span { padding: 4px 7px; color: #164b65; background: #e4fbfcdd; border: 1px solid #60bfcee6; border-radius: 4px; box-shadow: 0 2px 8px #1632465e; font-size: 9px; font-weight: 900; letter-spacing: .09em; }
+.ehc-flow { position: absolute; z-index: 1; left: 0; right: 0; bottom: 118px; pointer-events: none; }       /* each name stands under its lane: see resize() */
+.ehc-flow span { position: absolute; bottom: 0; transform: translateX(-50%); white-space: nowrap; padding: 4px 7px; color: #164b65; background: #e4fbfcdd; border: 1px solid #60bfcee6; border-radius: 4px; box-shadow: 0 2px 8px #1632465e; font-size: 9px; font-weight: 900; letter-spacing: .09em; }
 .ehc-bottom { position: absolute; z-index: 3; left: 0; right: 0; bottom: 0; height: 85px; display: flex; align-items: center; justify-content: space-between; padding: 10px 24px; background: linear-gradient(0deg,#081f31fa,#123950e6); border-top: 1px solid #b2dae682; box-shadow: 0 -6px 24px #06192e66; }
 .ehc-bottom-copy strong { display: block; margin-top: 3px; font-size: 18px; color: #f6f9ee; }
 .ehc-actions { display: flex; align-items: center; gap: 10px; }
@@ -90,7 +90,7 @@
   .ehc-panel { width: 224px; padding: 12px; }
   .ehc-panel--left { left: 11px; }.ehc-panel--right { right: 11px; }
   .ehc-top { padding-inline: 12px; }.ehc-bottom { padding-inline: 12px; }
-  .ehc-brand strong { font-size: 20px; }.ehc-flow { left: 25%; right: 25%; }
+  .ehc-brand strong { font-size: 20px; }
 }
 @media (max-width: 740px) {
   .ehc { min-height: 360px; }
@@ -99,16 +99,16 @@
   .ehc-panel h2 { font-size: 17px; }.ehc-sub, .ehc-intel { font-size: 10px; }
   .ehc-top { min-height: 57px; padding: 5px; }
   .ehc-mark { width: 34px; height: 34px; font-size: 21px; }
-  .ehc-brand { gap: 5px; }.ehc-brand small, .ehc-integrity small { font-size: 7px; }
-  .ehc-brand strong { font-size: 16px; }.ehc-integrity { width: 130px; padding: 5px; }.ehc-close { width: 31px; height: 31px; }
+  .ehc-brand { gap: 5px; }.ehc-brand small, .ehc-integrity small { font-size: 11px; }
+  .ehc-brand strong { font-size: 16px; }.ehc-integrity { width: 130px; padding: 5px; }.ehc-close { width: 42px; height: 42px; }
   .ehc-bottom { height: 60px; }.ehc-bottom-copy strong { font-size: 11px; }.ehc-bottom-copy small { font-size: 7px; }
-  .ehc-secondary, .ehc-primary { min-width: 0; min-height: 35px; padding: 5px 8px; font-size: 10px !important; }
+  .ehc-secondary, .ehc-primary { min-width: 0; min-height: 44px; padding: 5px 10px; font-size: 13px !important; }
   .ehc-flow { display: none; }
   .ehc-lane { min-height: 39px; }.ehc-hero { min-height: 38px; }
 }
 /* held upright: the battlefield keeps the upper half (see resize() in clashgame.js) */
-@media (max-width: 740px) and (max-aspect-ratio: 4/5) {
-  .ehc-panel { top: 53%; bottom: 70px; width: auto; }
+@media (max-aspect-ratio: 1/1) {
+  .ehc-panel { top: 53%; width: auto; } .ehc-flow { display: none; }
   .ehc-panel--left { right: calc(50% + 3px); }.ehc-panel--right { left: calc(50% + 3px); }
   .ehc-panel .ehc-sub, .ehc-panel h2 + .ehc-divider { display: none; }
   .ehc-panel h2 { font-size: 15px; }.ehc-divider { margin: 8px 0; }
@@ -120,6 +120,7 @@
   .ehc-divider { margin: 8px 0; }.ehc-flow { bottom: 87px; }
 }
 @media (max-height: 500px) and (min-width: 741px) {
+  .ehc-flow { display: none; }
   .ehc { min-height: 0; } .ehc-top { min-height: 56px; padding-block: 5px; } .ehc-bottom { height: 58px; padding-block: 6px; }
   .ehc-integrity { width: 178px; padding: 5px 11px; } .ehc-mark { width: 38px; height: 38px; } .ehc-brand strong { font-size: 19px; }
   .ehc-panel { top: 66px; bottom: 65px; padding: 7px 10px; }

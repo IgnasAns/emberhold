@@ -43,7 +43,7 @@
         onClose: () => setMode('fishery'),
         onVictory: result => {
           award(result?.loot || result);
-          announce('Icefield won — spoils sent to the City');
+          announce('Icefield won! The spoils went to the City');
           globalThis.EmberholdAnalytics?.log('clash_won');
         },
       });
@@ -72,12 +72,13 @@
     const button = event.target.closest('button[data-mode]');
     if (button) setMode(button.dataset.mode);
   });
-  // Android Back: gameplay → pause menu → (press again) exit; City / Clash → back to the Fishery.
+  // Android Back: gameplay → pause menu → (press again) exit; City: closes its open page, map or build row first. City / Clash → back to the Fishery.
   // Returns true when the app handled the press; false lets the host close the app.
   let exitArmedAt = 0;
   function back() {
     const now = Date.now();
     if (booting) return true;                              // still loading: ignore Back
+    if (mode === 'city' && globalThis.__frost?.closeTop?.()) return true;
     if (!fishery) return false;
     if (mode !== 'fishery') { setMode('fishery'); return true; }
     if (fishery.closeTop && fishery.closeTop()) return true;

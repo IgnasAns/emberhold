@@ -119,6 +119,10 @@ function boot({ fishery = true, clash = true } = {}) {
   assert.match(notice.textContent, /again to exit/i);
   assert.equal(app.back(), false, 'a second Back inside the window exits');
   app.setMode('city');
+  let open = 1;
+  context.__frost.closeTop = () => open-- > 0;
+  assert.equal(app.back(), true);
+  assert.equal(app.currentMode(), 'city', 'Back closes the open City page first');
   assert.equal(app.back(), true);
   assert.equal(app.currentMode(), 'fishery', 'Back from the City returns to the Fishery');
   app.setMode('clash');

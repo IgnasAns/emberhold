@@ -22,7 +22,7 @@ const BUILDINGS = {
   sawmill:  { name:'Sawmill',      icon:ic('sawmill'), cost:{wood:30}, slots:3, prod:{wood:0.50}, desc:'Workers cut timber from the frozen treeline.' },
   coalmine: { name:'Coal Mine',    icon:ic('coalmine'), cost:{wood:25}, slots:3, prod:{coal:0.40}, desc:'Dig coal to feed the ever-hungry Furnace.' },
   hunter:   { name:"Hunter's Hut", icon:ic('hunter'), cost:{wood:25}, slots:3, prod:{food:0.35}, desc:'Hunt and trap to keep everyone fed.' },
-  fishery:  { name:'Fishery',      icon:ic('fishing'), cost:{wood:40, food:10}, slots:2, prod:{food:0.22}, desc:'Workers jig fish through the ice. Click in and Cast Line to play the ice-fishing minigame — rare trophy catches await!' },
+  fishery:  { name:'Fishery',      icon:ic('fishing'), cost:{wood:40, food:10}, slots:2, prod:{food:0.22}, desc:'Workers jig fish through the ice. Cast the line yourself for a chance at a rare trophy catch!' },
   clinic:   { name:'Clinic',       icon:ic('clinic'), cost:{wood:40}, slots:2, desc:'Workers here nurse the sick back to health.' },
   steelworks:{ name:'Steelworks',  icon:ic('steelworks'), cost:{wood:60, coal:20}, slots:2, prod:{steel:0.12}, reqFurnace:2, desc:'Smelt steel for high-tier upgrades and research. Requires Furnace Lv.2.' },
   workshop: { name:'Workshop',     icon:ic('workshop'), cost:{wood:50, coal:10}, desc:'Unlocks the Research panel.' },
@@ -41,7 +41,7 @@ const MISSIONS = [
 const EVENTS = {
   golden: { name:'Golden Hour',     icon:ic('golden'), dur:45, desc:'All production doubled!' },
   aurora: { name:'Aurora Blessing', icon:ic('aurora'), dur:60, desc:'The Furnace burns half as much coal.' },
-  crate:  { name:'Supply Drop',     icon:ic('crate'), dur:30, desc:'A crate dropped in town — click it before it sinks!' },
+  crate:  { name:'Supply Drop',     icon:ic('crate'), dur:30, desc:'A crate dropped in town. Tap it before it sinks!' },
 };
 
 const heroTrainCost = () => ({ wood: 20 * S.heroLvl, food: 30 * S.heroLvl });
@@ -391,7 +391,7 @@ function tick(dt) {
 
   if (!S.heroes.nyra && S.sick >= 3) {
     S.heroes.nyra = true;
-    toast(ic('clinic') + ' Hero unlocked: <b>Nyra the Medic</b> — clinic heals 50% faster!');
+    toast(ic('clinic') + ' Hero unlocked: <b>Nyra the Medic</b>. The clinic heals 50% faster!');
   }
 
   // --- new survivors arrive when life is good ---
@@ -401,13 +401,13 @@ function tick(dt) {
   }
   if (!S.heroes.bram && S.pop >= 12) {
     S.heroes.bram = true;
-    toast(ic('pine') + ' Hero unlocked: <b>Bram the Forester</b> — +15% wood production!');
+    toast(ic('pine') + ' Hero unlocked: <b>Bram the Forester</b>: +15% wood production!');
   }
 
   // --- endgame milestone ---
   if (!S.emberAge && furnaceLevel() >= FURNACE.maxLevel) {
     S.emberAge = true;
-    toast(ic('ember') + ' <b>THE EMBER AGE!</b> Ancient heat awakens — ALL production +25%!');
+    toast(ic('ember') + ' <b>THE EMBER AGE!</b> Ancient heat awakens: ALL production +25%!');
   }
 
   // --- expeditions returning (missions AND frontier sites) ---
@@ -480,10 +480,9 @@ function tick(dt) {
     if (fsx.phase === 'wait') {
       fsx.phase = 'bite';
       fsx.until = S.playT + 2;
-      toast(ic('alert') + ' <b>BITE!</b> Click the Fishery (or the HOOK button) NOW!');
     } else {
       S.fishing = null;
-      toast(ic('fishing') + ' Too slow — the fish got away…', 'warn');
+      toast(ic('fishing') + ' Too slow, the fish got away!', 'warn');
     }
   }
 
@@ -513,13 +512,13 @@ function tick(dt) {
     const t = TECHS[S.research.id];
     S.techs[S.research.id] = true;
     S.research.id = null;
-    toast(`${ic('flask')} Research complete: <b>${t.name}</b> — ${t.desc}`);
+    toast(`${ic('flask')} Research complete: <b>${t.name}</b>. ${t.desc}`);
   }
 
   // --- overdrive safety cut-off ---
   if (S.overdrive && (S.res.coal < 5 || !S.furnaceOn)) {
     S.overdrive = false;
-    toast(ic('warning') + ' Overdrive cut out — coal reserves too low.', 'warn');
+    toast(ic('warning') + ' Overdrive cut out: too little coal left.', 'warn');
   }
 
   // --- chapter quests (auto-complete) ---
@@ -527,7 +526,7 @@ function tick(dt) {
     if (!S.quests[q.id] && q.check()) {
       S.quests[q.id] = true;
       for (const k in q.reward) S.res[k] = (S.res[k] || 0) + q.reward[k];
-      toast(`${ic('scroll')} Quest complete: <b>${q.name}</b> — ${costStr(q.reward)}`);
+      toast(`${ic('scroll')} Quest complete: <b>${q.name}</b>! +${costStr(q.reward)}`);
     }
   }
 
@@ -551,7 +550,7 @@ function startEvent() {
       S.event.t = 5;   // nowhere to drop — fizzle out quickly
     }
   }
-  toast(`${e.icon} <b>${e.name}</b> — ${e.desc}`);
+  toast(`${e.icon} <b>${e.name}</b>! ${e.desc}`);
 }
 
 function collectCrate() {
@@ -574,14 +573,13 @@ function castLine() {
   if (!ft) { toast(ic('fishing') + ' Build a Fishery first!', 'warn'); return; }
   const dur = 2.5 + Math.random() * 3.5;
   S.fishing = { phase:'wait', until: S.playT + dur, dur, x: ft.x, y: ft.y };
-  toast(ic('fishing') + ' Line cast through the ice… watch for a bite!');
 }
 function hookFish() {
   const f = S.fishing;
   if (!f) return;
   if (f.phase !== 'bite') {
     S.fishing = null;
-    toast(ic('fishing') + ' Pulled too soon — the fish scattered. Cast again!', 'warn');
+    toast(ic('fishing') + ' Pulled too soon, the fish scattered. Cast again!', 'warn');
     return;
   }
   const roll = Math.random();
@@ -589,7 +587,7 @@ function hookFish() {
   let icon, name, loot;
   if (roll < 0.65)      { icon = fishPic(0); name = 'Arctic Char';                 loot = { food: 10 }; }
   else if (roll < 0.93) { icon = fishPic(1); name = 'Glacier Trout';               loot = { food: 24 }; }
-  else                  { icon = fishPic(3); name = 'Frostjaw — a trophy catch!';  loot = { food: 50, steel: 3 }; }
+  else                  { icon = fishPic(3); name = 'Frostjaw, a trophy catch!';  loot = { food: 50, steel: 3 }; }
   const parts = [];
   for (const k in loot) {
     const amt = Math.round(loot[k] * mul);
@@ -598,7 +596,7 @@ function hookFish() {
   }
   S.fishCaught++;
   S.fishing = null;
-  toast(`${icon} Caught a <b>${name}</b>: ${parts.join(' ')}`);
+  toast(`${icon} Caught ${/^[aeiou]/i.test(name) ? 'an' : 'a'} <b>${name}</b>: ${parts.join(' ')}`);
 }
 
 // ---------- Buried treasures ----------
@@ -608,7 +606,7 @@ function spawnTreasure() {
   if (!spots.length) return;
   const t = spots[(Math.random() * spots.length) | 0];
   S.treasure = { x: t.x, y: t.y, t: 25 };
-  toast(ic('glint') + ' Something glints beneath the snow… click it to dig it up!');
+  toast(ic('glint') + ' Something glints beneath the snow. Tap it to dig it up!');
 }
 function digTreasure() {
   const lvl = furnaceLevel();
@@ -863,8 +861,11 @@ sheetToggle.addEventListener('click', () => setSheet(!sheetOpen));
 function toast(html, cls) {
   const el = document.createElement('div');
   el.className = 'toast' + (cls ? ' ' + cls : '');
-  el.innerHTML = html;
+  el.innerHTML = html; el._html = html;
+  for (const old of [...toastsEl.children]) if (old._html === html) old.remove();       // the same words again: once is enough
   toastsEl.appendChild(el);
+  const bar = document.getElementById('topbar');
+  if (bar) toastsEl.style.top = Math.round(bar.getBoundingClientRect().bottom + 8) + 'px';      // below the status row, however many lines it takes
   setTimeout(() => el.classList.add('fade'), 3800);
   setTimeout(() => el.remove(), 4500);
   while (toastsEl.children.length > 4) toastsEl.firstChild.remove();
@@ -919,9 +920,35 @@ function renderFishgame() {
   }
 }
 
+// Writes markup into an element by changing only what differs, so a list keeps its scroll and a button that is
+// being pressed stays the same button while the numbers around it move.
+function put(el, html) {
+  if (el._shown === html) return;
+  el._shown = html;
+  const box = el.childNodes && document.createElement('template');
+  if (!box || !box.content) { el.innerHTML = html; return; }
+  box.innerHTML = html;
+  patch(el, box.content);
+}
+function patch(from, to) {
+  const next = [...to.childNodes];
+  next.forEach((n, i) => {
+    const old = from.childNodes[i];
+    if (!old) from.appendChild(n);
+    else if (old.nodeType !== n.nodeType || old.nodeName !== n.nodeName) from.replaceChild(n, old);
+    else if (n.nodeType !== 1) { if (old.nodeValue !== n.nodeValue) old.nodeValue = n.nodeValue; }
+    else {
+      for (const a of [...old.attributes]) if (!n.hasAttribute(a.name)) old.removeAttribute(a.name);
+      for (const a of [...n.attributes]) if (old.getAttribute(a.name) !== a.value) old.setAttribute(a.name, a.value);
+      patch(old, n);
+    }
+  });
+  while (from.childNodes.length > next.length) from.removeChild(from.lastChild);
+}
+
 function renderTopbar() {
   const r = computeRates();
-  resbar.innerHTML = Object.keys(RES_META).map(k => {
+  put(resbar, Object.keys(RES_META).map(k => {
     const rate = r[k];
     const cls = rate > 0.001 ? 'pos' : rate < -0.001 ? 'neg' : '';
     const sign = rate > 0 ? '+' : '';
@@ -932,20 +959,20 @@ function renderTopbar() {
   }).join('') +
   `<div class="res-pill" title="Survivors / Capacity (sick)">
      <span class="ric">${ic('perk-crew')}</span><span class="rlab">FOLK</span><span class="val">${S.pop}/${popCap()}</span>
-     <span class="rate ${S.sick >= 1 ? 'neg' : ''}">${S.sick >= 0.5 ? ic('sick') + Math.ceil(S.sick) : 'healthy'}</span></div>`;
+     <span class="rate ${S.sick >= 1 ? 'neg' : ''}">${S.sick >= 0.5 ? ic('sick') + Math.ceil(S.sick) : 'healthy'}</span></div>`);
 
-  envbar.innerHTML =
+  put(envbar,
     `<div class="env-pill">${ic('thermometer')} ${temperature()}°C</div>` +
     `<div class="env-pill">${isNight() ? ic('perk-night') + ' Night' : ic('sun') + ' Day'}</div>` +
     `<div class="env-pill">${FURNACE.icon} Lv.${furnaceLevel()} · radius ${heatRadius()}</div>` +
     (S.storm.active ? `<div class="env-pill storm">${ic('storm')} BLIZZARD ${Math.ceil(S.storm.t)}s</div>` : '') +
     (!S.storm.active && S.storm.next < 60 ? `<div class="env-pill">${ic('storm')} in ${Math.ceil(S.storm.next)}s</div>` : '') +
     (S.event.type ? `<div class="env-pill storm">${EVENTS[S.event.type].icon} ${EVENTS[S.event.type].name} ${Math.ceil(S.event.t)}s</div>` : '') +
-    (S.fishing && S.fishing.phase === 'bite' ? `<div class="env-pill storm" title="A fish is biting — hook it!">${ic('fishing')} BITE! ${Math.max(0, Math.ceil(S.fishing.until - S.playT))}s</div>` : '') +
-    (S.treasure ? `<div class="env-pill" title="A glint in the snow — click the glint to dig!">${ic('glint')} dig ${Math.ceil(S.treasure.t)}s</div>` : '') +
+    (S.fishing && S.fishing.phase === 'bite' ? `<div class="env-pill storm" title="A fish is biting, hook it!">${ic('fishing')} BITE! ${Math.max(0, Math.ceil(S.fishing.until - S.playT))}s</div>` : '') +
+    (S.treasure ? `<div class="env-pill" title="A glint in the snow: tap it to dig!">${ic('glint')} dig ${Math.ceil(S.treasure.t)}s</div>` : '') +
     `<div class="env-pill" title="Frostfang raid ETA / your defense">${ic('raid')} ${Math.max(0, Math.ceil(S.raid.next))}s · ${ic('shield')} ${defense().toFixed(0)}</div>` +
     `<div class="env-pill" title="Guards ready / Warm beds">${ic('barracks')} ${S.guards} · ${ic('bed')} ${warmBeds()}</div>` +
-    (S.emberAge ? `<div class="env-pill">${ic('ember')} Ember Age</div>` : '');
+    (S.emberAge ? `<div class="env-pill">${ic('ember')} Ember Age</div>` : ''));
 }
 
 function renderBuildbar() {
@@ -961,13 +988,16 @@ function renderBuildbar() {
     </div>`;
   }).join('');
   const open = paletteOpen || !!buildMode;
-  buildbar.innerHTML = `
-    <div id="buildpalette" class="${open ? '' : 'hidden'}">${cards}</div>
-    <div id="mainbtns">
+  const pick = buildMode && BUILDINGS[buildMode];
+  put(buildbar, `
+    <div id="buildpalette" class="${open && !pick ? '' : 'hidden'}">${cards}</div>
+    <div id="buildpick" class="${pick ? '' : 'hidden'}">${pick ? `<i>${pick.icon}</i><p><b>${pick.name}</b>Tap a green spot</p>
+      <button class="btn secondary" data-action="build" data-type="${buildMode}">Cancel</button>` : ''}</div>
+    <div id="mainbtns" class="${pick ? 'hidden' : ''}">
       <button class="big-btn b-build ${open ? 'active' : ''}" data-action="toggle-build"><i>${ic('hammer')}</i>BUILD</button>
       <button class="big-btn b-heroes" data-action="heroes"><i>${ic('perk-crew')}</i>HEROES</button>
       <button class="big-btn b-map" data-action="open-map"><i>${ic('map')}</i>MAP</button>
-    </div>`;
+    </div>`);
 }
 
 function canPlace(x, y) {
@@ -993,18 +1023,21 @@ function tryPlace(x, y) {
   tile(x, y).b = { type: buildMode, level: 1, workers: 0 };
   toast(`${def.icon} ${def.name} built!`);
   selected = { x, y };
-  buildMode = null;
+  buildMode = null; paletteOpen = false;         // step aside, so the new building is in view
   renderBuildbar();
   renderPanel();
 }
 
 // ---------- Side panel ----------
+let panelView = '';
 function setPanelMarkup(markup) {
   const active = document.activeElement;
   const prior = panelBody.contains && active && panelBody.contains(active) && active.dataset
     ? { action: active.dataset.action, hero: active.dataset.hero, mission: active.dataset.mission, id: active.dataset.id }
     : null;
-  panelBody.innerHTML = markup;
+  put(panelBody, markup);
+  const view = selected ? `${selected.x},${selected.y}` : panelMode + (panelMode === 'heroes' ? heroFocus : '');
+  if (view !== panelView) { panelView = view; sidepanel.scrollTop = 0; panelBody.scrollTop = 0; }        // a new page starts at its top
   if (prior && prior.action && panelBody.querySelectorAll) {
     const match = [...panelBody.querySelectorAll('[data-action]')].find(el =>
       el.dataset.action === prior.action && el.dataset.hero === prior.hero &&
@@ -1036,14 +1069,14 @@ function renderPanel() {
 
   if (isFurnace) {
     const burn = (FURNACE.baseBurn + FURNACE.burnPerLevel * (b.level - 1)) * (heroHome('asha') ? 1 - 0.15 * buffScale() : 1);
-    html += `<p class="detail-description">The heart of Emberhold. Its heat melts the snow — keep it fed with coal or your people freeze.</p>
+    html += `<p class="detail-description">The heart of Emberhold. Its heat melts the snow. Keep it fed with coal or your people freeze.</p>
       <div class="detail-stats">
       <div class="stat-row"><span class="k">Status</span><span class="v ${S.furnaceOn ? 'good' : 'bad'}">${S.furnaceOn ? ic('flame') + ' Burning' : ic('ice') + ' OUT'}</span></div>
       <div class="stat-row"><span class="k">Heat radius</span><span class="v">${heatRadius()} tiles</span></div>
       <div class="stat-row"><span class="k">Coal burn</span><span class="v bad">-${burn.toFixed(2)}/s</span></div></div>
       <div class="detail-actions detail-actions--furnace">
         <button class="btn secondary" data-action="toggle-furnace">${S.furnaceOn ? 'Douse (save coal)' : 'Relight (needs 1+ coal)'}</button>
-        <button class="btn ${S.overdrive ? 'danger' : 'secondary'}" data-action="overdrive">${S.overdrive ? ic('close') + ' Overdrive ON (+1 radius, 2× coal) — tap to stop' : ic('flame') + ' Overdrive: +1 heat radius, 2× coal burn'}</button>
+        <button class="btn ${S.overdrive ? 'danger' : 'secondary'}" data-action="overdrive">${S.overdrive ? ic('close') + ' Overdrive ON (+1 radius, 2× coal), tap to stop' : ic('flame') + ' Overdrive: +1 heat radius, 2× coal burn'}</button>
       </div>`;
   } else {
     html += `<p class="detail-description">${def.desc}</p>
@@ -1074,7 +1107,7 @@ function renderPanel() {
       html += `<section class="detail-minigame"><h3>${ic('fishing')} Ice Fishing</h3>
         <div class="stat-row"><span class="k">Fish caught</span><span class="v">${S.fishCaught}</span></div>`;
       if (!f) html += `<button class="btn" data-action="fish-cast">${ic('fishing')} Cast line</button>`;
-      else if (f.phase === 'wait') html += `<button class="btn secondary" data-action="fish-hook" title="Wait for the BITE! — pulling now scares the fish">…waiting for a bite (don't pull!)</button>`;
+      else if (f.phase === 'wait') html += `<button class="btn secondary" data-action="fish-hook" title="Wait for the BITE! Pulling now scares the fish">…waiting for a bite (don't pull!)</button>`;
       else html += `<button class="btn danger" data-action="fish-hook">${ic('alert')} BITE! HOOK NOW!</button>`;
       html += `</section>`;
     }
@@ -1098,19 +1131,19 @@ function renderDefaultPanel() {
   const focusedHero = HEROES[heroFocus], focusedUnlocked = S.heroes[heroFocus], focusedExpedition = S.exped[heroFocus];
   const homeHtml = `
     <section class="home-view" aria-labelledby="home-title"><h2 id="home-title">${ic('mountain')} Emberhold</h2>
-    <p>The blizzard reset the world. Your Furnace is the last spark of civilization — feed it coal, melt the snow, and rebuild.</p>
+    <p>The blizzard reset the world. Your Furnace is the last spark of civilization. Feed it coal, melt the snow, and rebuild.</p>
     <h3>How to play</h3>
-    <p>① Pick a building below, then click a <b>melted</b> tile.<br>
-       ② Click a building to assign workers or upgrade it.<br>
-       ③ Watch your <span style="color:var(--bad)">coal</span> — if the Furnace dies, people get sick.<br>
+    <p>① Tap BUILD, pick a building, then tap a <b>melted</b> tile.<br>
+       ② Tap a building to assign workers or upgrade it.<br>
+       ③ Watch your <span style="color:var(--bad)">coal</span>. If the Furnace dies, people get sick.<br>
        ④ Upgrade the Furnace to grow your warm zone. Reach <b>Lv.5</b> to awaken the Ember Age.</p>
-    <button class="btn" data-action="open-map">${ic('map')} World Map — ${S.nodesDone}/${S.world.length} sites secured</button></section>
+    <button class="btn" data-action="open-map">${ic('map')} World Map: ${S.nodesDone}/${S.world.length} sites secured</button></section>
     <section class="quest-view" aria-labelledby="quest-title"><h3 id="quest-title">${ic('scroll')} Quests</h3>
     ${QUESTS.map(q => `<div class="stat-row"><span class="k">${S.quests[q.id] ? ic('check') : ic('todo')} ${q.name}</span><span class="v">${q.desc}</span></div>`).join('')}</section>`;
   const heroesHtml = `<section class="heroes-view" aria-labelledby="heroes-title">
-      <header class="heroes-head"><h3 id="heroes-title">Heroes · shared Lv.${S.heroLvl}</h3>
+      <header class="heroes-head"><h3 id="heroes-title">Heroes Lv.${S.heroLvl}</h3>
         <button class="btn small" data-action="train" ${S.heroLvl < 10 && canAfford(heroTrainCost()) ? '' : 'disabled'}
-          aria-label="Train all heroes to level ${S.heroLvl + 1} for ${costText(heroTrainCost())}">Train (${costStr(heroTrainCost())})</button></header>
+          aria-label="Train all heroes to level ${S.heroLvl + 1} for ${costText(heroTrainCost())}">Train ${costStr(heroTrainCost())}</button></header>
       <p class="heroes-training-note">One level empowers every hero.</p>
       <div class="hero-spotlight hero-spotlight--${heroFocus} ${focusedUnlocked ? '' : 'locked'}">
         <div class="hero-scene screen-art scene-panel scene-panel--hero" aria-hidden="true"><div class="scene-landscape"></div><div class="scene-illustration scene-illustration--hero-${heroFocus}"></div></div>
@@ -1153,7 +1186,7 @@ function renderDefaultPanel() {
     <div class="stat-row survival-time"><span class="k">Survived</span><span class="v">${mins} min</span></div>
     <button class="btn danger" data-action="reset">${ic('reset')} New Game (wipe save)</button>`;
   setPanelMarkup(panelMode === 'heroes'
-    ? `<div class="panel-screen panel-screen--heroes"><button class="btn secondary panel-back" data-action="home" aria-label="Back to settlement">← Settlement</button>${heroesHtml}</div>`
+    ? `<div class="panel-screen panel-screen--heroes"><button class="btn secondary panel-back" data-action="home" aria-label="Back to the City">‹ City</button>${heroesHtml}</div>`
     : `<div class="panel-screen panel-screen--home">${homeHtml}${heroesHtml}${systemsHtml}</div>`);
 }
 
@@ -1168,7 +1201,7 @@ function renderWorldMap() {
   el.classList.remove('hidden');
   const ringOpen = r => r === 1 || S.world.some(n => n.ring === r - 1 && n.done);
   const infoFor = (n, words) => { const loot = (words ? costText : costStr)(n.loot || {}); return n.kind === 'village' ? `+${n.pop} survivors`
-    : n.req ? `needs ${n.req} ${words ? 'guards' : ic('barracks')} — ${loot}` : loot; };
+    : n.req ? `needs ${n.req} ${words ? 'guards' : ic('barracks')}: ${loot}` : loot; };
   const statusFor = (n, words) => {                     // words: for screen readers and tooltips, without pictures
     const sign = name => (words ? '' : ic(name) + ' ');
     const locked = !ringOpen(n.ring);
@@ -1275,7 +1308,7 @@ function handleAction(action, ds = {}) {
     const h = ds.hero, m = MISSIONS.find(mm => mm.id === ds.mission);
     if (S.heroes[h] && !S.exped[h] && m) {
       S.exped[h] = { mission: m.id, ends: S.playT + m.dur };
-      toast(`${HEROES[h].icon} ${HEROES[h].name.split(' ')[0]} departed: ${m.name} (${m.dur}s) — buff paused while away.`);
+      toast(`${HEROES[h].icon} ${HEROES[h].name.split(' ')[0]} departed: ${m.name} (${m.dur}s). Buff paused while away.`);
       renderPanel();
     }
     return;
@@ -1295,9 +1328,9 @@ function handleAction(action, ds = {}) {
     if (!n || n.done || n.active) return;
     const ringOpen = n.ring === 1 || S.world.some(w => w.ring === n.ring - 1 && w.done);
     if (!ringOpen) { toast('Secure a nearer site first!', 'warn'); return; }
-    if (n.req && S.guards < n.req) { toast(`Need ${n.req} ${ic('barracks')} guards — train them in a Barracks!`, 'warn'); return; }
+    if (n.req && S.guards < n.req) { toast(`Need ${n.req} ${ic('barracks')} guards. Train them in a Barracks!`, 'warn'); return; }
     const hero = ['asha', 'bram', 'nyra'].find(h => S.heroes[h] && !S.exped[h]);
-    if (!hero) { toast('No hero available — everyone is out!', 'warn'); return; }
+    if (!hero) { toast('No hero available, everyone is out!', 'warn'); return; }
     if (n.req) { S.guards -= n.req; n.guards = n.req; }
     n.active = true;
     n.hero = hero;
@@ -1333,7 +1366,7 @@ function handleAction(action, ds = {}) {
   }
   if (action === 'overdrive') {
     if (S.overdrive) { S.overdrive = false; }
-    else if (S.res.coal >= 10) { S.overdrive = true; toast(ic('flame') + ' <b>OVERDRIVE!</b> The Furnace blazes — heat radius +1, coal burning 2×!'); }
+    else if (S.res.coal >= 10) { S.overdrive = true; toast(ic('flame') + ' <b>OVERDRIVE!</b> The Furnace blazes: heat radius +1, coal burning 2×!'); }
     else toast('Need 10+ ' + ic('coal') + ' to overdrive!', 'warn');
     renderPanel();
     return;
@@ -1414,11 +1447,16 @@ canvas.addEventListener('contextmenu', e => {
   buildMode = null; selected = null; setSheet(false);
   renderBuildbar(); renderPanel();
 });
+/** Closes whatever lies on top of the town. False when the town itself is on screen. */
+function closeTop() {
+  if (S.fishing) { S.fishing = null; toast(ic('fishing') + ' Fishing canceled.'); renderPanel(); renderFishgame(); return true; }
+  if (mapOpen) { handleAction('close-map'); return true; }
+  const open = !!(buildMode || paletteOpen || selected || sheetOpen);
+  buildMode = null; paletteOpen = false; selected = null; setSheet(false); renderBuildbar(); renderPanel();
+  return open;
+}
 document.addEventListener('keydown', e => {
-  if (e.key === 'Escape' && S.fishing) {
-    S.fishing = null; toast(ic('fishing') + ' Fishing canceled.'); renderPanel(); renderFishgame(); return;
-  }
-  if (e.key === 'Escape' && mapOpen) { handleAction('close-map'); return; }
+  if (e.key === 'Escape') { closeTop(); return; }
   const dialog = mapOpen ? document.getElementById('worldmap') : S.fishing ? fishgameEl : null;
   if (e.key === 'Tab' && dialog && dialog.querySelectorAll) {
     const controls = [...dialog.querySelectorAll('button:not([disabled])')];
@@ -1431,7 +1469,6 @@ document.addEventListener('keydown', e => {
       }
     }
   }
-  if (e.key === 'Escape') { buildMode = null; selected = null; setSheet(false); renderBuildbar(); renderPanel(); }
 });
 buildbar.addEventListener('click', e => {
   const el = e.target.closest('[data-action]');
@@ -1553,7 +1590,7 @@ function frame(now) {
 
 // Test/debug hook (harmless in production).
 globalThis.__frost = {
-  state: () => S, act: handleAction, click: handleTileClick, startEvent,
+  state: () => S, act: handleAction, click: handleTileClick, startEvent, closeTop,
   // The shell pauses the settlement while the fishery or battle is on screen; time spent away
   // is credited at the usual offline rate when the player returns.
   pause() { if (cityPaused) return; cityPaused = true; save(); },

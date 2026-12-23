@@ -10,7 +10,7 @@
   /** Returns botMove(sim, dt) → {x, z}: follows the objective pointer, fishes, collects,
    *  buys, steers around obstacles (stuck timer + sidestep) and approaches pads from a clear lane. */
   function makeBot(Sim) {
-    const { X, Z } = Sim;
+    const { X, Z, lineZ } = Sim;
     let lastX = 0, lastZ = 0, stuck = 0, sidestep = 0, side = 1;
     return function botMove(sim, dt) {
       const p = sim.player;
@@ -23,6 +23,14 @@
       } else if (o.type === 'cash') { tx = o.x; tz = o.z; }
       else if (o.type === 'fish') { tx = o.fish.x; tz = o.fish.z + o.fish.hw + 0.4; }
       else { tx = X.cash; tz = Z.cash; }
+      // slicer and counter are a wall from the mouth to the fence: change sides over the belt, just west of it
+      for (let k = 0; k < sim.lines.length; k++) {
+        const z0 = lineZ(k), to = tz - z0, gap = X.mouth - 0.9;
+        if ((p.z - z0) * to >= 0 && Math.abs(p.z - z0) > 1.9 || Math.abs(to) < 1.9) continue;
+        if (Math.max(p.x, tx) < gap) continue;
+        if (p.x > gap + 0.3) { tx = gap; tz = p.z; } else { tx = gap; tz = z0 + Math.sign(to) * 2.1; }
+        break;
+      }
       const moved = Math.hypot(p.x - lastX, p.z - lastZ);
       lastX = p.x; lastZ = p.z;
       stuck = moved < 0.2 * dt ? stuck + dt : 0;

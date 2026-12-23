@@ -289,10 +289,10 @@ function create(api) {
     scene.add(fireLight);
 
     // ground slabs (one material each, colors lerp when melting)
-    const gGeo = new T.BoxGeometry(TS, 0.22, TS);
+    const gGeo = new T.PlaneGeometry(TS, TS);          // flat: a slab's side drew a line across the snow
     for (let y = 0; y < GRID; y++) for (let x = 0; x < GRID; x++) {
       const m = new T.Mesh(gGeo, lam(0xc8ddf1));
-      m.position.set(wx(x), -0.11, wz(y));
+      m.rotation.x = -Math.PI / 2; m.position.set(wx(x), 0, wz(y));
       m.receiveShadow = true;
       m.userData = { x, y, cur: new T.Color(0xc8ddf1) };
       scene.add(m);
@@ -356,9 +356,9 @@ function create(api) {
       new T.MeshBasicMaterial({ map: new T.CanvasTexture(skyCv), side: T.BackSide, fog: false }));
     scene.add(skyDome);
 
-    groundDisc = new T.Mesh(new T.CircleGeometry(160, 64), lam(0xc6dcef));
+    groundDisc = new T.Mesh(new T.CircleGeometry(160, 64), lam(0xcae0f2));
     groundDisc.rotation.x = -Math.PI / 2;
-    groundDisc.position.y = -0.24;
+    groundDisc.position.y = -0.006;                 // just under the tiles, so the yard has no edge
     scene.add(groundDisc);
 
 
@@ -398,6 +398,7 @@ function create(api) {
 
     // build ghost + selection marker + supply crate
     ghost = plane(0x7ee08a, 0.35); ghost.visible = false; scene.add(ghost);
+    for (let i = 0; i < GRID * GRID; i++) spots.push(null);       // green marks where the chosen building fits, made when first needed
     selMark = plane(0xff9a3c, 0.30); selMark.visible = false; scene.add(selMark);
     crateGrp = new T.Group();
     crateGrp.add(bx(.30, .30, .30, 0xd9a441, 0, .15, 0));
@@ -708,7 +709,25 @@ function create(api) {
     stars.visible = dk > 0.05;
   }
 
+  const spots = []; let spotT = 0, spotsOn = false;
+  function updateSpots(now, dt) {
+    const bm = api.getBuildMode();
+    if (!bm && !spotsOn) return;
+    spotT -= dt;
+    if (!bm || spotT <= 0) {
+      spotT = 0.25; spotsOn = !!bm;
+      for (let i = 0; i < spots.length; i++) {
+        const x = i % GRID, y = (i / GRID) | 0, ok = !!bm && api.canPlace(x, y);
+        if (ok && !spots[i]) { spots[i] = plane(0x43d65a, 0.4); spots[i].position.set(wx(x), 0.018, wz(y)); scene.add(spots[i]); }
+        if (spots[i]) spots[i].visible = ok;
+      }
+    }
+    const o = 0.36 + 0.14 * Math.sin(now / 260);
+    for (const m of spots) if (m && m.visible) m.material.opacity = o;
+  }
+
   function updateMarkers(now, dt) {
+    updateSpots(now, dt);
     const hov = api.getHover();
     const bm = api.getBuildMode();
     if (bm && hov && hov.x >= 0 && hov.x < GRID && hov.y >= 0 && hov.y < GRID) {

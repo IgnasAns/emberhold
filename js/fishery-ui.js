@@ -77,11 +77,12 @@
           <p class="fy-help"><b>How to play:</b> walk to a frozen fish to saw it free. The harpoon hauls it through the grill and slicer; customers buy the steaks. Grab the cash, then step on pads to upgrade and expand.</p>
         </div>
       </div>
-      <div class="fy-offline" data-fy="offline" hidden><div class="fy-panel"><h2 data-fy="offlineTitle">Welcome back!</h2><div class="fy-show" data-fy="offlinePic"></div><p data-fy="lakeText"></p><p data-fy="offlineText"></p><p class="fy-gift" data-fy="giftText"></p><button type="button" class="fy-btn fy-btn--alt" data-fy="double" hidden>${ic('shop-video')}<span>Double it</span></button><button type="button" class="fy-btn fy-btn--go" data-fy="offlineOk">Collect</button></div></div>
+      <div class="fy-offline" data-fy="offline" hidden><div class="fy-panel"><h2><span data-fy="offlineTitle">Welcome back!</span><i></i></h2><div class="fy-show" data-fy="offlinePic"></div><p data-fy="lakeText"></p><p data-fy="offlineText"></p><p class="fy-gift" data-fy="giftText"></p><button type="button" class="fy-btn fy-btn--alt" data-fy="double" hidden>${ic('shop-video')}<span>Double it</span></button><button type="button" class="fy-btn fy-btn--go" data-fy="offlineOk">Collect</button></div></div>
       <div class="fy-modal" data-fy="album" role="dialog" aria-modal="true" aria-label="Fish book" hidden><div class="fy-panel fy-album">
         <div class="fy-tabs" role="tablist" data-fy="tabs"><button type="button" role="tab" data-tab="fish">${ic('book')}<span>Fish</span></button><button type="button" role="tab" data-tab="tasks">${ic('today')}<span>Today</span></button><button type="button" role="tab" data-tab="perks">${ic('perks')}<span>Perks</span></button><button type="button" role="tab" data-tab="shop">${ic('shop')}<span>Shop</span></button></div>
         <div class="fy-page" data-fy="page"></div>
         <button type="button" class="fy-btn fy-btn--go" data-fy="albumOk">Back to the ice</button></div></div>
+      <div class="fy-leave" data-fy="leave" hidden></div>
       <div class="fy-ask" data-fy="ask" role="group" aria-label="Question" hidden><b data-fy="askTitle">Help improve Emberhold?</b><p data-fy="askText">Share anonymous play statistics: which upgrades and goals get done and how far the lakes go. No name, and nothing is shared with advertisers. You can turn it off any time in the menu.</p><div class="fy-row"><button type="button" class="fy-btn" data-fy="askNo">No thanks</button><button type="button" class="fy-btn fy-btn--go" data-fy="askYes">Share</button></div></div>`;
     mount.appendChild(ui);
     const q = s => ui.querySelector(`[data-fy="${s}"]`);
@@ -116,14 +117,14 @@
           track(e);
           if (e.type === 'goalDone') goalDone(e.goal);
           else if (e.type === 'species') { newFish = true; toast(`New fish: ${e.fish.name}! +$${fmtCash(e.pay)}${e.pearls ? ` and ${pearls(e.pearls)}` : ''}`, 'good', catchPic(e.fish)); audio.play('fanfare'); }
-          else if (e.type === 'star') { newFish = true; toast(`${e.fish.name}: ${e.stars} stars! All steaks +${Math.round((e.bonus - 1) * 100)}%`, 'good', catchPic(e.fish)); audio.play('upgrade'); }
+          else if (e.type === 'star') { newFish = true; toast(`${e.fish.name}: ${e.stars} star${e.stars > 1 ? 's' : ''}! All steaks +${Math.round((e.bonus - 1) * 100)}%`, 'good', catchPic(e.fish)); audio.play('upgrade'); }
           else if (e.type === 'gold') { newFish = true; toast(`Golden ${e.fish.name}! +$${fmtCash(e.pay)} and ${pearls(e.pearls)}`, 'good', catchPic(e.fish)); audio.play('fanfare'); }
           else if (e.type === 'goldSeen') toast('A golden fish froze into the ice!', 'good', catchPic(e.fish));
           else if (e.type === 'taskDone') { toast(e.all ? `All of today's tasks done! +${pearls(e.pearls)}` : `Task done: ${e.text}. +${pearls(e.pearls)}`, 'good', ic('today')); audio.play('fanfare'); }
           if (((e.type === 'taskDone' && e.all) || (e.type === 'star' && e.stars === 3)) && sim.S.gift.n >= 2 && !settings.rated) { settings.rated = 1; saveSettings(); win.setTimeout(() => store.review(), 3200); }
           if (e.type === 'derby') { toast(`Derby: step ${e.step} of ${e.of}! +${pearls(e.pearls)}`, 'good', ic('shop-derby')); audio.play('fanfare'); }
           else if (e.type === 'boostOver') toast('Double steaks are over', '', ic('shop-rush'));
-          if (e.type === 'prestige') { paused = true; els.fallback.hidden = true; win.setTimeout(() => win.location.reload(), 2400); return; }
+          if (e.type === 'prestige') { leaveLake(); return; }
           if (e.type === 'take' && ++pendingSupply >= 12) { pendingSupply -= 12; if (options.onSupply) options.onSupply({ food: 6 }); } },
       });
     } catch (error) {
@@ -134,13 +135,34 @@
       els.fallback.querySelector('button').addEventListener('click', () => options.onMode && options.onMode('city'));
     }
 
+    /** The old yard is packed up behind a card with the next lake's fish; then the page starts over on the new lake. */
+    let leaving = false;
+    function leaveLake() {
+      const i = Sim.waterOf(sim.S), box = q('leave');
+      leaving = true; refreshPaused();
+      box.innerHTML = `<div class="fy-school lake-${i}">${['char', 'jaw', 'tuna'].map(id => `<span class="is-unknown">${fishPic(i, id)}</span>`).join('')}</div><h2>${Sim.WATERS[i].name}</h2><p>The sled is packed. Off you go!</p>`;
+      box.hidden = false;
+      win.setTimeout(() => win.location.reload(), 2400);
+    }
+
     // ---- toasts / hints -------------------------------------------------------
     function catchPic(f) { return fishPic(Sim.waterOf(sim.S), f.tier, f.gold); }
+    // Good news (a new fish, a star, a task) can come several at a time: each gets its turn. A word about the yard
+    // ("Ice saw Lv 5") is only true now, so the newest one takes the place of the one before and never waits in line.
+    const waiting = [];
+    let shownGood = false;
     function toast(message, kind, pic) {
+      const good = kind === 'good', busy = toastTimer && shownGood;
+      if (busy && good) { if (waiting.length < 5 && !waiting.some(t => t[0] === message)) waiting.push([message, kind, pic]); }
+      else if (!busy) showToast(message, kind, pic);
+      else if (kind === 'warn') showToast(message, kind, pic);
+    }
+    function showToast(message, kind, pic) {
+      shownGood = kind === 'good';
       els.toast.innerHTML = pic || ''; els.toast.append(message);
       els.toast.className = 'fy-toast is-on' + (pic ? ' has-pic' : '') + (kind === 'warn' ? ' is-warn' : kind === 'good' ? ' is-good' : '');
       win.clearTimeout(toastTimer);
-      toastTimer = win.setTimeout(() => { els.toast.className = 'fy-toast'; }, 2600);
+      toastTimer = win.setTimeout(() => { toastTimer = 0; if (waiting.length) showToast(...waiting.shift()); else els.toast.className = 'fy-toast'; }, waiting.length ? 1700 : 2600);
     }
     function onOffline(amount, seconds) {
       els.offlineText.innerHTML = `Your crew kept working for <b>${fmtTime(seconds)}</b> and earned <b class="fy-money">$${fmtCash(amount)}</b>`;
@@ -175,8 +197,8 @@
     q('offlineOk').addEventListener('click', () => { els.offline.hidden = true; q('double').hidden = true; if (store.coming() !== 'away') sim.offlineGain = 0; els.offlineText.innerHTML = q('giftText').innerHTML = q('lakeText').innerHTML = ''; q('offlinePic').innerHTML = ''; shownLake = false; q('offlineTitle').textContent = 'Welcome back!'; q('offlineOk').textContent = 'Collect'; refreshPaused(); audio.resume(); audio.play('coin'); offerPack(); });
     q('double').addEventListener('click', () => { audio.play('click'); store.watch('away'); q('double').classList.toggle('is-coming', !!store.coming()); });
     function refreshPaused() {
-      paused = !els.modal.hidden || !els.offline.hidden || !album.hidden;
-      if (paused) { joy.active = false; joy.id = null; joy.dx = joy.dy = 0; els.joy.hidden = true; keys.clear(); }
+      paused = leaving || !els.modal.hidden || !els.offline.hidden || !album.hidden;
+      if (paused) { endJoy(); keys.clear(); }
     }
 
     // ---- goal card and fish book ------------------------------------------------
@@ -351,7 +373,7 @@
     q('shop').addEventListener('click', () => openAlbum(true, 'shop'));
     q('rush').addEventListener('click', () => { openAlbum(true, 'shop'); goTo('help'); });
     q('albumOk').addEventListener('click', () => openAlbum(false));
-    album.addEventListener('pointerdown', e => { if (e.target === album) openAlbum(false); });
+    album.addEventListener('click', e => { if (e.target === album) openAlbum(false); });
 
     // ---- input ----------------------------------------------------------------
     const joy = { id: null, ox: 0, oy: 0, x: 0, z: 0, active: false, dx: 0, dy: 0 };
@@ -363,7 +385,9 @@
       const ux = dx / len, uy = dy / len;
       return { x: (ux - uy) * INV * mag, z: (ux + uy) * INV * mag };
     }
+    function endJoy() { joy.active = false; joy.id = null; joy.dx = joy.dy = 0; els.joy.hidden = true; }
     function onPointerDown(e) {
+      if (joy.active && e.isPrimary && e.pointerId !== joy.id) endJoy();        // the first finger left without telling (a video, a call): start fresh
       if (!active || paused || joy.active || e.target.closest('button') || e.button > 0) return;
       audio.resume();
       joy.id = e.pointerId; joy.ox = e.clientX; joy.oy = e.clientY; joy.active = true; joy.dx = joy.dy = 0;
@@ -389,14 +413,12 @@
       moved = true;
     }
     function onPointerUp(e) {
-      if (e.pointerId !== joy.id) return;
-      joy.active = false; joy.id = null; joy.dx = joy.dy = 0;
-      els.joy.hidden = true;
+      if (e.pointerId === joy.id) endJoy();
     }
     const KEYMAP = { ArrowUp: [0, -1], ArrowDown: [0, 1], ArrowLeft: [-1, 0], ArrowRight: [1, 0], w: [0, -1], s: [0, 1], a: [-1, 0], d: [1, 0], W: [0, -1], S: [0, 1], A: [-1, 0], D: [1, 0] };
     function onKeyDown(e) {
       if (!active) return;
-      if (e.key === 'Escape') { if (!album.hidden) openAlbum(false); else toggleMenu(); return; }
+      if (e.key === 'Escape') { if (!api.closeTop()) toggleMenu(); return; }
       if (KEYMAP[e.key]) { keys.add(e.key); audio.resume(); moved = true; els.tip.hidden = true; e.preventDefault(); }
     }
     function onKeyUp(e) { keys.delete(e.key); }
@@ -416,13 +438,15 @@
     ui.addEventListener('pointermove', onPointerMove);
     ui.addEventListener('pointerup', onPointerUp);
     ui.addEventListener('pointercancel', onPointerUp);
+    ui.addEventListener('lostpointercapture', onPointerUp);
     ui.addEventListener('contextmenu', e => e.preventDefault());
     win.addEventListener('keydown', onKeyDown);
     win.addEventListener('keyup', onKeyUp);
-    win.addEventListener('blur', () => { keys.clear(); });
+    win.addEventListener('blur', () => { keys.clear(); endJoy(); });
 
     // ---- menu -----------------------------------------------------------------
     function toggleMenu(force) {
+      if (leaving) return;
       const open = force === undefined ? els.modal.hidden : force;
       if (open) album.hidden = true;
       els.modal.hidden = !open; refreshPaused();
@@ -438,7 +462,7 @@
     }
     ui.querySelector('[data-fy="menu"]').addEventListener('click', () => toggleMenu(true));
     q('resume').addEventListener('click', () => toggleMenu(false));
-    els.modal.addEventListener('pointerdown', e => { if (e.target === els.modal) toggleMenu(false); });
+    els.modal.addEventListener('click', e => { if (e.target === els.modal) toggleMenu(false); });
     q('sound').addEventListener('click', () => {
       settings.sound = !audio.isEnabled(); audio.setEnabled(settings.sound); saveSettings();
       label(els.sound, `Sound: ${settings.sound ? 'on' : 'off'}`); audio.play('click');
@@ -513,14 +537,17 @@
       // objective hint + off-screen pointer
       const o = view && view.objective;
       const hint = o && !paused ? o.text : '';
-      if (els.hint.textContent !== hint) { els.hint.textContent = hint; els.hint.classList.toggle('is-on', !!hint); }
+      if (hint) setText(els.hint, hint);              // keeps its words while it fades
+      els.hint.classList.toggle('is-on', !!hint);
       if (o && o.type !== 'none' && view) {
         const p = view.project(o.x, o.type === 'fish' ? 1 : 1.2, o.z);
         if (!p.visible) {
           const w = ui.clientWidth, h = ui.clientHeight, cx = w / 2, cy = h / 2;
           let dx = p.x - cx, dy = p.y - cy;
           if (!isFinite(dx)) dx = 0;
-          const k = Math.min((cx - 46) / Math.abs(dx || 1e-6), (cy - 46) / Math.abs(dy || 1e-6));
+          // along the edge of the free part of the screen: below the cards at the top, beside the buttons on the left
+          const side = dx < 0 ? 92 : 46, end = dy < 0 ? (h > w ? 206 : 104) : 46;
+          const k = Math.min((cx - side) / Math.abs(dx || 1e-6), (cy - end) / Math.abs(dy || 1e-6));
           els.edge.hidden = false;
           els.edge.style.transform = `translate(${cx + dx * k}px, ${cy + dy * k}px) rotate(${Math.atan2(dy, dx)}rad)`;
         } else els.edge.hidden = true;
@@ -528,10 +555,10 @@
     }
 
     // ---- loop -----------------------------------------------------------------
-    let raf = 0, last = 0, slowT = 0, fastT = 0, settleT = 2, degraded = false, shadowsOn = !(weak || gfx() === 'low');
+    let raf = 0, last = 0, slowT = 0, fastT = 0, settleT = 2, degraded = false, raised = false, calm = 9, shadowsOn = !(weak || gfx() === 'low');
     if (view && !shadowsOn) view.setShadows(false);              // before the first picture, so nothing is compiled twice
     function frame(now) {
-      if (!active) return;
+      if (!active || leaving) return;                  // on the way to the next lake the last picture of this one stays
       raf = win.requestAnimationFrame(frame);
       const dt = Math.min(0.1, Math.max(0, (now - (last || now)) / 1000));
       const prev = last || now;
@@ -539,6 +566,7 @@
       if (!paused) sim.update(dt, currentMove());
       if (view && !contextLost) {
         view.update(paused ? 0 : dt);
+        if (leaving) return;
         view.render();
       }
       updateHud(dt);
@@ -551,10 +579,10 @@
         if (real < 0.02) fastT += real; else fastT = 0;
         if (slowT > 1) {
           slowT = 0; fastT = 0; settleT = 0.6;
-          if (quality.pixelRatio > 1.25 || (!shadowsOn && quality.pixelRatio > 0.8)) { quality.pixelRatio = Math.max(0.8, quality.pixelRatio * 0.78); degraded = true; resize(); }
+          if (quality.pixelRatio > 1.25 || (!shadowsOn && quality.pixelRatio > 0.8)) { quality.pixelRatio = Math.max(0.8, quality.pixelRatio * 0.78); degraded = true; if (raised) { raised = false; calm = Math.min(600, calm * 4); } resize(); }
           else if (shadowsOn && view) { shadowsOn = false; view.setShadows(false); settings.weak = true; saveSettings(); }     // remembered: next time it starts light
-        } else if (fastT > 9 && degraded && quality.pixelRatio < quality.maxRatio) {
-          fastT = 0; quality.pixelRatio = Math.min(quality.maxRatio, quality.pixelRatio * 1.1); resize();
+        } else if (fastT > calm && degraded && quality.pixelRatio < quality.maxRatio) {
+          fastT = 0; raised = true; quality.pixelRatio = Math.min(quality.maxRatio, quality.pixelRatio * 1.1); resize();       // too much after all? then it waits longer before the next try
         }
       }
       // tutorial finger: only before the first move
@@ -564,6 +592,7 @@
       if (!view) return;
       const w = ui.clientWidth || win.innerWidth, h = ui.clientHeight || win.innerHeight;
       view.resize(w, h, quality.pixelRatio);
+      if (active && !contextLost) view.render();       // a new size starts with an empty picture: fill it before it is shown
     }
     let observer = null;
     if (win.ResizeObserver) { observer = new win.ResizeObserver(resize); observer.observe(ui); } else win.addEventListener('resize', resize);
@@ -571,7 +600,7 @@
     function save() { try { sim.save(); } catch (_) { /* ignore */ } }
     let hiddenAt = 0, leftAt = 0;
     function onVisibility() {
-      if (doc.hidden) { hiddenAt = Date.now(); save(); audio.suspend(); }
+      if (doc.hidden) { hiddenAt = Date.now(); endJoy(); keys.clear(); save(); audio.suspend(); }
       else if (active) {
         audio.resume();
         if (hiddenAt) { const away = (Date.now() - hiddenAt) / 1000; hiddenAt = 0; if (away > 30 && !store.covered()) { sim.applyOffline(away); } }
@@ -619,12 +648,13 @@
       hide() {
         if (active) leftAt = Date.now();
         active = false; ui.hidden = true; if (raf) win.cancelAnimationFrame(raf); raf = 0;
-        joy.active = false; keys.clear(); audio.suspend(); save();
+        endJoy(); keys.clear(); audio.suspend(); save();
       },
       menu: toggleMenu,
       menuOpen: () => !els.modal.hidden,
       /** Android Back closes the fish book or the welcome card first. */
       closeTop() {
+        if (leaving) return true;
         if (!album.hidden) { openAlbum(false); return true; }
         if (!els.offline.hidden) { q('offlineOk').click(); return true; }
         return false;

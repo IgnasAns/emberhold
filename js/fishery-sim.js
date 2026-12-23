@@ -56,7 +56,7 @@
     spawn: 27,        // customers appear here
     winch: -8.7,
   };
-  const Z = { south: 9.0, cash: 3.0, winch: 2.3, padRow: 5.7, plotHalf: 4.25 };
+  const Z = { south: 9.0, cash: 3.0, winch: 2.3, padRow: 5.9, plotHalf: 4.25 };
   const lineZ = k => -LINE_DZ * k;
   const PLAYER_R = 0.42;
   const LAKE = { x0: -45, x1: X.west, z0: -40, z1: 20 };
@@ -177,12 +177,12 @@
   const LAKE_ROAD = [0.1, 0.15, 0.2, 0.25, 0.3];
   const lakeStage = s => tidy(lakeCost(s) * LAKE_ROAD[s.road]);
   const nextLake = s => WATERS[((s.prestige || 0) + 1) % WATERS.length].name;
-  // Pads sit in a tidy row on the yard's south apron; `line` pads sit at the
-  // rope boundary of the next plot instead.
+  // Pads sit on the yard's south apron in two staggered rows, so the cards read as a staircase on screen and never
+  // touch; `line` pads sit at the rope boundary of the next plot instead.
   const PAD_SLOT = {
-    winch: [-7.2, Z.padRow], saw: [-4.5, Z.padRow], slicer: [-1.8, Z.padRow],
-    price: [0.9, Z.padRow], boots: [3.6, Z.padRow], magnet: [6.3, Z.padRow], helper: [8.4, Z.padRow],
-    lake: [-4.5, 3.0],
+    winch: [-7.5, Z.padRow - 1], saw: [-4.85, Z.padRow + 1], slicer: [-2.2, Z.padRow - 1],
+    price: [0.45, Z.padRow + 1], boots: [3.1, Z.padRow - 1], magnet: [5.75, Z.padRow + 1], helper: [8.4, Z.padRow - 1],
+    lake: [0, 3.0],
   };
   // Reveal rules keep the first minute uncluttered (a few cheap pads at a time).
   const REVEAL = {
@@ -262,7 +262,7 @@
       v: 1, cash: 0, earned: 0, lines: 1, helpers: 0, prestige: 0, road: 0,
       levels: { winch: 1, slicer: 1, saw: 1, price: 1, boots: 1, magnet: 1 },
       stats: { cut: 0, steaks: 0, sold: 0, served: 0, pads: 0, spent: 0, playTime: 0, gold: 0, goals: 0 },
-      starter: true, income: 0, savedAt: 0, carry: [], paid: {},
+      starter: true, income: 0, savedAt: 0, carry: [], lake: [], paid: {},
       goal: null, book: {}, gift: { day: 0, n: 0 }, pearls: 0, perks: {}, tasks: null,
       own: {}, wear: 'classic', boost: 0, bought: 0, buys: [], videos: { day: 0, n: {} }, derby: null,
     };
@@ -285,6 +285,7 @@
     if (Array.isArray(raw.carry)) s.carry = raw.carry.slice(0, MAX_LINES).map(c => ({
       pile: n(c && c.pile, 0, 120, 0), cash: n(c && c.cash, 0, 1e15, 0),
     }));
+    if (Array.isArray(raw.lake)) s.lake = raw.lake.filter(f => Array.isArray(f) && f.length === 12 && f.every(Number.isFinite) && TIERS[f[0]]).slice(0, 60);
     if (raw.stats && raw.stats.sold === undefined) s.stats.sold = s.stats.steaks;       // saves from before 1.2
     for (const k of Object.keys(UPGRADES)) { const v = n(raw.paid && raw.paid[k], 0, 9e15, 0); if (v) s.paid[k] = v; }
     for (const { key, tier: t } of allFish()) {
@@ -402,7 +403,7 @@
         if (p && p.cost === cost) { out.push(p); shown++; continue; }
         const kept = S.paid && S.paid[type]; if (kept) delete S.paid[type];      // money already in the pad when the game was closed
         const slot = type === 'line'
-          ? [-6.0, lineZ(S.lines - 1) - Z.plotHalf + 1.9]
+          ? [-6.0, lineZ(S.lines - 1) - Z.plotHalf + 1.5]
           : PAD_SLOT[type];
         p = { id: sim.nextId++, type, x: slot[0], z: slot[1], w: 2.1, cost, paid: Math.min(kept || 0, cost - 1), revealed: true,
           level: type === 'lake' ? S.prestige + 2 : type === 'helper' ? S.helpers + 1 : type === 'line' ? S.lines + 1 : S.levels[type] + 1,
@@ -457,6 +458,14 @@
     }
     function frozenCount() { let n = 0; for (const f of sim.fish) if (f.state === 'frozen' && !f.trophy) n++; return n; }
     function targetFish() { return Math.min(12, 6 + (S.lines - 1) * 2); }
+    /** Nothing else is lying in the way and nobody stands there. */
+    function roomAt(x, z, len) {
+      for (const g of sim.fish) {
+        if (g.state === 'belt' || g.state === 'slicing') continue;
+        if (Math.hypot(g.x - x, g.z - z) < (g.len + len) * 0.45 + 1.2) return false;
+      }
+      return sim.helpers.every(hp => Math.hypot(hp.x - x, hp.z - z) > len * 0.5 + 0.6) && Math.hypot(sim.player.x - x, sim.player.z - z) > len * 0.5 + 0.6;
+    }
     function findSpot(len, nearLine, minFromPlayer) {
       for (let i = 0; i < 40; i++) {
         const L = sim.lines[nearLine === undefined ? Math.floor(rand() * sim.lines.length) : nearLine] || sim.lines[0];
@@ -465,12 +474,7 @@
         if (z < LAKE.z0 + 3 || z > LAKE.z1 - 3) continue;
         const ph = Math.hypot(x - sim.player.x, z - sim.player.z);
         if (ph < (minFromPlayer || 5)) continue;
-        let ok = true;
-        for (const g of sim.fish) {
-          if (g.state === 'belt' || g.state === 'slicing') continue;
-          if (Math.hypot(g.x - x, g.z - z) < (g.len + len) * 0.5 * 0.9 + 1.2) { ok = false; break; }
-        }
-        if (ok) return [x, z];
+        if (roomAt(x, z, len)) return [x, z];
       }
       return null;
     }
@@ -496,18 +500,37 @@
       const next = TIERS.find(t => t.minWinch > S.levels.winch + 0 && WINCH_CAP[S.levels.winch] < t.max);
       if (!next) return null;
       if (sim.fish.some(f => f.trophy)) return null;
-      const L = sim.lines[0];
-      const spot = [lerp(-36, -30, rand()), L.z0 + lerp(-6, 5, rand())];
+      let spot = null;
+      for (let i = 0; i < 12 && !spot; i++) { const x = lerp(-36, -30, rand()), z = sim.lines[0].z0 + lerp(-6, 5, rand()); if (roomAt(x, z, next.len)) spot = [x, z]; }
+      if (!spot) return null;                          // the lake is full there: try again in a few seconds
       const f = makeFish(next, spot[0], spot[1], rand() * TAU, { trophy: true });
       f.locked = true;
       return f;
     }
+    // The lake is saved with everything in it, so a catch on its way, or a golden fish still in the ice, is there again next time.
+    const PLACE = { frozen: 0, free: 1, claimed: 1, hauling: 1, belt: 2, slicing: 2 };
+    const packFish = f => [TIERS.findIndex(t => t.id === f.tier), f.weight, (f.gold ? 1 : 0) + (f.trophy ? 2 : 0), +f.x.toFixed(2), +f.z.toFixed(2), +f.h.toFixed(3), +f.len.toFixed(3),
+      PLACE[f.state], Math.max(0, f.line), +f.headX.toFixed(3), +(f.state === 'slicing' ? f.sliceP : f.cut).toFixed(3), f.emitted];
+    function unpackFish(a) {
+      const t = TIERS[a[0]], len = clamp(a[6], t.len * 0.9, t.len * 1.12), L = sim.lines[a[8]], onBelt = a[7] === 2;
+      if (onBelt && !L) return;
+      const f = { id: sim.nextId++, tier: t.id, name: WATERS[waterOf(S)].fish[a[0]], weight: clamp(Math.round(a[1]), 5, t.max * 1.2), gold: !!(a[2] & 1), trophy: !!(a[2] & 2), len, hw: len * 0.13,
+        x: clamp(a[3], LAKE.x0, X.slicer1), z: clamp(a[4], LAKE.z0, LAKE.z1), h: a[5] % TAU, state: ['frozen', 'free', 'belt'][a[7]] || 'frozen', cut: 0, cutIdle: 0, line: onBelt ? L.k : -1, spawn: 0, locked: false,
+        headX: 0, sliceP: 0, steaks: 0, emitted: 0, seed: rand(), born: -9 };
+      f.locked = f.weight > D.winchCap(S);
+      if (f.state === 'frozen') f.cut = clamp(a[10], 0, 0.99);
+      if (onBelt) {
+        f.h = 0; f.headX = clamp(a[9], X.land, X.mouth + len);
+        if (a[10] > 0 && !L.slicer.fish) { L.slicer.fish = f; f.state = 'slicing'; f.sliceP = clamp(a[10], 0, 1); f.steaks = D.steaks(f); f.emitted = clamp(Math.floor(a[11]), 0, f.steaks); }
+        setHead(f, f.headX, L.z0); L.belt.push(f); L.belt.sort((m, n) => n.headX - m.headX);
+      }
+      sim.fish.push(f);
+    }
     function populate() {
+      if (!sim.fish.length) S.lake.forEach(unpackFish);
       if (!sim.fish.length) {
-        const first = findSpot(TIERS[0].len, 0, 0) || [-15.5, 1.2];
         const f = spawnRegular([-13.4, 3.6]);
         if (f) f.h = Math.PI * 0.1;
-        void first;
         while (frozenCount() < targetFish()) if (!spawnRegular()) break;
       }
     }
@@ -535,21 +558,24 @@
         if (w.t >= 0.32) { w.state = 'fire'; w.t = 0; emit('harpoon', { line: L.k, fish: w.fish }); }
       } else if (w.state === 'fire') {
         w.t += h; w.rope = clamp(w.t / 0.24, 0, 1);
-        if (w.t >= 0.24) { w.state = 'haul'; w.t = 0; w.rope = 1; w.fish.state = 'hauling'; emit('hooked', { line: L.k, fish: w.fish }); }
+        if (w.t >= 0.24) { w.state = 'haul'; w.t = 0; w.rope = 1; w.lane = false; w.fish.state = 'hauling'; emit('hooked', { line: L.k, fish: w.fish }); }
       } else if (w.state === 'haul') {
         const f = w.fish;
         let [hx, hz] = fishHead(f);
-        const tx = X.land, tz = L.z0;
+        // first to the open ice in front of the belt, then straight onto it: the catch never cuts through the winch
+        const ahead = X.west - 1.6;
+        if (!w.lane && (hx > ahead || Math.hypot(ahead - hx, L.z0 - hz) < 0.4)) w.lane = true;
+        const tx = w.lane ? X.land : ahead, tz = L.z0;
         const dx = tx - hx, dz = tz - hz, dist = Math.hypot(dx, dz);
         const blocked = !canLand(L);
-        if (dist < 0.3 && !blocked) {
+        if (w.lane && dist < 0.3 && !blocked) {
           f.state = 'belt'; f.line = L.k; f.headX = hx; L.belt.push(f);
           w.state = 'retract'; w.t = 0; w.fish = null;
           emit('landed', { line: L.k, fish: f });
           logCatch(f);
           return;
         }
-        if (!(blocked && dist < 1.6)) {
+        if (!(blocked && w.lane && dist < 1.6)) {
           const desired = Math.atan2(dz, dx);
           const turn = 2.8 * h;
           f.h += clamp(angleDiff(f.h, desired), -turn, turn);
@@ -867,8 +893,10 @@
       p.vx += (mx * sp - p.vx) * clamp(14 * h, 0, 1);
       p.vz += (mz * sp - p.vz) * clamp(14 * h, 0, 1);
       let nx = p.x + p.vx * h, nz = p.z + p.vz * h;
-      if (hitsBox(nx, p.z, PLAYER_R)) { nx = p.x; p.vx = 0; }
-      if (hitsBox(nx, nz, PLAYER_R)) { nz = p.z; p.vz = 0; }
+      // running into the edge of a winch or an oven post slides the player round it instead of stopping dead
+      const round = (ax, az) => { for (const side of [1, -1]) if (!hitsBox(p.x + ax * 0.15 + az * side * 0.6, p.z + az * 0.15 + ax * side * 0.6, PLAYER_R)) return side * sp * h * 0.7; return 0; };
+      if (hitsBox(nx, p.z, PLAYER_R)) { nx = p.x; p.vx = 0; if (Math.abs(mx) > 2 * Math.abs(mz)) nz += Math.sign(mx) * round(Math.sign(mx), 0); }
+      if (hitsBox(nx, nz, PLAYER_R)) { nz = p.z; p.vz = 0; if (Math.abs(mz) > 2 * Math.abs(mx) && !hitsBox(nx, nz, PLAYER_R)) nx += Math.sign(mz) * round(0, Math.sign(mz)); }
       if (hitsBox(nx, nz, PLAYER_R)) { nx = p.x; nz = p.z; }
       p.x = nx; p.z = nz;
       p.speed = Math.hypot(p.vx, p.vz);
@@ -931,7 +959,7 @@
         sim.helpers.push({ id: sim.nextId++, x: -12.5 - sim.helpers.length * 1.5, z: 4.5 - sim.helpers.length * 3.2,
           vx: 0, vz: 0, heading: Math.PI, state: 'idle', target: 0, sawing: false });
       }
-      for (const g of sim.fish) g.workedBy = 0;
+      for (const g of sim.fish) { g.workedBy = 0; g.buzz = false; }
       for (const hp of sim.helpers) {
         let f = sim.fish.find(x => x.id === hp.target && x.state === 'frozen');
         if (!f) {
@@ -956,11 +984,15 @@
           hp.x += hp.vx * h; hp.z += hp.vz * h;
           hp.heading = Math.atan2(dz, dx); hp.sawing = false;
         } else {
-          hp.vx = hp.vz = 0; hp.sawing = true; hp.heading = Math.atan2(f.z - hp.z, f.x - hp.x);
-          if (freeWaiting() < sim.lines.length * 2) {
-            if (sawFish(f, h, 0.7 * D.crew(S))) { hp.sawing = false; hp.target = 0; }
-          }
+          hp.vx = hp.vz = 0; hp.heading = Math.atan2(f.z - hp.z, f.x - hp.x);
+          hp.sawing = f.buzz = freeWaiting() < sim.lines.length * 2;           // with every line full they rest the saw and wait
+          if (hp.sawing && sawFish(f, h, 0.7 * D.crew(S))) { hp.sawing = f.buzz = false; hp.target = 0; }
         }
+      }
+      for (const a of sim.helpers) for (const b of [...sim.helpers, sim.player]) {      // nobody walks through anybody
+        const dx = a.x - b.x, dz = a.z - b.z, d = Math.hypot(dx, dz);
+        if (a === b || d >= 0.9 || d < 1e-3) continue;
+        const push = (0.9 - d) * clamp(8 * h, 0, 1); a.x += dx / d * push; a.z += dz / d * push;
       }
     }
 
@@ -1036,7 +1068,8 @@
         sim.fish = sim.fish.filter(f => f.state === 'frozen');
         sim.pads = [];
         rebuildLines();
-        sim.lines[0].pile.count = 5; S.starter = false;
+        sim.lines[0].pile.count = 5; S.starter = false; sim.moving = true;
+        sim.events = sim.events.filter(e => !(e.line > 0));        // the other lines are gone: nothing more to tell about them
         emit('padDone', { pad, level: pad.level });
         emit('prestige', { level: S.prestige });
         save();
@@ -1059,8 +1092,13 @@
       let afford = null;
       for (const pad of sim.pads) if (S.cash >= pad.cost - pad.paid && S.cash > 0 && (!afford || pad.cost < afford.cost)) afford = pad;
       if (afford) return { type: 'pad', x: afford.x, z: afford.z, pad: afford, text: afford.type === 'lake' ? afford.last ? `Move on to ${nextLake(S)}: new fish, steaks sell for double!` : `Pay for the next stage of the road to ${nextLake(S)}!` : 'Step on the pad to upgrade!' };
-      let bestCash = null;
-      for (const L of sim.lines) if (L.cash.amount >= 4 && (!bestCash || L.cash.amount > bestCash.cash.amount)) bestCash = L;
+      // the pile that pays best for the walk; it stays the target until it is picked up, so the arrow does not jump about
+      let bestCash = null, best = 0;
+      for (const L of sim.lines) {
+        const worth = L.cash.amount / (8 + Math.hypot(X.cash - sim.player.x, L.z0 + Z.cash - sim.player.z)) * (sim.cashGoal === L.k ? 3 : 1);
+        if (L.cash.amount >= 4 && worth > best) { bestCash = L; best = worth; }
+      }
+      sim.cashGoal = bestCash ? bestCash.k : -1;
       if (bestCash) return { type: 'cash', x: X.cash, z: bestCash.z0 + Z.cash, text: 'Collect the cash!' };
       const p = sim.player;
       let bf = null, bd = 1e9;
@@ -1078,7 +1116,8 @@
       if (!storage || sim.erased) return;                       // never resurrect a reset game
       S.savedAt = Date.now();
       // what is waiting on the serving plates and cash pads survives a reload too
-      S.carry = sim.lines.map(L => ({ pile: L.pile.count, cash: L.cash.amount }));
+      S.carry = sim.lines.map(L => ({ pile: L.pile.count + L.pile.flights.length, cash: L.cash.amount + L.cash.flights.reduce((n, fl) => n + fl.amount, 0) }));
+      S.lake = sim.moving ? [] : sim.fish.map(packFish);
       S.paid = {}; for (const p of sim.pads) if (p.paid > 0) S.paid[p.type] = p.paid;
       try { storage.setItem(SAVE_KEY, JSON.stringify(S)); } catch (_) { /* quota */ }
     }
@@ -1164,6 +1203,7 @@
       sim.lines[0].cash.amount = 0;
     }
     populate();
+    if (S.stats.sold) for (const L of sim.lines) for (let i = 0; i < 10; i++) { const c = spawnCustomer(L); [c.x, c.z] = slotPos(L, i); }      // back at a running yard: the queue is there already
     spawnTrophy();
     sim.refreshPads = refreshPads;
 

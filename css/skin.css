@@ -71,7 +71,7 @@ body, .ehc { font-family: Fredoka, "Trebuchet MS", system-ui, sans-serif; font-w
 .ehc-brand strong, .ehc-panel h2, .ehc-bottom-copy strong, .ehc-result-card h2 { font-family: inherit; font-weight: 700; letter-spacing: 0; color: #fff; text-shadow: var(--k-line), 0 3px 0 var(--k-ink); }
 .ehc-kicker, .ehc-brand small, .ehc-integrity small, .ehc-bottom-copy small, .ehc-threat span { letter-spacing: .06em; font-weight: 600; color: #cfe2fb; }
 .ehc-panel, .ehc-integrity, .ehc-close, .ehc-result-card { background: var(--k-plate); border: 3px solid var(--k-ink); border-radius: 18px; box-shadow: inset 0 0 0 2px var(--k-edge), 0 4px 0 var(--k-lip); }
-.ehc-close { background: linear-gradient(#f08478, #c9443c); border-radius: 13px; text-shadow: var(--k-line); }
+.ehc-close { padding: 0; border-radius: 13px; } .ehc-close .ic { width: 28px; height: 28px; }
 .ehc-sub, .ehc-intel { color: #e0ecfc; } .ehc-meter { background: #14203c; border: 2px solid var(--k-ink); height: 12px; } .ehc-meter i { background: linear-gradient(#a6f58d, #38b843); box-shadow: none; }
 .ehc-lane, .ehc-hero, .ehc-formation { background: linear-gradient(#fff, #d3e3f6); border: 2px solid var(--k-ink); border-radius: 12px; color: #24365c; box-shadow: 0 2px 0 var(--k-lip); }
 .ehc-lane:hover, .ehc-hero:hover, .ehc-formation:hover { background: linear-gradient(#fff, #e4effb); } .ehc-lane.is-selected, .ehc-hero.is-selected, .ehc-formation.is-selected { background: linear-gradient(#fff3bf, #ffce55); border-color: var(--k-ink); box-shadow: 0 2px 0 var(--k-lip); }
@@ -90,6 +90,28 @@ body, .ehc { font-family: Fredoka, "Trebuchet MS", system-ui, sans-serif; font-w
   .wm-field { aspect-ratio: 4/5; } .wm-node { width: 17.5vw; min-height: 0; padding: 3px 2px 4px; border-width: 2px; border-radius: 12px; font-size: 9px; } .wm-node .ni .ic { width: 34px; height: 34px; } .wm-node small .ic { width: 15px; height: 15px; vertical-align: -4px; }
 }
 
+#sidepanel::-webkit-scrollbar, #sidepanel ::-webkit-scrollbar, #worldmap ::-webkit-scrollbar, #buildpalette::-webkit-scrollbar { width: 8px; height: 8px; } #sidepanel::-webkit-scrollbar-thumb, #sidepanel ::-webkit-scrollbar-thumb, #worldmap ::-webkit-scrollbar-thumb, #buildpalette::-webkit-scrollbar-thumb { border-radius: 4px; background: #7f9fd0; }
+#buildpick { display: flex; align-items: center; gap: 12px; padding: 7px 10px 9px 14px; border-radius: 18px; background: var(--k-plate); border: 3px solid var(--k-ink); box-shadow: inset 0 0 0 2px var(--k-edge), 0 4px 0 var(--k-lip); color: #fff; }
+#buildpick .ic { width: 44px; height: 44px; } #buildpick p { margin: 0; font-size: 14px; font-weight: 600; color: #cfe2fb; white-space: nowrap; } #buildpick b { display: block; font-size: 17px; color: #fff; } #buildpick .btn { width: auto; margin: 0; }
+#toasts { z-index: 60; } .fg-controls.screen-controls { background: none; }        /* messages show over open pages and the map too */
+/* ---------- City pages: readable at arm's length, nothing on top of anything ---------- */
+.mission-time { color: #24365c; font-weight: 700; text-shadow: none; } .heroes-head .btn { font-size: clamp(14px, 1.2vw, 17px); }
+@media (min-aspect-ratio: 4/5) {                       /* sideways: the hero stands still on the left, the page scrolls beside it */
+  .heroes-view { display: grid; grid-template-columns: minmax(0, 58%) minmax(0, 42%); grid-template-rows: auto auto 1fr; background: linear-gradient(#4a6ba6, #2a4272); }
+  .hero-spotlight { display: contents; } .heroes-training-note { display: none; }
+  .hero-scene { grid-column: 1; grid-row: 1 / span 3; position: -webkit-sticky; position: sticky; top: 0; height: 100vh; min-height: 0; }
+  .heroes-head { grid-column: 2; grid-row: 1; position: static; width: auto; padding: 16px 84px 0 24px; min-height: 66px; } .heroes-head .btn { padding: 7px 9px; }
+  .hero-spotlight-card { grid-column: 2; grid-row: 2; min-height: 0; padding: 14px 24px 12px; overflow: visible; background: none; box-shadow: none; }
+  .hero-roster { grid-column: 2; grid-row: 3; align-self: end; position: static; width: auto; padding: 6px 24px 20px; }
+}
+@media (max-height: 560px) { .panel-screen--home { padding-top: 78px; } .panel-screen--home .quest-view { max-height: none; } }
+@media (min-aspect-ratio: 4/5) and (max-height: 560px) {      /* a phone held sideways: low, wide cards, so the twelve sites do not cover each other */
+  .wm-node { display: grid; grid-template-columns: 26px minmax(0, 1fr); align-items: center; column-gap: 4px; width: 104px; min-height: 40px; padding: 3px 6px 4px 4px; border-width: 2px; border-radius: 12px; font-size: 10px; text-align: left; }
+  .wm-node .wm-island { grid-row: 1 / span 2; } .wm-node .ni .ic { width: 26px; height: 26px; } .wm-node-name { margin: 0; line-height: 1.1; } .wm-node small { font-size: 10px; } .wm-node small .ic, .wm-node.locked small .ic { width: 14px; height: 14px; vertical-align: -3px; }
+}
+
+@media (min-aspect-ratio: 1/1) { #topbar { max-width: calc(100vw - 154px); } }      /* leaves room for the task list button beside it */
+@media (max-width: 400px) { .big-btn { padding: 6px 6px 8px; font-size: 15px; gap: 4px; } }
 /* Phones whose web engine never updates (before version 88) do not know aspect-ratio. */
 @supports not (aspect-ratio: 1) {
   .fish-pic { height: 0; padding-bottom: 70%; }

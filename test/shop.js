@@ -65,7 +65,7 @@ function memory() { const v = new Map(); return { getItem: k => (v.has(k) ? v.ge
   };
   const none = golden(0), three = golden(3), full = golden(10);
   assert.equal(none.pearls, none.base); assert.equal(three.pearls, Math.floor(three.base * 1.9 + 1e-6)); assert.equal(full.pearls, full.base * 4);
-  assert.ok(Math.abs(full.first / none.first - 4) < 0.01, `pays four times as much: ${full.first} and ${none.first}`);
+  assert.ok(Math.abs(full.first - 4 * none.first) < 4, `pays four times as much: ${full.first} and ${none.first}`);
 }
 {
   // outfits: pearls once, then free to wear; the captain comes only with the pack

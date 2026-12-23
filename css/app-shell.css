@@ -47,19 +47,20 @@ body:not([data-mode="city"]) #app { visibility: hidden; }   /* no flash of the s
   color: white; font: 600 14px/1.3 Fredoka, system-ui, sans-serif; box-shadow: inset 0 0 0 2px rgba(214, 234, 255, .6), 0 3px 0 #0b1428;
 }
 #mode-notice:empty { display: none; }
+[data-mode="clash"] #mode-notice { top: max(12px, env(safe-area-inset-top)); left: max(12px, env(safe-area-inset-left)); right: auto; }      /* over the name, clear of the report */
 @media (max-width: 680px) {
   #mode-nav { top: auto; bottom: max(8px, env(safe-area-inset-bottom)); right: 8px; }
   #mode-nav button { min-height: 42px; padding: 3px 8px 3px 3px; font-size: 13px; }
   #mode-notice { top: 12px; left: 12px; right: auto; }
 }
+.city-busy[data-mode="city"] #mode-nav { display: none; }      /* a page, the map or the build row is open: nothing may cover it */
 /* held upright, the City and Clash have their own buttons along the bottom: sit above them, on the free left side */
 @media (max-aspect-ratio: 1/1) {
   #mode-nav { top: auto; right: auto; left: max(8px, env(safe-area-inset-left)); bottom: calc(max(8px, env(safe-area-inset-bottom)) + 76px); }
-  .city-busy[data-mode="city"] #mode-nav { display: none; }
   [data-mode="clash"] #mode-nav { display: none; }   /* its own close button leads back; the plan needs the room */
 }
-/* a phone held sideways: the City's resources and the Clash meter live in the top right corner, so step aside */
-@media (min-aspect-ratio: 1/1) and (max-height: 610px) {
+/* held sideways, on phones and tablets alike: the City's resources and the Clash meter live in the top right corner, so step aside */
+@media (min-aspect-ratio: 1/1) {
   [data-mode="city"] #mode-nav { flex-direction: column; top: 50%; right: auto; bottom: auto; left: max(10px, env(safe-area-inset-left)); transform: translateY(-50%); }
   [data-mode="city"] #mode-nav button { text-align: left; }
   [data-mode="clash"] #mode-nav { top: max(6px, env(safe-area-inset-top)); right: auto; bottom: auto; left: 50%; transform: translateX(-50%); }

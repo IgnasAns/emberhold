@@ -258,8 +258,13 @@ function run(seconds, seed, opts = {}) {
   for (let i = 0; i < 30; i++) sim.update(1 / 30, { x: 0, z: 0 });
   assert.equal(sim.S.prestige, 0, 'one second on the pad is not enough');
   const seen = [];
-  for (let i = 0; i < 30 * 5; i++) { sim.update(1 / 30, { x: 0, z: 0 }); for (const e of sim.drainEvents()) seen.push(e.type); }
-  assert.ok(seen.includes('prestige'));
+  for (let i = 0; i < 30 * 5; i++) {
+    for (const L of sim.lines) L.pile.count = 90;                             // a busy yard: every line has something to tell in the very tick of the move
+    if (sim.lines.length > 1) sim.events.push({ type: 'take', line: 3 });
+    sim.update(1 / 30, { x: 0, z: 0 });
+    for (const e of sim.drainEvents()) { seen.push(e.type); assert.ok(!(e.line >= sim.lines.length), `${e.type} tells about line ${e.line} of ${sim.lines.length}`); }
+  }
+  assert.ok(seen.includes('prestige')); assert.ok(seen.includes('take'));
   assert.equal(sim.S.prestige, 1);
   assert.equal(sim.S.lines, 1); assert.equal(sim.S.levels.winch, 1); assert.equal(sim.S.cash, 0);
   assert.equal(sim.S.stats.cut, 77, 'lifetime stats are kept');

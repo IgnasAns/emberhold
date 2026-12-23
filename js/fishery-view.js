@@ -72,7 +72,7 @@
     };
     for (let k = 0; k < sim.S.lines; k++) world.buildLine(k);
     world.setLocked(sim.S.lines);
-    let knownLines = sim.S.lines;
+    let knownLines = sim.S.lines, opening = true;       // `opening`: what is there on the first picture is simply there, it does not grow in
 
     // ------------------------------------------------------------------ fx
     const discTex = G.softDisc();
@@ -93,7 +93,8 @@
       water: [...lin(0x5fc6f2), 0.9],
     };
     const rnd = Math.random;
-    const emit = (p, o) => p.emit(o);
+    /** How many particles are due now at `rate` a second; none while the game stands still. */
+    const due = (dt, rate) => { const n = dt * rate; return Math.floor(n) + (rnd() < n % 1 ? 1 : 0); };
     function burst(p, n, x, y, z, o) {
       for (let i = 0; i < n; i++) {
         const a = rnd() * TAU, s = (o.speed || 3) * (0.4 + rnd() * 0.8), up = (o.up === undefined ? 3 : o.up) * (0.4 + rnd() * 0.9);
@@ -214,7 +215,7 @@
       let v = helperViews.get(h.id);
       if (!v) {
         const m = G.models.player(mats, helperPal); m.scale.setScalar(PS * 0.95); scene.add(m);
-        v = { m, walk: Math.random() * 6, rot: 0, saw: m.getObjectByName('saw'), disc: m.getObjectByName('saw').getObjectByName('sawDisc'), legL: m.getObjectByName('legL'), legR: m.getObjectByName('legR'), armL: m.getObjectByName('armL'), armR: m.getObjectByName('armR') };
+        v = { m, walk: Math.random() * 6, rot: Math.PI / 2 - h.heading, y: 0, saw: m.getObjectByName('saw'), disc: m.getObjectByName('saw').getObjectByName('sawDisc'), legL: m.getObjectByName('legL'), legR: m.getObjectByName('legR'), armL: m.getObjectByName('armL'), armR: m.getObjectByName('armR') };
         helperViews.set(h.id, v);
       }
       return v;
@@ -284,11 +285,11 @@
     scene.add(fly.steaks); scene.add(fly.bills);
     const flights = [];            // {kind, from:[x,y,z], to:fn|[..], t, dur, arc, spin}
     const dm = new T.Object3D();
-    const stackSpring = { x: 0, z: 0, vx: 0, vz: 0 };
+    const stackSpring = { side: 0, back: 0, vs: 0, vb: 0 };
 
     // pads ----------------------------------------------------------------------------------------------
     const padViews = new Map();
-    const padGeo = new T.PlaneGeometry(2.7, 2.7);
+    const padGeo = new T.PlaneGeometry(2.6, 2.6);
     const ringGeo = new T.RingGeometry(1.2, 1.34, 40);
     function padView(p) {
       let v = padViews.get(p.id);
@@ -301,7 +302,7 @@
       const pulse = new T.Mesh(ringGeo, new T.MeshBasicMaterial({ color: G.col(0x9bffb0), transparent: true, opacity: 0, depthWrite: false, blending: T.AdditiveBlending }));
       pulse.rotation.x = -Math.PI / 2; pulse.position.set(p.x, 0.05, p.z); pulse.renderOrder = 3;
       scene.add(mesh); scene.add(pulse);
-      v = { p, mesh, pulse, texture, canvas: canvasEl, key: '', born: sim.t, scale: 0 };
+      v = { p, mesh, pulse, texture, canvas: canvasEl, key: '', born: opening ? sim.t - 9 : sim.t, scale: opening ? 1 : 0 };
       padViews.set(p.id, v);
       return v;
     }
@@ -344,11 +345,11 @@
       w = Math.max(1, w | 0); h = Math.max(1, h | 0);
       if (dpr) renderer.setPixelRatio(dpr);
       renderer.setSize(w, h, false);
+      const turned = Math.abs(w / h - cam.aspect) > 0.02;
       cam.aspect = w / h;
+      if (turned || opening) cam.h = wantVisibleHeight();        // right size at once, also behind the welcome card and after turning the phone
       camera.aspect = cam.aspect; camera.updateProjectionMatrix();
-      uniformsDirty = true;
     }
-    let uniformsDirty = false;
     function wantVisibleHeight() {
       // how many world units tall the view should cover at the focus point
       const base = 16.5 + 1.2 * (sim.S.lines - 1);
@@ -395,133 +396,132 @@
     function headOf(f) { return [f.x + Math.cos(f.h) * f.len / 2, f.z + Math.sin(f.h) * f.len / 2]; }
     function handleEvents() {
       const events = sim.drainEvents();
-      for (const e of events) {
-        if (opts.onEvent) opts.onEvent(e);
-        switch (e.type) {
-          case 'wear': dress(); burst(pool, 26, sim.player.x, 1.2, sim.player.z, { speed: 2.6, up: 3.4, s0: 0.16, c0: COL.ice, life: 0.8 }); break;
-          case 'freed': {
-            const f = e.fish;
-            addHole(f);
-            burst(pool, 34, f.x, 0.5, f.z, { speed: 4.2, up: 5.5, s0: 0.2, c0: COL.ice, life: 0.9 });
-            burst(pool, 16, f.x, 0.3, f.z, { speed: 2.2, up: 2.4, s0: 0.3, s1: 0.8, c0: COL.water, life: 0.8, grav: 3 });
-            shockwave(f.x, f.z, 0xbfeaff, Math.min(5, 1.6 + f.len * 0.4));
-            audio.play('crack'); cam.shake = Math.max(cam.shake, 0.35 + Math.min(0.6, f.len * 0.04));
-            break;
-          }
-          case 'harpoon': {
-            const L = world.lines[e.line];
-            if (L) {
-              const tip = new T.Vector3(); L.barrel.localToWorld(tip.set(1.6, 0, 0));
-              burst(poolAdd, 8, tip.x, tip.y, tip.z, { speed: 2.5, up: 1.5, s0: 0.35, s1: 0.05, c0: COL.spark, life: 0.3, grav: 0 });
-            }
-            audio.play('whoosh'); break;
-          }
-          case 'hooked': { const f = e.fish; const h = headOf(f); burst(pool, 10, h[0], 0.8, h[1], { speed: 2, up: 3, s0: 0.18, c0: COL.snow, life: 0.6 }); audio.play('thunk'); break; }
-          case 'landed': {
-            const f = e.fish; const L = world.lines[e.line];
-            burst(pool, 22, X.land, 0.4, L.z0, { speed: 3.5, up: 2.2, s0: 0.35, s1: 0.9, c0: COL.snow, life: 1.0, grav: 1.5, spread: 1.4 });
-            audio.play('thud'); cam.shake = Math.max(cam.shake, 0.15 + Math.min(0.4, f.len * 0.03));
-            if (L) L.pulse = Math.max(L.pulse, 0.4);
-            break;
-          }
-          case 'steak': {
-            const L = world.lines[e.line];
-            audio.play('chop', { pitch: 0.9 + (e.j % 4) * 0.06 });
-            if (L) burst(poolAdd, 3, X.mouth + 0.2, 1.0, L.z0, { speed: 2.0, up: 1.5, s0: 0.2, s1: 0.04, c0: COL.spark, life: 0.25, grav: 4 });
-            break;
-          }
-          case 'sliceStart': audio.play('slice'); break;
-          case 'jam': floatText('FULL!', X.pile, 2.8, world.lines[e.line].z0, 'locked', 1.4, 1.0); break;
-          case 'customer': audio.play('pop', { vol: 0.18, pitch: 0.8 + Math.random() * 0.4 }); break;
-          case 'take': {
-            const L = world.lines[e.line], c = e.customer;
-            const dst = lineDyn[e.line];
-            const topIndex = Math.min(PILE_MAX - 1, Math.max(0, sim.lines[e.line].pile.count));
-            const hp = heap[topIndex];
-            flights.push({ kind: 'steak', from: [hp.x, hp.y + 0.2, L.z0 + hp.z], to: () => [c.x, 1.05, c.z], t: 0, dur: 0.26, arc: 0.9, spin: 7 });
-            void dst;
-            audio.play('take', { vol: 0.2, pitch: 0.9 + Math.random() * 0.3 });
-            break;
-          }
-          case 'pay': {
-            const L = world.lines[e.line], c = e.customer;
-            flights.push({ kind: 'bill', from: [c.x, 1.2, c.z], to: [X.cash + (Math.random() - 0.5) * 2, 0.5, L.z0 + Z.cash + (Math.random() - 0.5) * 1.6], t: 0, dur: 0.5, arc: 1.4, spin: 9 });
-            break;
-          }
-          case 'cashLand': audio.play('plop', { vol: 0.25, pitch: 0.9 + Math.random() * 0.4 }); break;
-          case 'collect': {
-            const L = world.lines[e.line];
-            const agg = collectAgg.get(e.line) || { amount: 0, t: 0 };
-            agg.amount += e.amount; agg.t = 0.35; collectAgg.set(e.line, agg);
-            const n = Math.min(4, Math.ceil(e.amount / 3));
-            for (let i = 0; i < n; i++) flights.push({ kind: 'bill', from: [X.cash + (Math.random() - 0.5) * 2, 0.5, L.z0 + Z.cash + (Math.random() - 0.5) * 1.5], to: () => [pv.x - Math.sin(pv.rot) * 0.55, pv.y + (pv.topY || 1.0), pv.z - Math.cos(pv.rot) * 0.55], t: -i * 0.04, dur: 0.38, arc: 1.2, spin: 11 });
-            audio.play('coin', { pitch: 0.85 + Math.min(0.6, (collectAgg.get(e.line).amount % 50) / 70) });
-            break;
-          }
-          case 'padPay': {
-            const v = padViews.get(e.pad.id);
-            const n = Math.min(3, Math.ceil(e.amount / 6));
-            for (let i = 0; i < n; i++) flights.push({ kind: 'bill', from: [pv.x, 1.6, pv.z], to: [e.pad.x + (Math.random() - 0.5), 0.3, e.pad.z + (Math.random() - 0.5)], t: -i * 0.03, dur: 0.3, arc: 1.2, spin: 12 });
-            audio.play('tick', { pitch: 0.8 + Math.min(1, e.pad.paid / e.pad.cost) * 0.9, vol: 0.22 });
-            void v; break;
-          }
-          case 'reveal': audio.play('pop', { vol: 0.35, pitch: 1.2 }); break;
-          case 'padBroke': {
-            const v = padViews.get(e.pad.id); if (v) v.shake = 0.5;
-            floatText('Need cash!', e.pad.x, 2.1, e.pad.z, 'locked', 1.1, 0.8); audio.play('nope'); break;
-          }
-          case 'padDone': {
-            const p = e.pad;
-            shockwave(p.x, p.z, 0xfff0a0, 4.5);
-            burst(poolAdd, 40, p.x, 0.6, p.z, { speed: 5, up: 7, s0: 0.35, s1: 0.04, c0: COL.yellow, life: 1.0, grav: 6, spread: 1.2 });
-            burst(pool, 24, p.x, 0.6, p.z, { speed: 4.5, up: 6, s0: 0.2, s1: 0.1, c0: [...lin(0x6fe0ff), 1], life: 1.1, grav: 7, spread: 1.2 });
-            const kind = p.type;
-            const road = kind === 'lake' && !p.last;
-            const label2 = road ? '+1 PEARL' : { winch: 'WINCH UP!', slicer: 'SLICER UP!', saw: 'SAW UP!', price: 'PRICE UP!', boots: 'FASTER!', magnet: 'MAGNET!', helper: 'NEW HELPER!', line: 'NEW LINE!', lake: 'NEW LAKE!' }[kind] || 'UPGRADE!';
-            floatText(label2, p.x, 3.2, p.z, 'up', 1.6, 1.4);
-            audio.play(kind === 'line' || kind === 'lake' ? 'fanfare' : 'upgrade');
-            if (opts.onToast) {
-              const S = sim.S, D = Sim.derived, lv = S.levels;
-              const msg = {
-                winch: () => `Winch Lv ${lv.winch}: hauls up to ${D.winchCap(S)} lb`,
-                slicer: () => `Slicer Lv ${lv.slicer}: ${D.sliceRate(S).toFixed(1)} steaks per second`,
-                saw: () => `Ice saw Lv ${lv.saw}: cuts ${Math.round((D.sawMult(S) - 1) * 100)}% faster`,
-                price: () => `Steaks now sell for $${G.compact(D.price(S))} each`,
-                boots: () => `Boots Lv ${lv.boots}: you run faster`,
-                magnet: () => `Cash magnet reaches ${D.magnet(S).toFixed(1)} m`,
-                helper: () => `A cutter joined you! (${S.helpers} on the ice)`,
-                line: () => `Line ${S.lines} is open for business!`,
-                lake: () => (road ? `Road to ${Sim.nextLake(S)}: ${S.road} of ${Sim.LAKE_ROAD.length} done. +1 pearl` : `Off to ${Sim.WATERS[Sim.waterOf(S)].name}!`),
-              }[kind];
-              if (msg) opts.onToast(msg(), 'info');
-            }
-            cam.shake = Math.max(cam.shake, 0.3);
-            for (const L of world.lines) if (L && (kind === 'slicer' || kind === 'winch' || kind === 'saw')) L.pulse = 1;
-            break;
-          }
-          case 'lineBuilt': {
-            const k = e.k;
-            world.buildLine(k); buildLineDyn(k);
-            world.setLocked(sim.S.lines);
-            world.flashLine(k, time);
-            knownLines = sim.S.lines;
-            const z = lineZ(k);
-            for (let i = 0; i < 4; i++) burst(poolAdd, 24, -8 + i * 6, 0.5, z, { speed: 3, up: 9, s0: 0.5, s1: 0.05, c0: [...lin(0x9fe0ff), 1], life: 1.6, grav: -1, spread: 3 });
-            break;
-          }
-          case 'tooHeavy': { const f = e.fish; floatText('TOO HEAVY!', f.x, 3.2, f.z, 'locked', 1.4, 0.8); audio.play('nope'); if (opts.onToast) opts.onToast('Upgrade the winch to haul this giant!', 'warn'); break; }
-          case 'lineBusy': if (opts.onToast) opts.onToast('Lines are full - wait for the belt!', 'info'); break;
-          case 'gold': {
-            const f = e.fish;
-            shockwave(f.x, f.z, 0xffd84a, 6);
-            burst(poolAdd, 60, f.x, 0.8, f.z, { speed: 5.5, up: 8, s0: 0.4, s1: 0.04, c0: COL.yellow, life: 1.3, grav: 6, spread: 1.6 });
-            floatText(`+$${G.compact(e.pay)}`, f.x, 3.4, f.z, 'up', 1.9, 1.5);
-            cam.shake = Math.max(cam.shake, 0.25);
-            break;
-          }
-          case 'offline': if (opts.onOffline) opts.onOffline(e.amount, e.seconds); break;
-          default: break;
+      for (const e of events) try { tell(e); } catch (error) { console.error(error); }      // one that fails never takes the rest along
+    }
+    function tell(e) {
+      if (opts.onEvent) opts.onEvent(e);
+      if (e.line !== undefined && !(sim.lines[e.line] && world.lines[e.line])) return;       // about a line that is not there any more
+      switch (e.type) {
+        case 'wear': dress(); burst(pool, 26, sim.player.x, 1.2, sim.player.z, { speed: 2.6, up: 3.4, s0: 0.16, c0: COL.ice, life: 0.8 }); break;
+        case 'freed': {
+          const f = e.fish;
+          addHole(f);
+          burst(pool, 34, f.x, 0.5, f.z, { speed: 4.2, up: 5.5, s0: 0.2, c0: COL.ice, life: 0.9 });
+          burst(pool, 16, f.x, 0.3, f.z, { speed: 2.2, up: 2.4, s0: 0.3, s1: 0.8, c0: COL.water, life: 0.8, grav: 3 });
+          shockwave(f.x, f.z, 0xbfeaff, Math.min(5, 1.6 + f.len * 0.4));
+          audio.play('crack'); cam.shake = Math.max(cam.shake, 0.35 + Math.min(0.6, f.len * 0.04));
+          break;
         }
+        case 'harpoon': {
+          const L = world.lines[e.line];
+          if (L) {
+            const tip = new T.Vector3(); L.barrel.localToWorld(tip.set(1.6, 0, 0));
+            burst(poolAdd, 8, tip.x, tip.y, tip.z, { speed: 2.5, up: 1.5, s0: 0.35, s1: 0.05, c0: COL.spark, life: 0.3, grav: 0 });
+          }
+          audio.play('whoosh'); break;
+        }
+        case 'hooked': { const f = e.fish; const h = headOf(f); burst(pool, 10, h[0], 0.8, h[1], { speed: 2, up: 3, s0: 0.18, c0: COL.snow, life: 0.6 }); audio.play('thunk'); break; }
+        case 'landed': {
+          const f = e.fish; const L = world.lines[e.line];
+          burst(pool, 22, X.land, 0.4, L.z0, { speed: 3.5, up: 2.2, s0: 0.35, s1: 0.9, c0: COL.snow, life: 1.0, grav: 1.5, spread: 1.4 });
+          audio.play('thud'); cam.shake = Math.max(cam.shake, 0.15 + Math.min(0.4, f.len * 0.03));
+          if (L) L.pulse = Math.max(L.pulse, 0.4);
+          break;
+        }
+        case 'steak': {
+          const L = world.lines[e.line];
+          audio.play('chop', { pitch: 0.9 + (e.j % 4) * 0.06 });
+          if (L) burst(poolAdd, 3, X.mouth + 0.2, 1.0, L.z0, { speed: 2.0, up: 1.5, s0: 0.2, s1: 0.04, c0: COL.spark, life: 0.25, grav: 4 });
+          break;
+        }
+        case 'sliceStart': audio.play('slice'); break;
+        case 'jam': floatText('FULL!', X.pile, 2.8, world.lines[e.line].z0, 'locked', 1.4, 1.0); break;
+        case 'customer': audio.play('pop', { vol: 0.18, pitch: 0.8 + Math.random() * 0.4 }); break;
+        case 'take': {
+          const L = world.lines[e.line], c = e.customer;
+          const topIndex = Math.min(PILE_MAX - 1, Math.max(0, sim.lines[e.line].pile.count));
+          const hp = heap[topIndex];
+          flights.push({ kind: 'steak', from: [hp.x, hp.y + 0.2, L.z0 + hp.z], to: () => [c.x, 1.05, c.z], t: 0, dur: 0.26, arc: 0.9, spin: 7 });
+          audio.play('take', { vol: 0.2, pitch: 0.9 + Math.random() * 0.3 });
+          break;
+        }
+        case 'pay': {
+          const L = world.lines[e.line], c = e.customer;
+          flights.push({ kind: 'bill', from: [c.x, 1.2, c.z], to: [X.cash + (Math.random() - 0.5) * 2, 0.5, L.z0 + Z.cash + (Math.random() - 0.5) * 1.6], t: 0, dur: 0.5, arc: 1.4, spin: 9 });
+          break;
+        }
+        case 'cashLand': audio.play('plop', { vol: 0.25, pitch: 0.9 + Math.random() * 0.4 }); break;
+        case 'collect': {
+          const L = world.lines[e.line];
+          const agg = collectAgg.get(e.line) || { amount: 0, t: 0 };
+          agg.amount += e.amount; agg.t = 0.35; collectAgg.set(e.line, agg);
+          const n = Math.min(4, Math.ceil(e.amount / 3));
+          for (let i = 0; i < n; i++) flights.push({ kind: 'bill', from: [X.cash + (Math.random() - 0.5) * 2, 0.5, L.z0 + Z.cash + (Math.random() - 0.5) * 1.5], to: () => [pv.x - Math.sin(pv.rot) * 0.55, pv.y + (pv.topY || 1.0), pv.z - Math.cos(pv.rot) * 0.55], t: -i * 0.04, dur: 0.38, arc: 1.2, spin: 11 });
+          audio.play('coin', { pitch: 0.85 + Math.min(0.6, (collectAgg.get(e.line).amount % 50) / 70) });
+          break;
+        }
+        case 'padPay': {
+          const n = Math.min(3, Math.ceil(e.amount / 6));
+          for (let i = 0; i < n; i++) flights.push({ kind: 'bill', from: [pv.x, 1.6, pv.z], to: [e.pad.x + (Math.random() - 0.5), 0.3, e.pad.z + (Math.random() - 0.5)], t: -i * 0.03, dur: 0.3, arc: 1.2, spin: 12 });
+          audio.play('tick', { pitch: 0.8 + Math.min(1, e.pad.paid / e.pad.cost) * 0.9, vol: 0.22 });
+          break;
+        }
+        case 'reveal': audio.play('pop', { vol: 0.35, pitch: 1.2 }); break;
+        case 'padBroke': {
+          const v = padViews.get(e.pad.id); if (v) v.shake = 0.5;
+          floatText('Need cash!', e.pad.x, 3.0, e.pad.z, 'locked', 1.1, 0.7); audio.play('nope'); break;
+        }
+        case 'padDone': {
+          const p = e.pad;
+          shockwave(p.x, p.z, 0xfff0a0, 4.5);
+          burst(poolAdd, 40, p.x, 0.6, p.z, { speed: 5, up: 7, s0: 0.35, s1: 0.04, c0: COL.yellow, life: 1.0, grav: 6, spread: 1.2 });
+          burst(pool, 24, p.x, 0.6, p.z, { speed: 4.5, up: 6, s0: 0.2, s1: 0.1, c0: [...lin(0x6fe0ff), 1], life: 1.1, grav: 7, spread: 1.2 });
+          const kind = p.type;
+          const road = kind === 'lake' && !p.last;
+          const label2 = road ? '+1 PEARL' : { winch: 'WINCH UP!', slicer: 'SLICER UP!', saw: 'SAW UP!', price: 'PRICE UP!', boots: 'FASTER!', magnet: 'MAGNET!', helper: 'NEW HELPER!', line: 'NEW LINE!', lake: 'NEW LAKE!' }[kind] || 'UPGRADE!';
+          floatText(label2, p.x, 3.2, p.z, 'up', 1.6, 1.4);
+          audio.play(kind === 'line' || kind === 'lake' ? 'fanfare' : 'upgrade');
+          if (opts.onToast) {
+            const S = sim.S, D = Sim.derived, lv = S.levels;
+            const msg = {
+              winch: () => `Winch Lv ${lv.winch}: hauls up to ${D.winchCap(S)} lb`,
+              slicer: () => `Slicer Lv ${lv.slicer}: ${D.sliceRate(S).toFixed(1)} steaks per second`,
+              saw: () => `Ice saw Lv ${lv.saw}: cuts ${Math.round((D.sawMult(S) - 1) * 100)}% faster`,
+              price: () => `Steaks now sell for $${G.compact(D.price(S))} each`,
+              boots: () => `Boots Lv ${lv.boots}: you run faster`,
+              magnet: () => `Cash magnet reaches ${D.magnet(S).toFixed(1)} m`,
+              helper: () => `A cutter joined you! (${S.helpers} on the ice)`,
+              line: () => `Line ${S.lines} is open for business!`,
+              lake: () => (road ? `Road to ${Sim.nextLake(S)}: ${S.road} of ${Sim.LAKE_ROAD.length} done. +1 pearl` : `Off to ${Sim.WATERS[Sim.waterOf(S)].name}!`),
+            }[kind];
+            if (msg) opts.onToast(msg(), 'info');
+          }
+          cam.shake = Math.max(cam.shake, 0.3);
+          for (const L of world.lines) if (L && (kind === 'slicer' || kind === 'winch' || kind === 'saw')) L.pulse = 1;
+          break;
+        }
+        case 'lineBuilt': {
+          const k = e.k;
+          world.buildLine(k); buildLineDyn(k);
+          world.setLocked(sim.S.lines);
+          world.flashLine(k, time);
+          knownLines = sim.S.lines;
+          const z = lineZ(k);
+          for (let i = 0; i < 4; i++) burst(poolAdd, 24, -8 + i * 6, 0.5, z, { speed: 3, up: 9, s0: 0.5, s1: 0.05, c0: [...lin(0x9fe0ff), 1], life: 1.6, grav: -1, spread: 3 });
+          break;
+        }
+        case 'tooHeavy': { const f = e.fish; floatText('TOO HEAVY!', f.x, 3.2, f.z, 'locked', 1.4, 0.8); audio.play('nope'); if (opts.onToast) opts.onToast('Upgrade the winch to haul this giant!', 'warn'); break; }
+        case 'lineBusy': if (opts.onToast) opts.onToast('Lines are full - wait for the belt!', 'info'); break;
+        case 'gold': {
+          const f = e.fish;
+          shockwave(f.x, f.z, 0xffd84a, 6);
+          burst(poolAdd, 60, f.x, 0.8, f.z, { speed: 5.5, up: 8, s0: 0.4, s1: 0.04, c0: COL.yellow, life: 1.3, grav: 6, spread: 1.6 });
+          floatText(`+$${G.compact(e.pay)}`, f.x, 3.4, f.z, 'up', 1.9, 1.5);
+          cam.shake = Math.max(cam.shake, 0.25);
+          break;
+        }
+        case 'offline': if (opts.onOffline) opts.onOffline(e.amount, e.seconds); break;
+        default: break;
       }
     }
 
@@ -536,7 +536,7 @@
       for (const f of sim.fish) {
         live.add(f.id);
         const fv = fishView(f);
-        const age = time - (f.bornTime === undefined ? (f.bornTime = time) : f.bornTime);
+        const age = time - (f.bornTime === undefined ? (f.bornTime = opening ? -9 : time) : f.bornTime);
         const grow = f.state === 'frozen' && !f.hand ? clamp(age / 0.9, 0, 1) : 1;
         const s = f.len * Math.max(0.05, easeOutBack(grow));
         const ty = fishRestY(f);
@@ -544,11 +544,11 @@
         // gentle tug wobble while hauled, tilt the nose up
         const hauling = f.state === 'hauling' && (f.towSpeed || 0) > 0.5;
         fv.tilt += ((hauling ? 0.1 : 0) - fv.tilt) * (1 - Math.exp(-dt * 6));
-        let shake = 0;
-        if (f.state === 'frozen' && f.cut > 0 && sim.player.cutId === f.id) shake = 0.012 + 0.02 * f.cut;
-        if (f.state === 'frozen' && f.workedBy) shake = 0.012;
+        let shake = 0;                                  // stands still while the game is paused
+        if (dt > 0 && f.state === 'frozen' && f.cut > 0 && sim.player.cutId === f.id) shake = 0.012 + 0.02 * f.cut;
+        if (f.state === 'frozen' && f.buzz) shake = 0.012;
         fv.group.position.set(f.x + (shake ? (Math.random() - 0.5) * shake * f.len : 0), fv.y + (f.state === 'free' || f.state === 'claimed' ? Math.sin(time * 2.2 + f.id) * 0.04 : 0), f.z + (shake ? (Math.random() - 0.5) * shake * f.len : 0));
-        fv.wob = hauling ? Math.sin(time * 5 + f.id) * 0.03 : fv.wob * 0.9;
+        fv.wob += ((hauling ? Math.sin(time * 5 + f.id) * 0.03 : 0) - fv.wob) * (1 - Math.exp(-dt * 7));
         fv.group.rotation.set(0, -f.h + fv.wob, fv.tilt + (f.state === 'free' || f.state === 'claimed' ? Math.sin(time * 1.7 + f.id * 3) * 0.03 : 0));
         fv.group.scale.setScalar(s);
         // clip against the slicer mouth once on the belt
@@ -633,7 +633,7 @@
         S.pile.flights.forEach((fl, j) => {
           const u = clamp(fl.t / fl.dur, 0, 1);
           const hp = heap[Math.min(PILE_MAX - 1, S.pile.count + j)];
-          const sx = X.mouth + 3.4, sy = 0.9, sz = L.z0 + (Math.random() - 0.5) * 0.0;
+          const sx = X.mouth + 3.4, sy = 0.9, sz = L.z0;
           const tx = hp.x, ty = hp.y + 0.15, tz = L.z0 + hp.z;
           const x = lerp(sx, tx, u), z = lerp(sz, tz, u), y = lerp(sy, ty, u) + Math.sin(u * Math.PI) * 1.1;
           flights.push({ kind: 'steakOnce', pos: [x, y, z], spin: u * 9 });
@@ -663,10 +663,10 @@
         // jam shake on the slicer
         L.slicer.rotation.z = S.slicer.jam ? Math.sin(time * 40) * 0.01 : 0;
         // sparks at the mouth while slicing
-        if (S.slicer.fish && !S.slicer.jam && Math.random() < 0.5)
+        if (S.slicer.fish && !S.slicer.jam) for (let i = due(dt, 30); i > 0; i--)
           poolAdd.emit({ x: X.mouth - 0.1, y: 0.7 + Math.random() * 0.8, z: L.z0 + (Math.random() - 0.5) * 1.4, vx: -1.5 - Math.random() * 2, vy: 1 + Math.random() * 2, vz: (Math.random() - 0.5) * 2, life: 0.3, s0: 0.22, s1: 0.04, c0: COL.spark, grav: 8 });
       }
-      audio.set('fire', archActive ? 1 : 0);
+      audio.set('fire', archActive && dt > 0 ? 1 : 0);
     }
     // coats and hats of the villagers: every person keeps their own pair
     const COATS = [0x3f8fe0, 0xd9534f, 0x3aa876, 0xf0a030, 0x8a63d2, 0x2f6fb5, 0xe0708f, 0x4fb3bf].map(h => new T.Color(h).convertSRGBToLinear()), HATS = [0xffc93c, 0xf4f7fb, 0xe4574c, 0x35b0a0, 0x5a6ee0, 0xff8f3a].map(h => new T.Color(h).convertSRGBToLinear());
@@ -678,13 +678,13 @@
         if (n >= MAXC) break;
         live.add(c.id);
         let v = custView.get(c.id);
-        if (!v) { v = { rot: Math.PI / 2 - c.heading, bob: Math.random() * 6, scaleIn: 0, last: [c.x, c.z] }; custView.set(c.id, v); }
+        if (!v) { v = { rot: Math.PI / 2 - c.heading, bob: Math.random() * 6, scaleIn: opening ? 1 : 0 }; custView.set(c.id, v); }
         const moving = Math.hypot(c.vx || 0, c.vz || 0) > 0.4;
         const target = moving ? Math.PI / 2 - c.heading : -Math.PI / 2;      // idle customers face the counter (west)
         v.rot += angDiff(v.rot, target) * (1 - Math.exp(-dt * 12));
         v.bob += dt * (moving ? 11 : 1.8);
         v.scaleIn = Math.min(1, v.scaleIn + dt * 4);
-        const sc = (0.94 + c.seed * 0.14) * easeOutBack(v.scaleIn);
+        const sc = (0.94 + c.seed * 0.14) * easeOutBack(v.scaleIn) * (c.state === 'leaving' ? clamp((X.spawn + 4 - c.x) / 1.6, 0.01, 1) : 1);
         const bobY = moving ? Math.abs(Math.sin(v.bob)) * 0.07 : Math.sin(v.bob) * 0.012;
         dm.position.set(c.x, bobY, c.z);
         dm.rotation.set(0, v.rot, moving ? Math.sin(v.bob) * 0.06 : 0);
@@ -695,8 +695,6 @@
         // steaks they are holding (stack in the arms)
         for (let k = 0; k < Math.min(3, c.got); k++) {
           if (nc >= MAXC * 3) break;
-          const stack = c.got > 3 ? 3 : c.got;
-          void stack;
           _v.set(0, 0.64 + k * 0.1, 0.34).applyMatrix4(dm.matrix);
           dm.position.copy(_v);
           dm.scale.set(sc * 0.82, sc * 0.82, sc * 0.82); dm.updateMatrix();
@@ -718,13 +716,17 @@
     }
     function groundHeight(x, z) {
       let h = 0;
+      for (const L of sim.lines) {                      // the belt is a step up
+        const side = Math.abs(z - L.z0), end = Math.min(x - X.belt0, X.mouth - x);
+        if (end > -0.3 && side < 1.6) h = Math.max(h, 0.3 * clamp((1.6 - side) / 0.35, 0, 1) * clamp((end + 0.3) / 0.35, 0, 1));
+      }
       for (const f of sim.fish) {
-        if (f.state !== 'frozen' && f.state !== 'free' && f.state !== 'claimed') continue;
+        if (f.state === 'slicing') continue;
         const dx = x - f.x, dz = z - f.z, c = Math.cos(f.h), s = Math.sin(f.h);
         const u = dx * c + dz * s, v = -dx * s + dz * c;
-        const a = f.len * 0.4, b = f.len * 0.115, top = 0.02 + f.len * 0.04 + f.len * 0.135;
+        const a = f.len * 0.4, b = f.len * 0.115, base = f.state === 'belt' ? fishRestY(f) : 0.02 + f.len * 0.04;
         const q = 1 - (u / a) * (u / a) - (v / b) * (v / b);
-        if (q > 0) h = Math.max(h, 0.02 + f.len * 0.04 + (top - 0.02 - f.len * 0.04) * Math.sqrt(q) - 0.18);
+        if (q > 0) h = Math.max(h, base + f.len * 0.135 * Math.sqrt(q) - 0.18);
       }
       return Math.max(0, h);
     }
@@ -740,7 +742,7 @@
       pv.walk += dt * (2 + speed * 1.8);
       // little puffs of snow / ice dust kicked up by running feet
       pv.stepT = (pv.stepT || 0) + dt * speed;
-      if (pv.stepT > 1.35 && speed > 2.5 && pv.y < 0.3) {
+      if (pv.stepT > 1.35 && speed > 2.5 && pv.y < 0.2) {
         pv.stepT = 0;
         const onIce = p.x < Sim.X.west + 0.4;
         for (let k = 0; k < 2; k++) pool.emit({ x: p.x - Math.cos(p.heading) * 0.35 + (Math.random() - 0.5) * 0.3, y: 0.12, z: p.z - Math.sin(p.heading) * 0.35 + (Math.random() - 0.5) * 0.3,
@@ -780,9 +782,15 @@
         pv.pop = 1;
       }
       pv.pop = Math.max(0, (pv.pop || 0) - dt * 5);
-      stackSpring.vx += (-p.vx * 0.02 - stackSpring.x * 90) * dt - stackSpring.vx * 9 * dt;
-      stackSpring.x += stackSpring.vx;
-      stackGroup.rotation.z = clamp(stackSpring.x, -0.25, 0.25) * 4;
+      // the stack leans against the way the player is thrown, seen from the player's own side and back
+      const ps = Math.sin(pv.rot), pc = Math.cos(pv.rot), goSide = p.vx * pc - p.vz * ps, goAhead = p.vx * ps + p.vz * pc;
+      for (let left = dt; left > 1e-5; left -= 1 / 120) {
+        const h = Math.min(left, 1 / 120), k = 70, c = 8;
+        stackSpring.vs += ((goSide * 0.05 - stackSpring.side) * k - stackSpring.vs * c) * h; stackSpring.side += stackSpring.vs * h;
+        stackSpring.vb += ((-goAhead * 0.018 - stackSpring.back) * k - stackSpring.vb * c) * h; stackSpring.back += stackSpring.vb * h;
+      }
+      stackGroup.rotation.z = clamp(stackSpring.side, -0.3, 0.3);
+      stackGroup.rotation.x = clamp(stackSpring.back, -0.24, 0.12);
       const sp = 1 + Math.sin(pv.pop * Math.PI) * 0.08;
       stackGroup.scale.set(sp, 1, sp);
       // helpers
@@ -793,21 +801,21 @@
         v.walk += dt * (2 + Math.hypot(h.vx, h.vz) * 1.8);
         const sw = Math.min(1, Math.hypot(h.vx, h.vz) / 3);
         v.rot += angDiff(v.rot, Math.PI / 2 - h.heading) * (1 - Math.exp(-dt * 10));
-        const gy2 = groundHeight(h.x, h.z);
-        v.m.position.set(h.x, gy2, h.z); v.m.rotation.y = v.rot;
+        v.y += (groundHeight(h.x, h.z) - v.y) * (1 - Math.exp(-dt * 14));
+        v.m.position.set(h.x, v.y, h.z); v.m.rotation.y = v.rot;
         v.legL.rotation.x = Math.sin(v.walk * 2.4) * 0.8 * sw; v.legR.rotation.x = -v.legL.rotation.x;
         if (h.sawing) { v.armL.rotation.x = v.armR.rotation.x = -1.2 + Math.sin(time * 36 + h.id) * 0.1; v.saw.visible = true; v.saw.position.y = 0.1 + Math.abs(Math.sin(time * 34 + h.id)) * 0.025; v.disc.rotation.y += dt * 38; }
         else { v.armL.rotation.x = -Math.sin(v.walk * 2.4) * 0.7 * sw; v.armR.rotation.x = -v.armL.rotation.x; v.saw.visible = false; }
-        if (h.sawing && Math.random() < 0.4) poolAdd.emit({ x: h.x + Math.sin(v.rot) * 1.0, y: 0.4, z: h.z + Math.cos(v.rot) * 1.0, vx: (Math.random() - 0.5) * 3, vy: 2 + Math.random() * 2, vz: (Math.random() - 0.5) * 3, life: 0.4, s0: 0.14, s1: 0.03, c0: COL.ice, grav: 9 });
+        if (h.sawing) for (let i = due(dt, 24); i > 0; i--) poolAdd.emit({ x: h.x + Math.sin(v.rot) * 1.0, y: v.y + 0.4, z: h.z + Math.cos(v.rot) * 1.0, vx: (Math.random() - 0.5) * 3, vy: 2 + Math.random() * 2, vz: (Math.random() - 0.5) * 3, life: 0.4, s0: 0.14, s1: 0.03, c0: COL.ice, grav: 9 });
       }
       for (const id of Array.from(helperViews.keys())) if (!seen.has(id)) { scene.remove(helperViews.get(id).m); helperViews.delete(id); }
       // sawing sparkles for the player
       if (p.sawing) {
         const sx = p.x + Math.sin(pv.rot) * 1.05 * PS, sz = p.z + Math.cos(pv.rot) * 1.05 * PS;
-        if (Math.random() < 0.9) pool.emit({ x: sx, y: pv.y + 0.4, z: sz, vx: (Math.random() - 0.5) * 3.5, vy: 2.4 + Math.random() * 3, vz: (Math.random() - 0.5) * 3.5, life: 0.5, s0: 0.17, s1: 0.04, c0: COL.ice, grav: 10, drag: 0.4 });
-        if (Math.random() < 0.35) poolAdd.emit({ x: sx, y: pv.y + 0.5, z: sz, vx: (Math.random() - 0.5) * 2, vy: 1.5 + Math.random() * 1.5, vz: (Math.random() - 0.5) * 2, life: 0.22, s0: 0.26, s1: 0.04, c0: COL.white, grav: 6 });
+        for (let i = due(dt, 54); i > 0; i--) pool.emit({ x: sx, y: pv.y + 0.4, z: sz, vx: (Math.random() - 0.5) * 3.5, vy: 2.4 + Math.random() * 3, vz: (Math.random() - 0.5) * 3.5, life: 0.5, s0: 0.17, s1: 0.04, c0: COL.ice, grav: 10, drag: 0.4 });
+        for (let i = due(dt, 21); i > 0; i--) poolAdd.emit({ x: sx, y: pv.y + 0.5, z: sz, vx: (Math.random() - 0.5) * 2, vy: 1.5 + Math.random() * 1.5, vz: (Math.random() - 0.5) * 2, life: 0.22, s0: 0.26, s1: 0.04, c0: COL.white, grav: 6 });
       }
-      audio.set('saw', p.sawing ? 1 : 0);
+      audio.set('saw', p.sawing && dt > 0 ? 1 : 0);
     }
     function syncPads(dt) {
       const live = new Set();
@@ -868,7 +876,9 @@
     function syncObjective(dt) {
       const o = sim.objective();
       if (opts.showObjective && opts.showObjective() && o.type !== 'none') {
-        arrow.visible = true; arrowRing.visible = true;
+        // it points the way; once the player is there it would only cover the card, the weight or the player
+        const there = Math.hypot(o.x - sim.player.x, o.z - sim.player.z) < (o.type === 'cash' ? 2.2 : 1.7) || (o.fish && sim.player.cutId === o.fish.id);
+        arrow.visible = !there; arrowRing.visible = !(o.fish && there);
         const bob = Math.abs(Math.sin(time * 4.5)) * 0.35;
         const y = (o.type === 'fish' ? 1.9 + (o.fish ? o.fish.len * 0.16 : 0) : 1.7) + bob;
         arrow.position.set(o.x, y, o.z);
@@ -954,7 +964,7 @@
         placeCamera(dt);
         snowfall.update(time, _v.set(cam.tx || 0, 0, cam.tz || 0));
         // ambient frost sparkle on the lake near the camera
-        if (Math.random() < 0.22) poolAdd.emit({ x: (cam.tx || 0) + (Math.random() - 0.5) * 24 - 10, y: 0.1, z: (cam.tz || 0) + (Math.random() - 0.5) * 18, vy: 0.3, life: 0.9, s0: 0.0, s1: 0.28, c0: [...lin(0xe8f8ff), 0.85], c1: [...lin(0xe8f8ff), 0] });
+        for (let i = due(dt, 13); i > 0; i--) poolAdd.emit({ x: (cam.tx || 0) + (Math.random() - 0.5) * 24 - 10, y: 0.1, z: (cam.tz || 0) + (Math.random() - 0.5) * 18, vy: 0.3, life: 0.9, s0: 0.0, s1: 0.28, c0: [...lin(0xe8f8ff), 0.85], c1: [...lin(0xe8f8ff), 0] });
       },
       render() { renderer.render(scene, camera); },
       project(x, y, z) {
@@ -973,6 +983,7 @@
     };
     resize(canvas.clientWidth || 1280, canvas.clientHeight || 720);
     view.update(0.016);
+    opening = false;
     return view;
   }
 
